@@ -1,0 +1,50 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "es2023",
+    "lib": [
+      "ES2023",
+      "DOM"
+    ],
+    "module": "esnext",
+    "types": [
+      "vite/client"
+    ],
+    "skipLibCheck": true,
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+  "@algoviz/shared": ["packages/shared/src/index.ts"],
+  "@algoviz/shared/*": ["packages/shared/src/*"],
+
+  "@algoviz/core": ["packages/core/src/index.ts"],
+  "@algoviz/core/*": ["packages/core/src/*"],
+
+  "@algoviz/algorithms": ["packages/algorithms/src/index.ts"],
+  "@algoviz/algorithms/*": ["packages/algorithms/src/*"],
+
+  "@algoviz/scene": ["packages/scene/src/index.ts"],
+  "@algoviz/scene/*": ["packages/scene/src/*"],
+
+  "@algoviz/renderer": ["packages/renderer/src/index.ts"],
+  "@algoviz/renderer/*": ["packages/renderer/src/*"],
+
+  "@algoviz/parser": ["packages/parser/src/index.ts"],
+  "@algoviz/parser/*": ["packages/parser/src/*"]
+}
+  },
+  "include": [
+    "src"
+  ]
+}

@@ -1,0 +1,9 @@
+/* Excalifont — self-hosted, offline. Download the .woff2 from the
+   Excalidraw open-source repo (MIT licensed font assets) and place at
+   apps/web/public/fonts/Excalifont-Regular.woff2 — no CDN fetch at runtime. */
+@font-face {
+  font-family: "Excalifont";
+  src: url("/fonts/Excalifont-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}

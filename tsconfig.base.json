@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2020", "DOM"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "declaration": false,
+    "baseUrl": ".",
+    "ignoreDeprecations": "6.0",
+    "paths": {
+      "@algoviz/shared": ["packages/shared/src/index.ts"],
+      "@algoviz/shared/*": ["packages/shared/src/*"],
+      "@algoviz/core": ["packages/core/src/index.ts"],
+      "@algoviz/core/*": ["packages/core/src/*"],
+      "@algoviz/algorithms": ["packages/algorithms/src/index.ts"],
+      "@algoviz/algorithms/*": ["packages/algorithms/src/*"],
+      "@algoviz/scene": ["packages/scene/src/index.ts"],
+      "@algoviz/scene/*": ["packages/scene/src/*"],
+      "@algoviz/renderer": ["packages/renderer/src/index.ts"],
+      "@algoviz/renderer/*": ["packages/renderer/src/*"],
+      "@algoviz/parser": ["packages/parser/src/index.ts"],
+      "@algoviz/parser/*": ["packages/parser/src/*"]
+    }
+  }
+}

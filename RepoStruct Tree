@@ -1,0 +1,258 @@
+Scripts 
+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
+
+
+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
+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
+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
+
+Phase 0
+
+list phase0 files
+
+/SUPPORTED_CPP_SUBSET.md
+/packages/core/src/interfaces/IAlgorithmDescriptor.ts
+/packages/core/src/interfaces/IExporter.ts
+/packages/core/src/interfaces/IPlugin.ts
+/packages/core/src/models/Entry.ts
+/packages/core/src/models/Highlight.ts
+/packages/core/src/models/Pointer.ts
+/packages/core/src/models/SourceLocation.ts
+/packages/core/src/models/Step.ts
+/packages/core/src/models/actions/StepAction.ts
+/packages/core/src/models/snapshots/Snapshot.ts
+/packages/core/src/runtime/executor/ExecutionGuard.ts
+/packages/plugins/src/Plugin.ts
+/packages/plugins/src/PluginManager.ts
+/packages/shared/src/enums.ts
+/packages/shared/src/errors.ts
+/packages/shared/src/index.ts
+/packages/shared/src/types/index.ts
+
+
+
+
+
+Phase 1
+
+list phase1 files
+bash
+
+find /packages/shared /packages/core -type f | sort
+Output
+
+/packages/core/package.json
+/packages/core/src/index.ts
+/packages/core/src/interfaces/IAlgorithmDescriptor.ts
+/packages/core/src/interfaces/IExporter.ts
+/packages/core/src/interfaces/IPlugin.ts
+/packages/core/src/interfaces/index.ts
+/packages/core/src/models/Entry.ts
+/packages/core/src/models/Highlight.ts
+/packages/core/src/models/Pointer.ts
+/packages/core/src/models/SourceLocation.ts
+/packages/core/src/models/Step.ts
+/packages/core/src/models/actions/StepAction.ts
+/packages/core/src/models/index.ts
+/packages/core/src/models/snapshots/Snapshot.ts
+/packages/core/src/runtime/executor/ExecutionGuard.ts
+/packages/shared/package.json
+/packages/shared/src/constants.ts
+/packages/shared/src/enums.ts
+/packages/shared/src/errors.ts
+/packages/shared/src/index.ts
+/packages/shared/src/types/index.ts
+Done
+
+
+
+
+list phase2 files
+bash
+
+find /packages/core/src/events /packages/core/src/engine -type f | sort
+Output
+
+/packages/core/src/engine/commands/EngineCommand.ts
+/packages/core/src/engine/context/EngineContext.ts
+/packages/core/src/engine/handlers/CommandHandlers.ts
+/packages/core/src/engine/handlers/ICommandHandler.ts
+/packages/core/src/engine/index.ts
+/packages/core/src/engine/registry/CommandHandlerRegistry.ts
+/packages/core/src/engine/services/ExecutionEngine.ts
+/packages/core/src/engine/state/PlaybackState.ts
+/packages/core/src/events/AlgorithmEventMap.ts
+/packages/core/src/events/EngineEventBus.ts
+/packages/core/src/events/EngineEventMap.ts
+/packages/core/src/events/ErrorEventMap.ts
+/packages/core/src/events/EventBus.ts
+/packages/core/src/events/EventMap.ts
+/packages/core/src/events/PlaybackEventMap.ts
+/packages/core/src/events/index.ts
+Done
+
+
+
+Phase 3
+list phase3 files
+bash
+
+find /packages/core/src/runtime -type f | sort
+Output
+
+/packages/core/src/runtime/array/ArrayCollection.ts
+/packages/core/src/runtime/builders/StepBuilder.ts
+/packages/core/src/runtime/callstack/CallStack.ts
+/packages/core/src/runtime/collections/IRuntimeCollection.ts
+/packages/core/src/runtime/executor/ExecutionGuard.ts
+/packages/core/src/runtime/executor/OperationExecutor.ts
+/packages/core/src/runtime/factory/RuntimeFactory.ts
+/packages/core/src/runtime/hashmap/HashMapCollection.ts
+/packages/core/src/runtime/hashset/HashSetCollection.ts
+/packages/core/src/runtime/index.ts
+/packages/core/src/runtime/operations/RuntimeOperation.ts
+/packages/core/src/runtime/queue/QueueCollection.ts
+/packages/core/src/runtime/stack/StackCollection.ts
+/packages/core/src/runtime/statistics/StatisticsCollector.ts
+/packages/core/src/runtime/variables/VariableStore.ts
+Done
+
+
+
+Phase 4
+list phase4 files
+bash
+
+find /packages/algorithms -type f | sort
+Output
+
+/packages/algorithms/package.json
+/packages/algorithms/src/IAlgorithm.ts
+/packages/algorithms/src/__verify__/bubblesort.smoke.ts
+/packages/algorithms/src/array/bubble-sort/BubbleSort.ts
+/packages/algorithms/src/index.ts
+/packages/algorithms/src/runner/AlgorithmRunner.ts
+Done
+
+
+
+Phase 5
+list phase5 files
+bash
+
+find /packages/scene /packages/renderer -type f | sort
+Output
+
+/packages/renderer/package.json
+/packages/renderer/src/IRenderer.ts
+/packages/renderer/src/__verify__/bubblesort.scene.smoke.ts
+/packages/renderer/src/index.ts
+/packages/renderer/src/primitives/svgPrimitives.ts
+/packages/renderer/src/svg/SvgRenderer.ts
+/packages/scene/package.json
+/packages/scene/src/builders/SceneBuilder.ts
+/packages/scene/src/index.ts
+/packages/scene/src/layout/LinearLayoutStrategy.ts
+/packages/scene/src/models/Scene.ts
+/packages/scene/src/nodes/SceneNode.ts
+/packages/scene/src/styles/tokens.ts
+Done
+
+
+Phase 6
+
+list phase6 files
+bash
+
+find /apps/web -type f | sort
+Output
+
+/apps/web/index.html
+/apps/web/package.json
+/apps/web/src/App.tsx
+/apps/web/src/components/controls/AlgorithmPicker.tsx
+/apps/web/src/components/controls/PlaybackControls.tsx
+/apps/web/src/components/controls/SpeedControl.tsx
+/apps/web/src/components/layout/AppLayout.tsx
+/apps/web/src/components/panels/CodePanel.tsx
+/apps/web/src/components/panels/StatisticsPanel.tsx
+/apps/web/src/components/panels/TimelinePanel.tsx
+/apps/web/src/components/panels/VariablesPanel.tsx
+/apps/web/src/components/renderers/SceneRendererHost.tsx
+/apps/web/src/hooks/useEngineBridge.ts
+/apps/web/src/main.tsx
+/apps/web/src/store/useAlgorithmStore.ts
+/apps/web/src/store/usePlaybackStore.ts
+/apps/web/src/styles/globals.scss
+/apps/web/src/styles/variables.scss
+/apps/web/src/vite-env.d.ts
+/apps/web/vite.config.ts
+Done
+
+
+
+----------------------------------------------------------------------------------------------
+Phase 7
+
+list phase7 files
+bash
+
+find /packages/algorithms -type f | sort
+Output
+
+/packages/algorithms/package.json
+/packages/algorithms/src/IAlgorithm.ts
+/packages/algorithms/src/__verify__/bubblesort.smoke.ts
+/packages/algorithms/src/__verify__/phase7.smoke.ts
+/packages/algorithms/src/array/bubble-sort/BubbleSort.ts
+/packages/algorithms/src/array/insertion-sort/InsertionSort.ts
+/packages/algorithms/src/array/linear-search/LinearSearch.ts
+/packages/algorithms/src/array/quick-sort/QuickSort.ts
+/packages/algorithms/src/array/selection-sort/SelectionSort.ts
+/packages/algorithms/src/hashmap/two-sum/TwoSum.ts
+/packages/algorithms/src/hashset/dedup/Dedup.ts
+/packages/algorithms/src/index.ts
+/packages/algorithms/src/queue/bfs/QueueTraversal.ts
+/packages/algorithms/src/registry/AlgorithmPluginContext.ts
+/packages/algorithms/src/registry/AlgorithmRegistry.ts
+/packages/algorithms/src/registry/LinearSearchPlugin.ts
+/packages/algorithms/src/runner/AlgorithmRunner.ts
+/packages/algorithms/src/stack/balanced-parens/BalancedParens.ts
+Note:
+
+
+Phase 8
+list phase8 files
+bash
+
+find /packages/parser -type f | sort
+Output
+
+/packages/parser/SETUP.md
+/packages/parser/package.json
+/packages/parser/src/CppUploadPipeline.ts
+/packages/parser/src/ast/ArrayMirror.ts
+/packages/parser/src/ast/ExpressionEvaluator.ts
+/packages/parser/src/generators/OperationGenerator.ts
+/packages/parser/src/index.ts
+/packages/parser/src/mappers/StlCallMapper.ts
+/packages/parser/src/parsers/IParser.ts
+/packages/parser/src/parsers/TreeSitterCppParser.ts
+/packages/parser/src/visitors/SupportedConstructVisitor.ts
+Done
+
+
+Phase 9
+
+list phase9 files
+bash
+
+echo "renderer:"; find /packages/renderer/src/rough -type f; echo "fonts:"; find /apps/web/src/styles -type f
+Output
+
+renderer:
+/packages/renderer/src/rough/RoughRenderer.ts
+fonts:
+/apps/web/src/styles/variables.scss
+/apps/web/src/styles/fonts.scss
+/apps/web/src/styles/globals.scss

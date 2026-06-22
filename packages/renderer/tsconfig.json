@@ -1,0 +1,45 @@
+{
+    "compilerOptions": {
+        "ignoreDeprecations": "6.0",
+        "baseUrl": ".",
+       
+        "paths": {
+            "@algoviz/renderer": [
+                "./src/index.ts"
+            ],
+            "@algoviz/renderer/*": [
+                "./src/*"
+            ],
+            "@algoviz/shared": [
+                "../shared/src/index.ts"
+            ],
+            "@algoviz/shared/*": [
+                "../shared/src/*"
+            ],
+            "@algoviz/core": [
+                "../core/src/index.ts"
+            ],
+            "@algoviz/core/*": [
+                "../core/src/*"
+            ],
+            "@algoviz/algorithms": [
+                "../algorithms/src/index.ts"
+            ],
+            "@algoviz/algorithms/*": [
+                "../algorithms/src/*"
+            ],
+            "@algoviz/scene": [
+                "../scene/src/index.ts"
+            ],
+            "@algoviz/scene/*": [
+                "../scene/src/*"
+            ],
+            "@algoviz/parser": [
+                "../parser/src/index.ts"
+            ],
+            "@algoviz/parser/*": [
+                "../parser/src/*"
+            ]
+        }
+    }
+}

@@ -1,0 +1,1 @@
+export type { IPlugin, IPluginContext } from "@algoviz/core/interfaces/IPlugin";

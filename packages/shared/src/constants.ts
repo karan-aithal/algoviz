@@ -1,0 +1,2 @@
+export const DEFAULT_MAX_STEPS = 10_000;
+export const DEFAULT_PLAYBACK_SPEED = 1;
