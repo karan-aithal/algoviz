@@ -1,5 +1,5 @@
 import { usePlaybackStore } from "../../store/usePlaybackStore";
-import "./SceneRendererHost.scss";
+import "../../styles/SceneRendererHost.scss";
 
 const MAX_BAR_HEIGHT = 240;
 

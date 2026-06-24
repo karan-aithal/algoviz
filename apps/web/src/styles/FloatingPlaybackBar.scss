@@ -1,4 +1,4 @@
-@import "../../styles/variables.scss";
+@use "./variables" as *;
 
 .floating-playback-bar {
   position: absolute;

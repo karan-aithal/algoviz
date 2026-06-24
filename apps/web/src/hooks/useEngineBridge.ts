@@ -2,10 +2,29 @@ import { useEffect, useRef } from "react";
 import { ExecutionEngine } from "@algoviz/core/engine/services/ExecutionEngine";
 import { engineEventBus } from "@algoviz/core/events/EngineEventBus";
 import type { Step } from "@algoviz/core/models/Step";
+import type { EngineCommand } from "@algoviz/core/engine/commands/EngineCommand";
 import { usePlaybackStore } from "../store/usePlaybackStore";
 
-export function useEngineBridge(steps: readonly Step[]) {
+export interface EngineHandle {
+  isPlaying: boolean;
+  currentIndex: number;
+  steps: readonly Step[];
+  currentStep: Step | undefined;
+  speed: number;
+  play(): void;
+  pause(): void;
+  next(): void;
+  prev(): void;
+  restart(): void;
+  seek(index: number): void;
+  setSpeed(speed: number): void;
+}
+
+export function useEngineBridge(steps: readonly Step[]): EngineHandle {
   const engineRef = useRef<ExecutionEngine | null>(null);
+  const currentIndex = usePlaybackStore((s) => s.currentIndex);
+  const status = usePlaybackStore((s) => s.status);
+  const speed = usePlaybackStore((s) => s.speed);
   const setIndex = usePlaybackStore((s) => s.setIndex);
   const setStatus = usePlaybackStore((s) => s.setStatus);
 
@@ -25,5 +44,20 @@ export function useEngineBridge(steps: readonly Step[]) {
     };
   }, [steps, setIndex, setStatus]);
 
-  return engineRef;
+  const dispatch = (command: EngineCommand) => engineRef.current?.dispatch(command);
+
+  return {
+    isPlaying: status === "playing",
+    currentIndex,
+    steps,
+    currentStep: steps[currentIndex],
+    speed,
+    play: () => dispatch({ type: "Play" }),
+    pause: () => dispatch({ type: "Pause" }),
+    next: () => dispatch({ type: "StepForward" }),
+    prev: () => dispatch({ type: "StepBackward" }),
+    restart: () => dispatch({ type: "Scrub", index: 0 }),
+    seek: (index: number) => dispatch({ type: "Scrub", index }),
+    setSpeed: (s: number) => dispatch({ type: "SetSpeed", speed: s }),
+  };
 }

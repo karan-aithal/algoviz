@@ -1,5 +1,5 @@
 import { useAlgorithmStore } from "../../store/useAlgorithmStore";
-import "./InspectorPanel.scss";
+import "../../styles/InspectorPanel.scss";
 
 // TODO Phase 3b: source from IAlgorithmDescriptor in @algoviz/algorithms instead of this map
 const DESCRIPTORS: Record<
@@ -24,7 +24,7 @@ const DESCRIPTORS: Record<
 };
 
 export function InspectorPanel() {
-  const selected = useAlgorithmStore((s) => s.selected);
+  const selected = useAlgorithmStore((s) => s.selectedName);
   const descriptor = (selected && DESCRIPTORS[selected]) || DESCRIPTORS.BubbleSort;
 
   return (

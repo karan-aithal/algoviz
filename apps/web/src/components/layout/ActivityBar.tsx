@@ -1,4 +1,4 @@
-import "./ActivityBar.scss";
+import "../../styles/ActivityBar.scss";
 
 const TOP_ICONS = [
   { icon: "folder_open", label: "Explorer", active: true },

@@ -1,9 +1,9 @@
 import { useAlgorithmStore } from "../../store/useAlgorithmStore";
-import "./TopBarSelectors.scss";
+import "../../styles/toolbar_selectors.scss";
 
 export function TopBarSelectors() {
-  const available = useAlgorithmStore((s) => s.available);
-  const selected = useAlgorithmStore((s) => s.selected);
+  const available = useAlgorithmStore((s) => s.availableNames);
+  const selected = useAlgorithmStore((s) => s.selectedName);
   const setSelected = useAlgorithmStore((s) => s.setSelected);
 
   return (

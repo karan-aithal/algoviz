@@ -1,5 +1,5 @@
 import type { EngineHandle } from "../../hooks/useEngineBridge";
-import "./SpeedControl.scss";
+import "../../styles/SpeedControl.scss";
 
 interface SpeedControlProps {
   engineRef: EngineHandle;

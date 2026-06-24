@@ -1,9 +1,9 @@
 import { useAlgorithmStore } from "../../store/useAlgorithmStore";
-import "./ExplorerPanel.scss";
+import "../../styles/ExplorerPanel.scss";
 
 export function ExplorerPanel() {
-  const available = useAlgorithmStore((s) => s.available);
-  const selected = useAlgorithmStore((s) => s.selected);
+  const available = useAlgorithmStore((s) => s.availableNames);
+  const selected = useAlgorithmStore((s) => s.selectedName);
   const setSelected = useAlgorithmStore((s) => s.setSelected);
 
   const toFileName = (name: string) =>

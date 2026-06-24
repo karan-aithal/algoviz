@@ -1,5 +1,5 @@
 import type { EngineHandle } from "../../hooks/useEngineBridge";
-import "./TimelinePanel.scss";
+import "../../styles/TimelinePanel.scss";
 
 interface TimelinePanelProps {
   engineRef: EngineHandle;

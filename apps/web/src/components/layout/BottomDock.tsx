@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import "./BottomDock.scss";
+import "../../styles/BottomDock.scss";
 
 const TABS = ["Timeline", "Variables", "Statistics", "Console", "Call Stack"] as const;
 type Tab = (typeof TABS)[number];

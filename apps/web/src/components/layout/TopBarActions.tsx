@@ -1,4 +1,4 @@
-import "./TopBarActions.scss";
+import "../../styles/topbar_actions.scss";
 
 export function TopBarActions() {
   return (

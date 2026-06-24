@@ -1,4 +1,4 @@
-import "./CodePanel.scss";
+import "../../styles/CodePanel.scss";
 
 interface CodePanelProps {
   sourceLines: string[];

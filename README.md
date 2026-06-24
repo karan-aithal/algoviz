@@ -1,3 +1,8 @@
+npx pnpm run dev
+
+
+
+
 algo-visualizer/
 
 src/

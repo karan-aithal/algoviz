@@ -1,5 +1,5 @@
 import type { EngineHandle } from "../../hooks/useEngineBridge";
-import "./PlaybackControls.scss";
+import "../../styles/PlaybackControls.scss";
 
 interface PlaybackControlsProps {
   engineRef: EngineHandle;

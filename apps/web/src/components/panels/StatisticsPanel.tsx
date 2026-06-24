@@ -1,5 +1,5 @@
 import { usePlaybackStore } from "../../store/usePlaybackStore";
-import "./StatisticsPanel.scss";
+import "../../styles/StatisticsPanel.scss";
 
 const ICONS: Record<string, string> = {
   comparisons: "compare_arrows",

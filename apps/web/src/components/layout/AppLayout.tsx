@@ -1,6 +1,6 @@
 
 import type { ReactNode } from "react";
-import "./AppLayout.scss";
+import "../../styles/app_layout.scss";
 
 interface AppLayoutProps {
   topBarCenter: ReactNode; // algorithm/structure selectors

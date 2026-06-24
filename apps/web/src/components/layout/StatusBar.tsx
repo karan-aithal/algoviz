@@ -1,4 +1,4 @@
-import "./StatusBar.scss";
+import "../../styles/StatusBar.scss";
 
 export function StatusBar() {
   return (
