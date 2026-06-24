@@ -1,0 +1,11 @@
+verify-store-integrity=false
+shamefully-hoist=true
+node-linker=hoisted
+fetch-timeout=5000
+max-stale-days=999
+prefer-offline=true
+lockfile-only=true
+no-verify-store-integrity=true
+ignore-scripts=false
+offline=true
+silent=true
