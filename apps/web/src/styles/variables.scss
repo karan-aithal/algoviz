@@ -3,3 +3,71 @@ $color-border: #1a1a1a;
 $color-active-line: #fff3b0;
 $spacing-sm: 8px;
 $spacing-md: 16px;
+
+// Pro Syntax theme tokens
+$surface: #131313;
+$surface-dim: #131313;
+$surface-bright: #393939;
+$surface-container-lowest: #0e0e0e;
+$surface-container-low: #1b1b1c;
+$surface-container: #202020;
+$surface-container-high: #2a2a2a;
+$surface-container-highest: #353535;
+
+$editor-bg: #1e1e1e;
+$sidebar-bg: #252526;
+$border: #333333;
+$border-strong: #454545;
+
+$on-surface: #e5e2e1;
+$on-surface-variant: #c0c7d3;
+$outline: #8a919d;
+$outline-variant: #404751;
+
+$primary: #9fcaff;
+$on-primary: #003258;
+$primary-container: #007acc;
+$on-primary-container: #ffffff;
+
+$secondary: #78dc77;
+$on-secondary: #00390a;
+$secondary-container: #00761f;
+$on-secondary-container: #95fb92;
+
+$tertiary: #e6c44c;
+$on-tertiary: #3b2f00;
+$tertiary-container: #c8a933;
+$tertiary-fixed: #ffe17c;
+$primary-fixed-dim: #9fcaff;
+
+$error: #ffb4ab;
+$on-error: #690005;
+$error-container: #93000a;
+
+$code-keyword: #569cd6;
+$code-type: #4ec9b0;
+$code-string: #ce9178;
+$code-comment: #6a9955;
+$code-number: #b5cea8;
+$code-function: #dcdcaa;
+$code-variable: #9cdcfe;
+
+$font-ui: "Inter", sans-serif;
+$font-code: "JetBrains Mono", monospace;
+
+$size-body-sm: 12px;
+$size-body-md: 13px;
+$size-code-sm: 12px;
+$size-code-md: 13px;
+$size-label-xs: 11px;
+$size-headline-sm: 16px;
+
+$unit: 4px;
+$sp-xs: 4px;
+$sp-sm: 8px;
+$sp-md: 12px;
+$sp-lg: 16px;
+
+$sidebar-width: 260px;
+$activity-bar-width: 48px;
+$radius: 0; // sharp corners, system-wide

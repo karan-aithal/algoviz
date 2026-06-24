@@ -3,7 +3,14 @@ import { BubbleSort } from "@algoviz/algorithms/array/bubble-sort/BubbleSort";
 import { AlgorithmRunner } from "@algoviz/algorithms/runner/AlgorithmRunner";
 import type { Entry } from "@algoviz/core/models/Entry";
 import { AppLayout } from "./components/layout/AppLayout";
-import { AlgorithmPicker } from "./components/controls/AlgorithmPicker";
+import { ActivityBar } from "./components/layout/ActivityBar";
+import { ExplorerPanel } from "./components/layout/ExplorerPanel";
+import { InspectorPanel } from "./components/layout/InspectorPanel";
+import { TopBarSelectors } from "./components/layout/TopBarSelectors";
+import { TopBarActions } from "./components/layout/TopBarActions";
+import { BottomDock } from "./components/layout/BottomDock";
+import { StatusBar } from "./components/layout/StatusBar";
+import { FloatingPlaybackBar } from "./components/controls/FloatingPlaybackBar";
 import { PlaybackControls } from "./components/controls/PlaybackControls";
 import { SpeedControl } from "./components/controls/SpeedControl";
 import { CodePanel } from "./components/panels/CodePanel";
@@ -16,16 +23,26 @@ import { useAlgorithmStore } from "./store/useAlgorithmStore";
 import { useEngineBridge } from "./hooks/useEngineBridge";
 
 const BUBBLESORT_SOURCE = [
-  "function bubbleSort(arr) {",
-  "  for (i = 0; i < n - 1; i++) {",
-  "    for (j = 0; j < n - i - 1; j++) {",
-  "      if (arr[j] > arr[j+1]) swap(j, j+1);",
-  "    }",
+  "void bubbleSort(int arr[], int n) {",
+  "",
+  "  for (int i = 0; i < n - 1; i++) {",
+  "",
+  "  for (int j = 0; j < n - i - 1; j++) {",
+  "",
+  "  // Compare adjacent elements",
+  "",
+  "  if (arr[j] > arr[j + 1]) {",
+  "",
+  "  // Swap them if they are in wrong order",
+  "",
+  "  swap(&arr[j], &arr[j + 1]);",
+  "  }",
+  "  }",
   "  }",
   "}",
 ];
 
-const initial: Entry<number>[] = [5, 3, 4, 1].map((v, i) => ({ id: `n${i}`, value: v }));
+const initial: Entry<number>[] = [4, 2, 7, 1].map((v, i) => ({ id: `n${i}`, value: v }));
 
 export function App() {
   const steps = usePlaybackStore((s) => s.steps);
@@ -44,51 +61,31 @@ export function App() {
 
   return (
     <AppLayout
-      top={
+      topBarCenter={<TopBarSelectors />}
+      topBarActions={<TopBarActions />}
+      activityBar={<ActivityBar />}
+      explorer={<ExplorerPanel />}
+      editor={<CodePanel sourceLines={BUBBLESORT_SOURCE} currentLine={engineRef.currentStep?.location?.line} />}
+      canvas={
         <>
-          <AlgorithmPicker />
-          <PlaybackControls engineRef={engineRef} />
-          <SpeedControl engineRef={engineRef} />
+          <SceneRendererHost />
+          <FloatingPlaybackBar>
+            <PlaybackControls engineRef={engineRef} />
+            <div className="floating-playback-bar__divider" />
+            <SpeedControl engineRef={engineRef} />
+          </FloatingPlaybackBar>
         </>
       }
-      left={<CodePanel sourceLines={BUBBLESORT_SOURCE} />}
-      center={<SceneRendererHost />}
-      right={
-        <>
-          <StatisticsPanel />
-          <VariablesPanel getFrameVariables={() => ({})} />
-        </>
+      inspector={<InspectorPanel />}
+      bottomDock={
+        <BottomDock
+          timeline={<TimelinePanel engineRef={engineRef} />}
+          variables={<VariablesPanel getFrameVariables={() => ({})} />}
+          statistics={<StatisticsPanel />}
+          liveStats={<StatisticsPanel />}
+        />
       }
-      bottom={<TimelinePanel engineRef={engineRef} />}
+      statusBar={<StatusBar />}
     />
   );
 }
-
-
-// import { useState } from 'react'
-// import reactLogo from './assets/react.svg'
-// import viteLogo from './assets/vite.svg'
-// import heroImg from './assets/hero.png'
-// import './App.css'
-
-// export default function App() {
-//   return (
-//     <>
-//       <h1>Algo Visualizer</h1>
-
-//       <section>Algorithm Picker</section>
-
-//       <section>Code Panel</section>
-
-//       <section>Scene Renderer</section>
-
-//       <section>Playback Controls</section>
-
-//       <section>Timeline</section>
-
-//       <section>Statistics</section>
-
-//       <section>Variables</section>
-//     </>
-//   );
-// }

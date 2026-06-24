@@ -1,0 +1,15 @@
+@import "../../styles/variables.scss";
+
+.status-bar__left,
+.status-bar__right {
+  display: flex;
+  align-items: center;
+  gap: $sp-lg;
+}
+
+.status-bar__right {
+  .material-symbols-outlined {
+    font-size: 14px;
+    margin-right: -8px;
+  }
+}

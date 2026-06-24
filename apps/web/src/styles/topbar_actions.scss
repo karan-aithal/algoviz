@@ -1,0 +1,42 @@
+@import "../../styles/variables.scss";
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: $sp-sm;
+
+  .material-symbols-outlined {
+    font-size: 14px;
+  }
+
+  &__icon-btn {
+    padding: $sp-xs;
+    color: $on-surface-variant;
+    &:hover {
+      background: $surface-container-high;
+      color: $on-surface;
+    }
+  }
+
+  &__btn {
+    display: flex;
+    align-items: center;
+    gap: $sp-xs;
+    border: 1px solid $border;
+    color: $on-surface;
+    font-size: $size-label-xs;
+    padding: 4px $sp-sm;
+    &:hover {
+      background: $surface-container-high;
+    }
+  }
+
+  &__btn--primary {
+    background: $primary-container;
+    color: $on-primary-container;
+    border-color: transparent;
+    &:hover {
+      filter: brightness(1.1);
+    }
+  }
+}

@@ -1,30 +1,28 @@
-	import type { RefObject } from "react";
-import { ExecutionEngine } from "@algoviz/core/engine/services/ExecutionEngine";
-import { usePlaybackStore } from "../../store/usePlaybackStore";
+import type { EngineHandle } from "../../hooks/useEngineBridge";
+import "./TimelinePanel.scss";
 
-interface Props {
-  engineRef: RefObject<ExecutionEngine | null>;
+interface TimelinePanelProps {
+  engineRef: EngineHandle;
 }
 
-export function TimelinePanel({ engineRef }: Props) {
-  const { steps, currentIndex } = usePlaybackStore();
+export function TimelinePanel({ engineRef }: TimelinePanelProps) {
+  const { steps, currentIndex, seek } = engineRef;
 
   return (
     <div className="timeline-panel">
-      <input
-        type="range"
-        min={0}
-        max={Math.max(steps.length - 1, 0)}
-        value={currentIndex}
-        onChange={(e) => engineRef.current?.dispatch({ type: "Scrub", index: Number(e.target.value) })}
-      />
-      <div className="timeline-markers">
-        {steps.map((s, i) =>
-          s.isBreakpoint ? (
-            <span key={s.stepId} className="breakpoint-marker" style={{ left: `${(i / steps.length) * 100}%` }} />
-          ) : null
-        )}
-      </div>
+      {steps.map((step, idx) => (
+        <div
+          key={idx}
+          className={`timeline-panel__row${idx === currentIndex ? " timeline-panel__row--active" : ""}`}
+          onClick={() => seek(idx)}
+        >
+          <div className="timeline-panel__chip">Step {idx + 1}</div>
+          <span className="timeline-panel__desc">
+            {step.description ?? step.action?.type ?? "step"}
+          </span>
+        </div>
+      ))}
+      {!steps.length && <div className="timeline-panel__empty">No steps generated yet</div>}
     </div>
   );
 }

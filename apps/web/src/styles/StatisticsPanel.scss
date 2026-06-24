@@ -1,0 +1,43 @@
+@import "../../styles/variables.scss";
+
+.statistics-panel {
+  display: flex;
+  flex-direction: column;
+  gap: $sp-md;
+}
+
+.statistics-panel__title {
+  font-size: $size-label-xs;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: $on-surface-variant;
+  margin: 0;
+}
+
+.statistics-panel__card {
+  background: $editor-bg;
+  border: 1px solid $border;
+  padding: $sp-sm;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.statistics-panel__label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: $size-body-sm;
+  color: $on-surface-variant;
+
+  .material-symbols-outlined {
+    font-size: 14px;
+  }
+}
+
+.statistics-panel__value {
+  font-family: $font-code;
+  font-size: $size-code-md;
+  font-weight: 700;
+  color: $primary;
+}

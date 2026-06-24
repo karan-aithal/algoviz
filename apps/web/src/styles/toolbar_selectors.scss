@@ -1,0 +1,31 @@
+@import "../../styles/variables.scss";
+
+.topbar-selectors {
+  display: flex;
+  align-items: center;
+  gap: $sp-xs;
+
+  &__icon {
+    font-size: 14px;
+    color: $primary;
+  }
+  &__icon--tertiary {
+    color: $tertiary;
+  }
+
+  &__divider {
+    width: 1px;
+    height: 16px;
+    background: $border;
+    margin: 0 $sp-xs;
+  }
+
+  select {
+    background: transparent;
+    border: none;
+    font-size: $size-body-sm;
+    padding: 2px $sp-xs;
+    cursor: pointer;
+    outline: none;
+  }
+}

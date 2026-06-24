@@ -1,0 +1,101 @@
+@import "../../styles/variables.scss";
+
+.scene-host {
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+
+  &__toolbar {
+    position: absolute;
+    top: $sp-sm;
+    right: $sp-lg;
+    z-index: 2;
+  }
+
+  &__view-toggle {
+    display: flex;
+    border: 1px solid $border;
+    background: $editor-bg;
+  }
+
+  &__view-btn {
+    font-size: $size-label-xs;
+    padding: 4px $sp-sm;
+    color: $on-surface-variant;
+    &:hover {
+      background: $border;
+    }
+  }
+  &__view-btn--active {
+    background: $surface-variant;
+    color: $on-surface;
+  }
+
+  &__bars {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: $sp-lg + $sp-sm;
+    padding: $sp-lg * 2;
+  }
+
+  &__column {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: $sp-sm;
+  }
+
+  &__value {
+    font-family: $font-code;
+    font-size: $size-code-sm;
+    color: $on-surface-variant;
+  }
+
+  &__bar {
+    width: 64px;
+    background: $primary;
+    border: 1px solid $primary-fixed-dim;
+    position: relative;
+    transition: height 0.3s ease;
+  }
+
+  &__bar--active {
+    background: $tertiary;
+    border: 2px solid $tertiary-fixed;
+    box-shadow: 0 0 15px rgba(230, 196, 76, 0.5);
+    transform: scale(1.05);
+    z-index: 1;
+  }
+
+  &__pointer-label {
+    position: absolute;
+    top: -28px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: $surface-container-high;
+    border: 1px solid $border;
+    color: $tertiary;
+    font-family: $font-code;
+    font-size: 10px;
+    padding: 2px $sp-sm;
+    white-space: nowrap;
+  }
+
+  &__index {
+    font-size: $size-body-sm;
+    font-weight: 700;
+    color: $on-surface;
+  }
+  &__index--active {
+    color: $tertiary;
+  }
+
+  &__empty {
+    margin: auto;
+    color: $outline;
+    font-size: $size-body-sm;
+  }
+}

@@ -1,0 +1,22 @@
+@import "../../styles/variables.scss";
+
+.floating-playback-bar {
+  position: absolute;
+  bottom: $sp-lg;
+  left: 50%;
+  transform: translateX(-50%);
+  background: $surface-container-high;
+  border: 1px solid $border;
+  padding: $sp-sm $sp-lg;
+  display: flex;
+  align-items: center;
+  gap: $sp-lg;
+  border-radius: 9999px; // only the floating pill keeps rounding, per screenshot
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.floating-playback-bar__divider {
+  width: 1px;
+  height: 16px;
+  background: $border-strong;
+}

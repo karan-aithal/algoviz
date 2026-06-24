@@ -1,17 +1,31 @@
 import { usePlaybackStore } from "../../store/usePlaybackStore";
+import "./StatisticsPanel.scss";
+
+const ICONS: Record<string, string> = {
+  comparisons: "compare_arrows",
+  swaps: "swap_horiz",
+  reads: "visibility",
+  writes: "edit",
+  steps: "list",
+};
 
 export function StatisticsPanel() {
-  const { steps, currentIndex } = usePlaybackStore();
-  const stats = steps[currentIndex]?.runningStats;
-
-  if (!stats) return <div className="statistics-panel">No data</div>;
+  const currentIndex = usePlaybackStore((s) => s.currentIndex);
+  const steps = usePlaybackStore((s) => s.steps);
+  const stats = steps[currentIndex]?.statistics ?? { comparisons: 0, swaps: 0 };
 
   return (
     <div className="statistics-panel">
-      <div>Comparisons: {stats.comparisons}</div>
-      <div>Swaps: {stats.swaps}</div>
-      <div>Inserts: {stats.inserts}</div>
-      <div>Deletes: {stats.deletes}</div>
+      <h5 className="statistics-panel__title">Live Statistics</h5>
+      {Object.entries(stats).map(([label, value]) => (
+        <div key={label} className="statistics-panel__card">
+          <span className="statistics-panel__label">
+            <span className="material-symbols-outlined">{ICONS[label] ?? "tag"}</span>
+            {label.charAt(0).toUpperCase() + label.slice(1)}
+          </span>
+          <span className="statistics-panel__value">{String(value)}</span>
+        </div>
+      ))}
     </div>
   );
 }

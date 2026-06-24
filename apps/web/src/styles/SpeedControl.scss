@@ -1,0 +1,19 @@
+@import "../../styles/variables.scss";
+
+.speed-control {
+  display: flex;
+  align-items: center;
+  gap: $sp-sm;
+
+  &__icon {
+    font-size: 14px;
+    color: $on-surface-variant;
+  }
+
+  select {
+    background: transparent;
+    border: 1px solid $border;
+    font-size: $size-label-xs;
+    padding: 2px $sp-xs;
+  }
+}

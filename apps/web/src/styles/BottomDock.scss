@@ -1,0 +1,60 @@
+@import "../../styles/variables.scss";
+
+.bottom-dock {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  &__tabs {
+    height: 32px;
+    flex-shrink: 0;
+    display: flex;
+    gap: $sp-lg;
+    padding: 0 $sp-lg;
+    border-bottom: 1px solid $border;
+  }
+
+  &__tab {
+    font-size: $size-label-xs;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: $on-surface-variant;
+    padding: $sp-sm 0 4px;
+    border-bottom: 2px solid transparent;
+
+    &:hover {
+      color: $on-surface;
+    }
+
+    &--active {
+      color: $primary;
+      border-bottom-color: $primary-container;
+    }
+  }
+
+  &__content {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  &__main {
+    flex: 1;
+    overflow: auto;
+  }
+
+  &__side {
+    width: 256px;
+    flex-shrink: 0;
+    border-left: 1px solid $border;
+    background: $surface-container-low;
+    padding: $sp-lg;
+    overflow-y: auto;
+  }
+
+  &__empty {
+    padding: $sp-lg;
+    color: $outline;
+    font-size: $size-body-sm;
+  }
+}

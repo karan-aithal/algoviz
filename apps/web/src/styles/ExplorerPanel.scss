@@ -1,0 +1,71 @@
+@import "../../styles/variables.scss";
+
+.explorer-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  &__header {
+    height: 32px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 $sp-lg;
+    font-size: $size-label-xs;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: $on-surface-variant;
+  }
+
+  &__tree {
+    flex: 1;
+    overflow-y: auto;
+    padding: $sp-sm 0;
+  }
+
+  &__indent {
+    padding-left: $sp-lg;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px $sp-sm;
+    cursor: pointer;
+    font-size: $size-body-sm;
+
+    .material-symbols-outlined {
+      font-size: 16px;
+      color: $on-surface-variant;
+    }
+
+    &:hover {
+      background: #2a2d2e;
+    }
+
+    &--active {
+      background: rgba(0, 122, 204, 0.3);
+      border-left: 1px solid $primary-container;
+      color: $primary;
+    }
+  }
+
+  &__folder-icon {
+    color: $tertiary !important;
+  }
+
+  &__file-icon {
+    color: #519aba !important;
+  }
+
+  &__label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__label--bold {
+    font-weight: 700;
+  }
+}

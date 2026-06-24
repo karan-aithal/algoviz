@@ -1,21 +1,40 @@
 import { usePlaybackStore } from "../../store/usePlaybackStore";
 
-interface Props {
-  getFrameVariables(frameId: string | undefined): Readonly<Record<string, unknown>>;
+interface VariablesPanelProps {
+  getFrameVariables: () => Record<string, unknown>;
 }
 
-export function VariablesPanel({ getFrameVariables }: Props) {
-  const { steps, currentIndex } = usePlaybackStore();
-  const step = steps[currentIndex];
-  const vars = getFrameVariables(step?.lineRef.frameId);
+export function VariablesPanel({ getFrameVariables }: VariablesPanelProps) {
+  const currentIndex = usePlaybackStore((s) => s.currentIndex);
+  const steps = usePlaybackStore((s) => s.steps);
+  const stepVars = steps[currentIndex]?.variables as Record<string, unknown> | undefined;
+  const vars = stepVars ?? getFrameVariables();
+  const rows = Object.entries(vars);
 
   return (
-    <div className="variables-panel">
-      {Object.entries(vars).map(([name, value]) => (
-        <div key={name}>
-          <span className="var-name">{name}</span> = <span className="var-value">{String(value)}</span>
-        </div>
-      ))}
-    </div>
+    <table className="variables-panel">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length ? (
+          rows.map(([name, value]) => (
+            <tr key={name}>
+              <td>{name}</td>
+              <td>{String(value)}</td>
+            </tr>
+          ))
+        ) : (
+          <tr>
+            <td colSpan={2} className="variables-panel__empty">
+              No variables
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
   );
 }

@@ -1,0 +1,123 @@
+@import "../../styles/variables.scss";
+
+.app-layout {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: $editor-bg;
+  color: $on-surface;
+
+  &__topbar {
+    height: 34px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: $sp-lg;
+    padding: 0 $sp-lg;
+    background: $surface-container;
+    border-bottom: 1px solid $border;
+  }
+
+  &__brand {
+    font-size: $size-headline-sm;
+    font-weight: 600;
+    color: $primary;
+  }
+
+  &__topbar-center {
+    display: flex;
+    align-items: center;
+    gap: $sp-sm;
+    background: $sidebar-bg;
+    border: 1px solid $border;
+    padding: 2px $sp-sm;
+  }
+
+  &__topbar-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: $sp-sm;
+  }
+
+  &__workspace {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  &__activity-bar {
+    width: $activity-bar-width;
+    flex-shrink: 0;
+    background: $surface-container-low;
+    border-right: 1px solid $border;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: $sp-md 0;
+  }
+
+  &__explorer {
+    width: $sidebar-width;
+    flex-shrink: 0;
+    background: $sidebar-bg;
+    border-right: 1px solid $border;
+    overflow-y: auto;
+  }
+
+  &__center {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  &__editor {
+    flex: 1;
+    min-height: 40%;
+    border-bottom: 1px solid $border;
+    background: $editor-bg;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__canvas {
+    flex: 1;
+    background: $surface-container-low;
+    position: relative;
+    overflow: hidden;
+  }
+
+  &__inspector {
+    width: $sidebar-width;
+    flex-shrink: 0;
+    background: $sidebar-bg;
+    border-left: 1px solid $border;
+    overflow-y: auto;
+  }
+
+  &__bottom-dock {
+    height: 192px;
+    flex-shrink: 0;
+    background: $editor-bg;
+    border-top: 1px solid $border;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  &__status-bar {
+    height: 22px;
+    flex-shrink: 0;
+    background: $primary-container;
+    color: $on-primary-container;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 $sp-md;
+    font-size: $size-label-xs;
+  }
+}

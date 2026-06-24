@@ -1,0 +1,27 @@
+@import "../../styles/variables.scss";
+
+.playback-controls {
+  display: flex;
+  align-items: center;
+  gap: $sp-md;
+
+  button {
+    color: $on-surface-variant;
+    display: flex;
+    align-items: center;
+    &:hover:not(:disabled) {
+      color: $on-surface;
+    }
+    &:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+  }
+
+  &__counter {
+    font-family: $font-code;
+    font-size: $size-code-sm;
+    color: $on-surface-variant;
+    white-space: nowrap;
+  }
+}

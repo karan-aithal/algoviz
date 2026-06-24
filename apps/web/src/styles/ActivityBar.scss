@@ -1,0 +1,29 @@
+@import "../../styles/variables.scss";
+
+.activity-bar__group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $sp-lg;
+  width: 100%;
+}
+
+.activity-bar__btn {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: $sp-sm 0;
+  color: $on-surface-variant;
+  border-left: 2px solid transparent;
+
+  &:hover {
+    color: $on-surface;
+    border-left-color: $border-strong;
+  }
+
+  &--active {
+    color: $primary;
+    border-left-color: $primary-container;
+    background: $surface-container-high;
+  }
+}

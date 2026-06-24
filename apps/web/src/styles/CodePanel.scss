@@ -1,0 +1,61 @@
+@import "../../styles/variables.scss";
+
+.code-panel {
+  margin: 0;
+  font-family: $font-code;
+  font-size: $size-code-md;
+  line-height: 20px;
+  flex: 1;
+  overflow: auto;
+  padding: $sp-sm 0;
+}
+
+.code-panel__line {
+  display: flex;
+  white-space: pre;
+  padding-right: $sp-lg;
+}
+
+.code-panel__lineno {
+  width: 48px;
+  flex-shrink: 0;
+  text-align: right;
+  padding-right: $sp-sm;
+  color: #858585;
+  user-select: none;
+}
+
+.code-panel__text {
+  padding-left: $sp-sm;
+}
+
+.code-panel__line--active {
+  background: rgba(0, 122, 204, 0.2);
+  position: relative;
+
+  .code-panel__lineno {
+    color: $on-surface;
+    font-weight: 700;
+  }
+
+  .code-panel__lineno::after {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: $error;
+    margin-left: 4px;
+  }
+
+  &::before {
+    content: "Debug Step";
+    position: absolute;
+    right: $sp-lg;
+    top: 0;
+    font-size: 10px;
+    color: #858585;
+    background: #2a2d2e;
+    padding: 1px 4px;
+  }
+}
