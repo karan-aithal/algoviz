@@ -63,9 +63,83 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
   }
 
   &__label--bold {
     font-weight: 700;
+  }
+
+  &__header-actions {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  &__header:hover &__header-actions { opacity: 1; }
+
+  &__icon-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 3px;
+    cursor: pointer;
+    color: $on-surface-variant;
+    &:hover { background: #3c3c3c; color: $on-surface; }
+    .material-symbols-outlined { font-size: 16px; }
+  }
+
+  &__row-actions {
+    display: flex;
+    gap: 1px;
+    opacity: 0;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+  &__row:hover &__row-actions { opacity: 1; }
+
+  &__row-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 2px;
+    cursor: pointer;
+    color: $on-surface-variant;
+    &:hover { background: #3c3c3c; color: $on-surface; }
+    .material-symbols-outlined { font-size: 14px; }
+  }
+
+  &__rename-input {
+    flex: 1;
+    background: #3c3c3c;
+    border: 1px solid $primary;
+    color: $on-surface;
+    font-size: $size-body-sm;
+    font-family: $font-code;
+    padding: 1px 4px;
+    outline: none;
+    min-width: 0;
+  }
+
+  &__upload-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: $sp-sm $sp-lg;
+    padding: 5px $sp-sm;
+    background: transparent;
+    border: 1px dashed $border;
+    color: $on-surface-variant;
+    font-size: $size-label-xs;
+    cursor: pointer;
+    width: calc(100% - 2 * #{$sp-lg});
+    &:hover { border-color: $primary; color: $primary; }
+    .material-symbols-outlined { font-size: 14px; }
   }
 }

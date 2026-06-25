@@ -12,7 +12,7 @@ const ICONS: Record<string, string> = {
 export function StatisticsPanel() {
   const currentIndex = usePlaybackStore((s) => s.currentIndex);
   const steps = usePlaybackStore((s) => s.steps);
-  const stats = steps[currentIndex]?.statistics ?? { comparisons: 0, swaps: 0 };
+  const stats = steps[currentIndex]?.runningStats ?? { comparisons: 0, swaps: 0 };
 
   return (
     <div className="statistics-panel">

@@ -20,12 +20,14 @@ export class BubbleSort implements IAlgorithm {
     const valueOf = new Map(initial.map((e) => [e.id, e.value]));
 
     for (let i = 0; i < n - 1; i++) {
+      ctx.setVar("i", i);
       for (let j = 0; j < n - i - 1; j++) {
+        ctx.setVar("j", j);
         const aId = order[j];
         const bId = order[j + 1];
-        ctx.emit({ type: "Compare", aId, bId }, 10 + j);
+        ctx.emit({ type: "Compare", aId, bId }, 9);
         if ((valueOf.get(aId) ?? 0) > (valueOf.get(bId) ?? 0)) {
-          ctx.emit({ type: "Swap", aId, bId }, 11 + j);
+          ctx.emit({ type: "Swap", aId, bId }, 13);
           [order[j], order[j + 1]] = [order[j + 1], order[j]];
         }
       }

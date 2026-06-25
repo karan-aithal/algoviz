@@ -33,11 +33,15 @@ export function useEngineBridge(steps: readonly Step[]): EngineHandle {
     engineRef.current = engine;
 
     const offStep = engineEventBus.on("engine:stepChanged", ({ index }) => setIndex(index));
+    const offPlay = engineEventBus.on("playback:play", () => setStatus("playing"));
+    const offPause = engineEventBus.on("playback:pause", () => setStatus("paused"));
     const offComplete = engineEventBus.on("engine:complete", () => setStatus("complete"));
     const offBreak = engineEventBus.on("playback:breakpointHit", () => setStatus("paused"));
 
     return () => {
       offStep();
+      offPlay();
+      offPause();
       offComplete();
       offBreak();
       engine.destroy();

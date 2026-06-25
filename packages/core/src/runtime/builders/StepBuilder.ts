@@ -22,6 +22,7 @@ export interface BuildStepInput {
   readonly highlight?: readonly Highlight[];
   readonly message?: string;
   readonly isBreakpoint?: boolean;
+  readonly variables?: Record<string, unknown>;
 }
 
 export class StepBuilder {
@@ -36,6 +37,7 @@ export class StepBuilder {
       message: input.message ?? "",
       isBreakpoint: input.isBreakpoint ?? false,
       runningStats: input.stats.snapshot() as RunningStats,
+      variables: input.variables,
     };
   }
 

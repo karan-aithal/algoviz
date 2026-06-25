@@ -18,7 +18,7 @@ export function TimelinePanel({ engineRef }: TimelinePanelProps) {
         >
           <div className="timeline-panel__chip">Step {idx + 1}</div>
           <span className="timeline-panel__desc">
-            {step.description ?? step.action?.type ?? "step"}
+            {step.message || step.action?.type || "step"}
           </span>
         </div>
       ))}

@@ -39,4 +39,45 @@
       filter: brightness(1.1);
     }
   }
+
+  &__divider {
+    width: 1px;
+    height: 16px;
+    background: $border;
+    margin: 0 $sp-xs;
+  }
+
+  &__array-input {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: $surface-container-low;
+    border: 1px solid $border;
+    padding: 2px 6px;
+    height: 24px;
+  }
+
+  &__array-icon {
+    font-size: 14px !important;
+    color: $on-surface-variant;
+  }
+
+  &__array-field {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: $on-surface;
+    font-family: $font-code;
+    font-size: $size-label-xs;
+    width: 120px;
+    &::placeholder { color: $outline; }
+  }
+
+  &__status {
+    display: flex;
+    align-items: center;
+    .material-symbols-outlined { font-size: 16px !important; }
+    &--ok    { color: #4ec9b0; }
+    &--error { color: #f44747; }
+  }
 }

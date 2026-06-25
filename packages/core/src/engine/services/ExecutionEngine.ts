@@ -45,14 +45,10 @@ export class ExecutionEngine {
 
     this.scheduleFrame =
       deps.scheduleFrame ??
-      (typeof requestAnimationFrame !== "undefined"
-        ? requestAnimationFrame
-        : (cb) => setTimeout(() => cb(performance.now()), 16) as unknown as number);
+      ((cb) => window.setTimeout(() => cb(performance.now()), 16) as unknown as number);
     this.cancelFrame =
       deps.cancelFrame ??
-      (typeof cancelAnimationFrame !== "undefined"
-        ? cancelAnimationFrame
-        : (h) => clearTimeout(h as unknown as ReturnType<typeof setTimeout>));
+      ((h) => window.clearTimeout(h as unknown as ReturnType<typeof setTimeout>));
 
     this.registry.register(new PlayHandler());
     this.registry.register(new PauseHandler());

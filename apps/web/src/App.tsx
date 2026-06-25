@@ -1,6 +1,4 @@
-import { useEffect } from "react";
-import { BubbleSort } from "@algoviz/algorithms/array/bubble-sort/BubbleSort";
-import { AlgorithmRunner } from "@algoviz/algorithms/runner/AlgorithmRunner";
+import { useCallback, useRef, useState } from "react";
 import type { Entry } from "@algoviz/core/models/Entry";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ActivityBar } from "./components/layout/ActivityBar";
@@ -13,59 +11,126 @@ import { StatusBar } from "./components/layout/StatusBar";
 import { FloatingPlaybackBar } from "./components/controls/FloatingPlaybackBar";
 import { PlaybackControls } from "./components/controls/PlaybackControls";
 import { SpeedControl } from "./components/controls/SpeedControl";
-import { CodePanel } from "./components/panels/CodePanel";
+import { CodeEditor } from "./components/panels/CodeEditor";
+import { ErrorPanel } from "./components/panels/ErrorPanel";
 import { StatisticsPanel } from "./components/panels/StatisticsPanel";
 import { TimelinePanel } from "./components/panels/TimelinePanel";
 import { VariablesPanel } from "./components/panels/VariablesPanel";
 import { SceneRendererHost } from "./components/renderers/SceneRendererHost";
 import { usePlaybackStore } from "./store/usePlaybackStore";
+import { useFileStore } from "./store/useFileStore";
 import { useAlgorithmStore } from "./store/useAlgorithmStore";
 import { useEngineBridge } from "./hooks/useEngineBridge";
+import { CppCompilerService, type CompileError } from "./services/CppCompilerService";
+import type { OnMount } from "@monaco-editor/react";
+import "./styles/App.scss";
 
-const BUBBLESORT_SOURCE = [
-  "void bubbleSort(int arr[], int n) {",
-  "",
-  "  for (int i = 0; i < n - 1; i++) {",
-  "",
-  "  for (int j = 0; j < n - i - 1; j++) {",
-  "",
-  "  // Compare adjacent elements",
-  "",
-  "  if (arr[j] > arr[j + 1]) {",
-  "",
-  "  // Swap them if they are in wrong order",
-  "",
-  "  swap(&arr[j], &arr[j + 1]);",
-  "  }",
-  "  }",
-  "  }",
-  "}",
-];
+const compiler = new CppCompilerService();
 
-const initial: Entry<number>[] = [4, 2, 7, 1].map((v, i) => ({ id: `n${i}`, value: v }));
+// Parse comma-separated numbers like "4, 2, 7, 1" → Entry[]
+function parseInputArray(raw: string): Entry<number>[] {
+  return raw
+    .split(/[,\s]+/)
+    .map((s) => s.trim())
+    .filter((s) => /^-?\d+$/.test(s))
+    .map((s, i) => ({ id: `n${i}`, value: parseInt(s, 10) }));
+}
 
 export function App() {
-  const steps = usePlaybackStore((s) => s.steps);
+  const steps    = usePlaybackStore((s) => s.steps);
   const setSteps = usePlaybackStore((s) => s.setSteps);
-  const setAvailable = useAlgorithmStore((s) => s.setAvailable);
-  const setSelected = useAlgorithmStore((s) => s.setSelected);
 
-  useEffect(() => {
-    setAvailable(["BubbleSort"]);
-    setSelected("BubbleSort");
-    const result = new AlgorithmRunner().run(new BubbleSort(), initial);
-    setSteps(result);
-  }, [setAvailable, setSelected, setSteps]);
+  const files        = useFileStore((s) => s.files);
+  const activeFileId = useFileStore((s) => s.activeFileId);
+  const updateFile   = useFileStore((s) => s.updateFile);
+  const activeFile   = files.find((f) => f.id === activeFileId) ?? files[0];
 
+  const setSelectedAlgo = useAlgorithmStore((s) => s.setSelected);
+
+  const [compileErrors, setCompileErrors] = useState<CompileError[]>([]);
+  const [inputArrayRaw, setInputArrayRaw] = useState("4, 2, 7, 1");
+  const [isDebugMode, setIsDebugMode]     = useState(false);
+  const [compileStatus, setCompileStatus] = useState<"idle" | "ok" | "error">("idle");
+
+  const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const engineRef = useEngineBridge(steps);
+
+  // ── Build / Debug ──────────────────────────────────────────────────────────
+
+  const runBuild = useCallback((debugMode: boolean) => {
+    if (!activeFile) return;
+    const inputEntries = parseInputArray(inputArrayRaw);
+    if (inputEntries.length === 0) {
+      setCompileErrors([{ line: 1, col: 1, message: "Input array is empty or invalid. Use comma-separated integers.", severity: "error" }]);
+      setCompileStatus("error");
+      return;
+    }
+
+    const result = compiler.compile(activeFile.content, inputEntries);
+    setCompileErrors(result.errors);
+
+    if (result.ok && result.steps) {
+      setSteps(result.steps);
+      setCompileStatus("ok");
+      setIsDebugMode(debugMode);
+      if (result.algorithmName) setSelectedAlgo(result.algorithmName);
+      // Auto-start play unless in debug mode
+      if (!debugMode) {
+        setTimeout(() => engineRef.play(), 100);
+      }
+    } else {
+      setCompileStatus("error");
+    }
+  }, [activeFile, inputArrayRaw, setSteps, engineRef]);
+
+  // ── Jump to error line in editor ───────────────────────────────────────────
+
+  const jumpToLine = useCallback((line: number) => {
+    const ed = editorRef.current;
+    if (!ed) return;
+    ed.revealLineInCenter(line);
+    ed.setPosition({ lineNumber: line, column: 1 });
+    ed.focus();
+  }, []);
+
+  // ── Top bar action wiring ──────────────────────────────────────────────────
+
+  const topBarActions = (
+    <TopBarActions
+      inputArrayRaw={inputArrayRaw}
+      onInputArrayChange={setInputArrayRaw}
+      onBuild={() => runBuild(false)}
+      onDebug={() => runBuild(true)}
+      compileStatus={compileStatus}
+    />
+  );
+
+  const activeLine = isDebugMode ? engineRef.currentStep?.lineRef?.line : undefined;
 
   return (
     <AppLayout
       topBarCenter={<TopBarSelectors />}
-      topBarActions={<TopBarActions />}
+      topBarActions={topBarActions}
       activityBar={<ActivityBar />}
       explorer={<ExplorerPanel />}
-      editor={<CodePanel sourceLines={BUBBLESORT_SOURCE} currentLine={engineRef.currentStep?.location?.line} />}
+      editor={
+        activeFile ? (
+          <CodeEditor
+            key={activeFile.id}
+            fileId={activeFile.id}
+            content={activeFile.content}
+            language="cpp"
+            activeLine={activeLine}
+            readOnly={isDebugMode}
+            onChange={(c) => {
+              updateFile(activeFile.id, c);
+              setCompileStatus("idle");
+              setCompileErrors([]);
+            }}
+            onEditorMount={(ed) => { editorRef.current = ed; }}
+          />
+        ) : null
+      }
       canvas={
         <>
           <SceneRendererHost />
@@ -80,9 +145,11 @@ export function App() {
       bottomDock={
         <BottomDock
           timeline={<TimelinePanel engineRef={engineRef} />}
-          variables={<VariablesPanel getFrameVariables={() => ({})} />}
+          variables={<VariablesPanel />}
           statistics={<StatisticsPanel />}
           liveStats={<StatisticsPanel />}
+          errors={<ErrorPanel errors={compileErrors} onJumpToLine={jumpToLine} />}
+          errorCount={compileErrors.filter((e) => e.severity === "error").length}
         />
       }
       statusBar={<StatusBar />}

@@ -75,8 +75,10 @@
   }
 
   &__editor {
-    flex: 1;
-    min-height: 40%;
+    flex: 0 0 auto;
+    height: 40%;
+    min-height: 120px;
+    max-height: 55%;
     border-bottom: 1px solid $border;
     background: $editor-bg;
     overflow: auto;
@@ -86,6 +88,7 @@
 
   &__canvas {
     flex: 1;
+    min-height: 120px;
     background: $surface-container-low;
     position: relative;
     overflow: hidden;

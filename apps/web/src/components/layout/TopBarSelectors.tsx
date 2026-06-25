@@ -1,18 +1,18 @@
-import { useAlgorithmStore } from "../../store/useAlgorithmStore";
+import { useFileStore } from "../../store/useFileStore";
 import "../../styles/toolbar_selectors.scss";
 
 export function TopBarSelectors() {
-  const available = useAlgorithmStore((s) => s.availableNames);
-  const selected = useAlgorithmStore((s) => s.selectedName);
-  const setSelected = useAlgorithmStore((s) => s.setSelected);
+  const files      = useFileStore((s) => s.files);
+  const activeId   = useFileStore((s) => s.activeFileId);
+  const openFile   = useFileStore((s) => s.openFile);
 
   return (
     <div className="topbar-selectors">
-      <span className="material-symbols-outlined topbar-selectors__icon">sort</span>
-      <select value={selected ?? ""} onChange={(e) => setSelected(e.target.value)}>
-        {available.map((name) => (
-          <option key={name} value={name}>
-            {name}
+      <span className="material-symbols-outlined topbar-selectors__icon">description</span>
+      <select value={activeId ?? ""} onChange={(e) => openFile(e.target.value)}>
+        {files.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.name}
           </option>
         ))}
       </select>

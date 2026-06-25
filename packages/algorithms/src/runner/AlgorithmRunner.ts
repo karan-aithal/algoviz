@@ -45,14 +45,15 @@ export class AlgorithmRunner {
     const callStack = new CallStack();
  
     const steps: Step[] = [];
- 
+    const currentVars: Record<string, unknown> = {};
+
     const ctx: AlgorithmRunContext = {
       emit: (op, line) => {
         const result = executor.execute(op);
         const frame = callStack.current();
         const aId = "aId" in op ? op.aId : undefined;
         const bId = "bId" in op ? op.bId : undefined;
- 
+
         if (!result.ok) {
           steps.push(
             stepBuilder.buildError(
@@ -65,11 +66,20 @@ export class AlgorithmRunner {
           );
           return;
         }
- 
+
         const pointers: Pointer[] = [];
         if (aId) pointers.push({ label: "j", targetId: aId });
         if (bId) pointers.push({ label: "j+1", targetId: bId });
- 
+
+        // Build a human-readable message from the collection's current entries
+        const entryMap = new Map(collection.entries().map((e) => [e.id, e.value]));
+        const aVal = aId != null ? entryMap.get(aId) : undefined;
+        const bVal = bId != null ? entryMap.get(bId) : undefined;
+        const message =
+          aVal != null && bVal != null
+            ? `${op.type} ${aVal}, ${bVal}`
+            : op.type;
+
         steps.push(
           stepBuilder.build({
             action: toStepAction(op),
@@ -78,14 +88,16 @@ export class AlgorithmRunner {
             lineRef: { line, frameId: frame?.frameId },
             pointers,
             highlight: actionHighlights(op.type, aId, bId),
+            variables: { ...currentVars },
+            message,
           })
         );
       },
       pushFrame: (name) => callStack.push(name).frameId,
       popFrame: () => { callStack.pop(); },
-      setVar: (_name: string, _value: unknown) => {},
+      setVar: (name: string, value: unknown) => { currentVars[name] = value; },
     };
- 
+
     algorithm.run(initial, ctx);
     return steps;
   }

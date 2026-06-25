@@ -27,4 +27,5 @@ export interface Step {
   readonly message: string;
   readonly isBreakpoint: boolean;
   readonly runningStats: RunningStats;
+  readonly variables?: Record<string, unknown>;
 }

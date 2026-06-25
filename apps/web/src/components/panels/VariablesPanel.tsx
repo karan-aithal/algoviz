@@ -1,14 +1,14 @@
 import { usePlaybackStore } from "../../store/usePlaybackStore";
 
 interface VariablesPanelProps {
-  getFrameVariables: () => Record<string, unknown>;
+  getFrameVariables?: () => Record<string, unknown>;
 }
 
 export function VariablesPanel({ getFrameVariables }: VariablesPanelProps) {
   const currentIndex = usePlaybackStore((s) => s.currentIndex);
   const steps = usePlaybackStore((s) => s.steps);
   const stepVars = steps[currentIndex]?.variables as Record<string, unknown> | undefined;
-  const vars = stepVars ?? getFrameVariables();
+  const vars = stepVars ?? getFrameVariables?.() ?? {};
   const rows = Object.entries(vars);
 
   return (
