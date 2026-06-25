@@ -1,11 +1,94 @@
+import { useState, useEffect, useRef } from "react";
 import type { DetectedInput } from "../../services/CppCompilerService";
 import "../../styles/topbar_actions.scss";
+
+// ── Per-field component with local text state ─────────────────────────────────
+// Decouples the raw typed text from the committed numeric array so that
+// intermediate keystrokes (trailing comma, spaces) don't snap the field back.
+
+interface FieldProps {
+  di: DetectedInput;
+  committed: number[];
+  onOverrideChange?(name: string, values: number[]): void;
+}
+
+function DetectedInputField({ di, committed, onOverrideChange }: FieldProps) {
+  // initialise from committed values; empty string if none yet
+  const [text, setText] = useState<string>(committed.length ? committed.join(", ") : "");
+  const prevCommitted = useRef(committed);
+
+  // Sync text when committed values change externally (e.g. after re-compile)
+  useEffect(() => {
+    if (prevCommitted.current !== committed) {
+      prevCommitted.current = committed;
+      // Only override if the user hasn't typed anything yet, or if the parent
+      // pushed genuinely new data (different length/values)
+      const currentNums = text
+        .split(/[,\s]+/)
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !isNaN(n));
+      const changed =
+        committed.length !== currentNums.length ||
+        committed.some((v, i) => v !== currentNums[i]);
+      if (committed.length > 0 && changed) {
+        setText(committed.join(", "));
+      }
+    }
+  }, [committed, text]);
+
+  const parseAndCommit = (raw: string) => {
+    const nums = raw
+      .split(/[,\s]+/)
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => !isNaN(n));
+    if (nums.length > 0) onOverrideChange?.(di.name, nums);
+  };
+
+  const isEmpty = committed.length === 0 && text.trim() === "";
+
+  return (
+    <div
+      className="topbar-actions__detected-input"
+      title={`${di.kind === "array" ? "Array" : "Variable"}: ${di.name}`}
+    >
+      <span className="topbar-actions__detected-label">
+        <span className="material-symbols-outlined topbar-actions__array-icon">
+          {di.kind === "array" ? "data_array" : "data_object"}
+        </span>
+        {di.name}
+      </span>
+      <input
+        className={`topbar-actions__array-field${isEmpty ? " topbar-actions__array-field--empty" : ""}`}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          parseAndCommit(e.target.value);
+        }}
+        onBlur={() => {
+          // Normalise text to canonical "n, n, n" form on blur
+          const nums = text
+            .split(/[,\s]+/)
+            .map((s) => parseInt(s.trim(), 10))
+            .filter((n) => !isNaN(n));
+          if (nums.length > 0) {
+            setText(nums.join(", "));
+            onOverrideChange?.(di.name, nums);
+          }
+        }}
+        placeholder={di.kind === "array" ? "e.g. 2, 7, 11, 15" : "e.g. 9"}
+        spellCheck={false}
+      />
+    </div>
+  );
+}
 
 interface TopBarActionsProps {
   inputArrayRaw?: string;
   onInputArrayChange?(val: string): void;
-  onBuild?(): void;
+  onCompile?(): void;
+  onRun?(): void;
   onDebug?(): void;
+  isCompiled?: boolean;
   compileStatus?: "idle" | "ok" | "error";
   detectedInputs?: DetectedInput[];
   inputOverrides?: Record<string, number[]>;
@@ -15,8 +98,10 @@ interface TopBarActionsProps {
 export function TopBarActions({
   inputArrayRaw = "",
   onInputArrayChange,
-  onBuild,
+  onCompile,
+  onRun,
   onDebug,
+  isCompiled = false,
   compileStatus = "idle",
   detectedInputs = [],
   inputOverrides = {},
@@ -26,36 +111,17 @@ export function TopBarActions({
 
   return (
     <div className="topbar-actions">
-      {/* If detected inputs are available, show them; otherwise show generic array input */}
+      {/* Input fields */}
       {hasDetected ? (
         <div className="topbar-actions__detected-inputs">
-          {detectedInputs.map((di) => {
-            const current = inputOverrides[di.name] ?? di.values;
-            const displayVal = current.join(", ");
-            return (
-              <div key={di.name} className="topbar-actions__detected-input" title={`${di.kind === "array" ? "Array" : "Variable"}: ${di.name}`}>
-                <span className="topbar-actions__detected-label">
-                  <span className="material-symbols-outlined topbar-actions__array-icon">
-                    {di.kind === "array" ? "data_array" : "data_object"}
-                  </span>
-                  {di.name}
-                </span>
-                <input
-                  className="topbar-actions__array-field"
-                  value={displayVal}
-                  onChange={(e) => {
-                    const nums = e.target.value
-                      .split(/[,\s]+/)
-                      .map((s) => parseInt(s.trim(), 10))
-                      .filter((n) => !isNaN(n));
-                    if (nums.length > 0) onOverrideChange?.(di.name, nums);
-                  }}
-                  placeholder={di.kind === "array" ? "1, 2, 3" : "9"}
-                  spellCheck={false}
-                />
-              </div>
-            );
-          })}
+          {detectedInputs.map((di) => (
+            <DetectedInputField
+              key={di.name}
+              di={di}
+              committed={inputOverrides[di.name] ?? di.values}
+              onOverrideChange={onOverrideChange}
+            />
+          ))}
         </div>
       ) : (
         <div className="topbar-actions__array-input" title="Input array (comma-separated integers)">
@@ -84,10 +150,22 @@ export function TopBarActions({
         </span>
       )}
 
-      <button className="topbar-actions__btn topbar-actions__btn--primary" onClick={onBuild} title="Compile and run (Ctrl+Enter)">
-        <span className="material-symbols-outlined">play_arrow</span> Build
+      {/* Compile button */}
+      <button className="topbar-actions__btn topbar-actions__btn--compile" onClick={onCompile} title="Compile code (Ctrl+Shift+B)">
+        <span className="material-symbols-outlined">build</span> Compile
       </button>
-      <button className="topbar-actions__btn" onClick={onDebug} title="Compile and debug step-by-step">
+
+      {/* Run button — only active after successful compile */}
+      <button
+        className={`topbar-actions__btn topbar-actions__btn--primary${isCompiled ? "" : " topbar-actions__btn--disabled"}`}
+        onClick={isCompiled ? onRun : undefined}
+        title={isCompiled ? "Run visualization" : "Compile first to enable Run"}
+      >
+        <span className="material-symbols-outlined">play_arrow</span> Run
+      </button>
+
+      {/* Debug button */}
+      <button className="topbar-actions__btn" onClick={onDebug} title="Compile and step through">
         <span className="material-symbols-outlined">bug_report</span> Debug
       </button>
 

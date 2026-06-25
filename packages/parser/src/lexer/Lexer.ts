@@ -129,9 +129,11 @@ export class Lexer {
                 return { kind: "SLASH", value: "/", line: startLine, col: startCol };
       case "%": if (this.peek() === "=") { this.advance(); return { kind: "PERCENT_EQ", value: "%=", line: startLine, col: startCol }; }
                 return { kind: "PERCENT", value: "%", line: startLine, col: startCol };
-      case "<": if (this.peek() === "=") { this.advance(); return { kind: "LE", value: "<=", line: startLine, col: startCol }; }
+      case "<": if (this.peek() === "=") { this.advance(); return { kind: "LE",     value: "<=", line: startLine, col: startCol }; }
+                if (this.peek() === "<") { this.advance(); return { kind: "LSHIFT", value: "<<", line: startLine, col: startCol }; }
                 return { kind: "LT", value: "<", line: startLine, col: startCol };
-      case ">": if (this.peek() === "=") { this.advance(); return { kind: "GE", value: ">=", line: startLine, col: startCol }; }
+      case ">": if (this.peek() === "=") { this.advance(); return { kind: "GE",     value: ">=", line: startLine, col: startCol }; }
+                if (this.peek() === ">") { this.advance(); return { kind: "RSHIFT", value: ">>", line: startLine, col: startCol }; }
                 return { kind: "GT", value: ">", line: startLine, col: startCol };
       case "=": if (this.peek() === "=") { this.advance(); return { kind: "EQ", value: "==", line: startLine, col: startCol }; }
                 return { kind: "ASSIGN", value: "=", line: startLine, col: startCol };

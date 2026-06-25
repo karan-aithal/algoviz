@@ -1,5 +1,5 @@
 import Editor, { type Monaco, type OnMount } from "@monaco-editor/react";
-import { useRef, useCallback } from "react";
+import { useRef, useCallback, useEffect } from "react";
 import "../../styles/CodeEditor.scss";
 
 interface CodeEditorProps {
@@ -23,6 +23,7 @@ export function CodeEditor({
 }: CodeEditorProps) {
   const decorationsRef = useRef<string[]>([]);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const monacoRef = useRef<Monaco | null>(null);
 
   const handleMount: OnMount = useCallback(
     (editor, monaco: Monaco) => {
@@ -41,11 +42,12 @@ export function CodeEditor({
           { token: "delimiter",    foreground: "d4d4d4" },
         ],
         colors: {
-          "editor.background":           "#1e1e1e",
-          "editor.lineHighlightBackground": "#2a2d2e",
-          "editorLineNumber.foreground": "#858585",
-          "editorLineNumber.activeForeground": "#c6c6c6",
-          "editor.selectionBackground":  "#264f78",
+          "editor.background":              "#1e1e1e",
+          "editor.lineHighlightBackground": "#282c34",
+          "editor.lineHighlightBorder":     "#282c34",
+          "editorLineNumber.foreground":    "#858585",
+          "editorLineNumber.activeForeground": "#e6c44c",
+          "editor.selectionBackground":     "#264f78",
           "editor.inactiveSelectionBackground": "#3a3d41",
         },
       });
@@ -72,22 +74,30 @@ export function CodeEditor({
         decorationsRef.current = editor.deltaDecorations(old, []);
         return;
       }
+      // Use Monaco's built-in full-line cursor highlight (covers gutter + line numbers)
+      editor.setPosition({ lineNumber: line, column: 1 });
+      // Keep a custom decoration for the overview ruler tick
       decorationsRef.current = editor.deltaDecorations(old, [
         {
           range: new monaco.Range(line, 1, line, 1),
           options: {
             isWholeLine: true,
-            className: "code-editor__active-line",
-            glyphMarginClassName: "code-editor__active-glyph",
             overviewRuler: { color: "#c8a900", position: monaco.editor.OverviewRulerLane.Full },
           },
         },
       ]);
-      // Reveal the active line
       editor.revealLineInCenterIfOutsideViewport(line, 0);
     },
     []
   );
+
+  // Re-apply decoration whenever activeLine changes (playback stepping)
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco) return;
+    applyLineDecoration(editor, monaco, activeLine);
+  }, [activeLine, applyLineDecoration]);
 
   return (
     <div className="code-editor">
@@ -106,7 +116,8 @@ export function CodeEditor({
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           wordWrap: "off",
-          renderLineHighlight: "line",
+          renderLineHighlight: "all",
+          renderLineHighlightOnlyWhenFocus: false,
           glyphMargin: true,
           folding: true,
           automaticLayout: true,
@@ -120,6 +131,8 @@ export function CodeEditor({
           if (!readOnly && val !== undefined) onChange?.(val);
         }}
         onMount={(editor, monaco) => {
+          editorRef.current  = editor;
+          monacoRef.current  = monaco;
           handleEditorDidMount(editor, monaco);
           // Apply initial decoration
           if (activeLine) applyLineDecoration(editor, monaco, activeLine);

@@ -1,4 +1,4 @@
-export type TokenKind =
+﻿export type TokenKind =
   // Literals
   | "NUM_LIT" | "STRING_LIT" | "CHAR_LIT"
   // Identifier
@@ -16,6 +16,8 @@ export type TokenKind =
   | "PLUS" | "MINUS" | "STAR" | "SLASH" | "PERCENT"
   // Comparison
   | "LT" | "GT" | "LE" | "GE" | "EQ" | "NEQ"
+  // Shift / stream
+  | "LSHIFT" | "RSHIFT"
   // Logical
   | "AND_AND" | "OR_OR" | "BANG" | "AMP"
   // Assignment
@@ -50,3 +52,4 @@ export const KEYWORDS: Record<string, TokenKind> = {
   using: "KW_USING", namespace: "KW_NAMESPACE",
   template: "KW_TEMPLATE", typename: "KW_TYPENAME",
 };
+

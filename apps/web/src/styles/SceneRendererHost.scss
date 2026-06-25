@@ -1,46 +1,117 @@
 @use "./variables" as *;
 
+// ── Scene host shell ───────────────────────────────────────────────────────
+
 .scene-host {
   height: 100%;
   position: relative;
-  display: flex;
-  flex-direction: column;
+  overflow: hidden;
+  background: $editor-bg;
+  cursor: grab;
+  user-select: none;
+
+  &:active { cursor: grabbing; }
+
+  // ── Toolbar overlay ──────────────────────────────────────────────────────
 
   &__toolbar {
     position: absolute;
     top: $sp-sm;
-    right: $sp-lg;
-    z-index: 2;
+    right: $sp-sm;
+    z-index: 10;
   }
 
-  &__view-toggle {
+  &__canvas-controls {
     display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: $surface-container;
     border: 1px solid $border;
-    background: $editor-bg;
+    padding: 2px;
   }
 
-  &__view-btn {
-    font-size: $size-label-xs;
-    padding: 4px $sp-sm;
+  &__canvas-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
     color: $on-surface-variant;
+    border-radius: 2px;
+    .material-symbols-outlined { font-size: 16px; }
     &:hover {
-      background: $border;
+      background: $surface-container-high;
+      color: $on-surface;
     }
   }
-  &__view-btn--active {
-    background: $surface-variant;
-    color: $on-surface;
+
+  &__zoom-indicator {
+    position: absolute;
+    bottom: $sp-sm;
+    right: $sp-sm;
+    font-size: $size-label-xs;
+    font-family: $font-code;
+    color: $outline;
+    z-index: 10;
+    pointer-events: none;
   }
 
+  // ── Infinite canvas ──────────────────────────────────────────────────────
+
+  &__canvas {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform-origin: center center;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 48px;
+    padding: 40px;
+  }
+
+  &__empty-hint {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: $outline;
+    font-size: $size-body-sm;
+    text-align: center;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  // ── Widget shell ─────────────────────────────────────────────────────────
+
+  &__widget {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: $sp-sm;
+  }
+
+  &__widget-label {
+    font-family: $font-code;
+    font-size: $size-label-xs;
+    color: $on-surface-variant;
+    letter-spacing: 0.05em;
+    text-transform: lowercase;
+    padding: 2px $sp-sm;
+    border: 1px solid $border;
+    background: $surface-container-low;
+    align-self: stretch;
+    text-align: center;
+  }
+
+  // ── Array bar chart ──────────────────────────────────────────────────────
+
   &__bars {
-    flex: 1;
     display: flex;
     align-items: flex-end;
-    justify-content: center;
     gap: $sp-lg + $sp-sm;
-    padding: 0 $sp-lg $sp-sm;
-    overflow: hidden;
-    min-height: 0;
+    padding: 0 $sp-sm $sp-sm;
+    min-height: 80px;
   }
 
   &__column {
@@ -57,11 +128,11 @@
   }
 
   &__bar {
-    width: 64px;
+    width: 52px;
     background: $primary;
     border: 1px solid $primary-fixed-dim;
     position: relative;
-    transition: height 0.3s ease;
+    transition: height 0.25s ease, background 0.15s ease;
   }
 
   &__bar--pointed {
@@ -112,20 +183,171 @@
     font-size: 10px;
     padding: 2px $sp-sm;
     white-space: nowrap;
+    pointer-events: none;
   }
 
-  &__index {
-    font-size: $size-body-sm;
-    font-weight: 700;
-    color: $on-surface;
+  &__index { font-size: $size-body-sm; font-weight: 700; color: $on-surface; }
+  &__index--active { color: $tertiary; }
+
+  // Variable pointer labels shown below the index number
+  &__var-pointers {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    margin-top: 2px;
   }
-  &__index--active {
+
+  &__var-pointer {
+    font-family: $font-code;
+    font-size: 11px;
     color: $tertiary;
+    background: rgba($tertiary, 0.12);
+    border: 1px solid rgba($tertiary, 0.35);
+    padding: 1px 5px;
+    white-space: nowrap;
   }
 
   &__empty {
-    margin: auto;
     color: $outline;
     font-size: $size-body-sm;
+    padding: $sp-sm;
+  }
+
+  // ── Code overlay ─────────────────────────────────────────────────────────
+
+  &__code-overlay {
+    position: absolute;
+    top: $sp-sm;
+    left: $sp-sm;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-width: 400px;
+    pointer-events: auto;
+  }
+
+  &__code-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    background: $surface-container;
+    border: 1px solid $border;
+    color: $on-surface-variant;
+    cursor: pointer;
+    .material-symbols-outlined { font-size: 16px; }
+    &:hover { background: $surface-container-high; color: $on-surface; }
+    &--open { color: $primary; border-color: $primary; }
+  }
+
+  &__code-panel {
+    background: $editor-bg;
+    border: 1px solid $border;
+    max-height: 380px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-width: 280px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    // Prevent mouse events from propagating to pan handler
+    cursor: default;
+    user-select: text;
+  }
+
+  // ── HashMap widget ───────────────────────────────────────────────────────
+
+  &__widget--map {
+    align-items: stretch;
+    min-width: 160px;
+  }
+
+  &__map-grid {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid $border;
+    font-family: $font-code;
+    font-size: $size-code-sm;
+    background: $surface-container-low;
+    overflow: hidden;
+  }
+
+  &__map-header {
+    display: grid;
+    grid-template-columns: 1fr 16px 1fr;
+    gap: 4px;
+    padding: 4px 8px;
+    background: $surface-container;
+    color: $on-surface-variant;
+    font-size: 10px;
+    border-bottom: 1px solid $border;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  &__map-row {
+    display: grid;
+    grid-template-columns: 1fr 16px 1fr;
+    gap: 4px;
+    padding: 3px 8px;
+    border-bottom: 1px solid rgba($border, 0.5);
+    transition: background 0.15s ease;
+    &:last-child { border-bottom: none; }
+    &:hover { background: $surface-container; }
+  }
+
+  &__map-key  { color: $tertiary; text-align: right; }
+  &__map-arrow { color: $outline; text-align: center; }
+  &__map-val  { color: $on-surface; }
+
+  &__map-empty {
+    padding: $sp-sm;
+    color: $outline;
+    font-size: $size-body-sm;
+    text-align: center;
+  }
+
+  // ── Output panel ─────────────────────────────────────────────────────────
+
+  &__output {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    display: flex;
+    align-items: baseline;
+    gap: $sp-sm;
+    padding: 6px $sp-lg;
+    background: rgba($editor-bg, 0.92);
+    border-top: 1px solid $border;
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+  }
+
+  &__output-label {
+    font-family: $font-code;
+    font-size: 10px;
+    color: $outline;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    flex-shrink: 0;
+  }
+
+  &__output-lines {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px $sp-sm;
+  }
+
+  &__output-line {
+    font-family: $font-code;
+    font-size: $size-code-sm;
+    color: $tertiary;
+    background: rgba($tertiary, 0.08);
+    padding: 1px 6px;
+    border: 1px solid rgba($tertiary, 0.25);
   }
 }
+

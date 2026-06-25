@@ -49,13 +49,13 @@
   }
 
   &::before {
-    content: "Debug Step";
+    content: "→ step";
     position: absolute;
     right: $sp-lg;
     top: 0;
     font-size: 10px;
-    color: #858585;
-    background: #2a2d2e;
+    color: $primary;
+    background: rgba($primary, 0.12);
     padding: 1px 4px;
   }
 }

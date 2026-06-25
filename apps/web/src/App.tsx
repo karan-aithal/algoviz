@@ -53,34 +53,39 @@ export function App() {
   const [compileStatus, setCompileStatus] = useState<"idle" | "ok" | "error">("idle");
   const [detectedInputs, setDetectedInputs] = useState<DetectedInput[]>([]);
   const [inputOverrides, setInputOverrides] = useState<Record<string, number[]>>({});
+  const [isCompiled, setIsCompiled] = useState(false);
+  const [outputLines, setOutputLines] = useState<string[]>([]);
 
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const engineRef = useEngineBridge(steps);
 
-  // ── Build / Debug ──────────────────────────────────────────────────────────
+  // ── Compile (parse + generate steps) ─────────────────────────────────────
 
-  const runBuild = useCallback((debugMode: boolean) => {
+  const runCompile = useCallback((debugMode: boolean, autoPlay = false) => {
     if (!activeFile) return;
     const inputEntries = parseInputArray(inputArrayRaw);
     if (inputEntries.length === 0) {
       setCompileErrors([{ line: 1, col: 1, message: "Input array is empty or invalid. Use comma-separated integers.", severity: "error" }]);
       setCompileStatus("error");
+      setIsCompiled(false);
       return;
     }
 
-    // Use inputOverrides if available, otherwise use UI input
+    // Always pass current overrides so recompiling with new values works
     const effectiveOverrides = Object.keys(inputOverrides).length > 0 ? inputOverrides : undefined;
     const result = compiler.compile(activeFile.content, inputEntries, effectiveOverrides);
     setCompileErrors(result.errors);
 
-    // Update detected inputs when available
     if (result.detectedInputs && result.detectedInputs.length > 0) {
       setDetectedInputs(result.detectedInputs);
-      // Initialize overrides from detected if not already set
+      // Seed overrides ONLY for initialised vars not yet overridden
+      // (don't clobber values the user already typed)
       setInputOverrides(prev => {
         const updated = { ...prev };
         for (const di of result.detectedInputs!) {
-          if (!(di.name in updated)) updated[di.name] = di.values;
+          if (!(di.name in updated) && di.values.length > 0) {
+            updated[di.name] = di.values;
+          }
         }
         return updated;
       });
@@ -88,17 +93,23 @@ export function App() {
 
     if (result.ok && result.steps) {
       setSteps(result.steps);
+      setOutputLines(result.outputLines ?? []);
       setCompileStatus("ok");
+      setIsCompiled(true);
       setIsDebugMode(debugMode);
       if (result.algorithmName) setSelectedAlgo(result.algorithmName);
-      // Auto-start play unless in debug mode
-      if (!debugMode) {
-        setTimeout(() => engineRef.play(), 100);
-      }
+      if (autoPlay && !debugMode) setTimeout(() => engineRef.play(), 50);
     } else {
       setCompileStatus("error");
+      setIsCompiled(false);
     }
   }, [activeFile, inputArrayRaw, inputOverrides, setSteps, engineRef]);
+
+  // ── Run: always recompile with current inputs, then play ──────────────────
+  // This ensures changed input values are picked up without a separate Compile click.
+  const runPlay = useCallback(() => {
+    runCompile(false, true);
+  }, [runCompile]);
 
   // ── Jump to error line in editor ───────────────────────────────────────────
 
@@ -116,8 +127,10 @@ export function App() {
     <TopBarActions
       inputArrayRaw={inputArrayRaw}
       onInputArrayChange={setInputArrayRaw}
-      onBuild={() => runBuild(false)}
-      onDebug={() => runBuild(true)}
+      onCompile={() => runCompile(false)}
+      onRun={runPlay}
+      onDebug={() => runCompile(true)}
+      isCompiled={isCompiled}
       compileStatus={compileStatus}
       detectedInputs={detectedInputs}
       inputOverrides={inputOverrides}
@@ -127,7 +140,10 @@ export function App() {
     />
   );
 
-  const activeLine = isDebugMode ? engineRef.currentStep?.lineRef?.line : undefined;
+  const currentIndex = usePlaybackStore((s) => s.currentIndex);
+
+  // Active line: always track current step during playback (not just debug mode)
+  const activeLine = steps[currentIndex]?.lineRef?.line ?? (isDebugMode ? engineRef.currentStep?.lineRef?.line : undefined);
 
   return (
     <AppLayout
@@ -155,7 +171,7 @@ export function App() {
       }
       canvas={
         <>
-          <SceneRendererHost />
+          <SceneRendererHost outputLines={outputLines} sourceCode={activeFile?.content} />
           <FloatingPlaybackBar>
             <PlaybackControls engineRef={engineRef} />
             <div className="floating-playback-bar__divider" />

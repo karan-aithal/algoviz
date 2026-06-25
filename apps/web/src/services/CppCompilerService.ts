@@ -36,6 +36,7 @@ export interface CompileResult {
   algorithmName?: string;
   errors: CompileError[];
   detectedInputs?: DetectedInput[];
+  outputLines?: string[];
 }
 
 // ── Pattern registry ──────────────────────────────────────────────────────────
@@ -220,7 +221,7 @@ export class CppCompilerService {
         entryIds    = input.map((e) => e.id);
       }
 
-      const result = interp.interpret(program, inputValues, entryIds);
+      const result = interp.interpret(program, inputValues, entryIds, inputOverrides);
 
       if (!result.ok || result.ops.length === 0) {
         return {
@@ -234,16 +235,16 @@ export class CppCompilerService {
         };
       }
 
-      // Build effective input entries (use detected initial array when available)
-      let effectiveInput = input;
-      if (result.primaryArray !== "_arr" && result.initialArray.length > 0) {
-        effectiveInput = result.initialArray.map(({ id, value }) => ({ id, value }));
-      }
+      // Build effective input entries — always prefer the interpreter's initialArray
+      // (it now reflects whatever heap was actually visualised, incl. cin-injected values)
+      const effectiveInput: Entry<number>[] = result.initialArray.length > 0
+        ? result.initialArray.map(({ id, value }) => ({ id, value }))
+        : input;
 
       // Convert InterpretedOp[] → Step[] using core infrastructure
-      const steps = this.opsToSteps(result, effectiveInput);
+      const steps = this.opsToSteps(result, effectiveInput, source);
       const fnName = result.fnName || "Custom";
-      return { ok: true, steps, algorithmName: fnName, errors: syntaxWarnings, detectedInputs: result.detectedInputs };
+      return { ok: true, steps, algorithmName: fnName, errors: syntaxWarnings, detectedInputs: result.detectedInputs, outputLines: result.outputLines };
 
     } catch (err) {
       return {
@@ -256,7 +257,26 @@ export class CppCompilerService {
     }
   }
 
-  private opsToSteps(result: InterpretResult, input: Entry<number>[]): readonly Step[] {
+  private opsToSteps(result: InterpretResult, input: Entry<number>[], source = ""): readonly Step[] {
+    // Pre-build a line-resolver: if op.line lands on a } or blank line, walk back to
+    // the nearest non-brace, non-empty, non-comment line so the editor highlights the
+    // controlling statement (for/while/if header) rather than a closing brace.
+    const sourceLines = source.split("\n");
+    const resolveOpLine = (opLine: number): number => {
+      let l = opLine;
+      while (l > 1) {
+        const content = (sourceLines[l - 1] ?? "").trim();
+        if (content.length > 0
+            && content !== "}"
+            && content !== "{"
+            && !content.startsWith("//")
+            && !content.startsWith("/*")) {
+          return l;
+        }
+        l--;
+      }
+      return opLine;
+    };
     const collection = new RuntimeFactory().create("array", input);
     const stats      = new StatisticsCollector();
     const guard      = new ExecutionGuard({ maxSteps: DEFAULT_MAX_STEPS });
@@ -268,6 +288,14 @@ export class CppCompilerService {
     const idByPos = new Map<number, string>(input.map((e, i) => [i, e.id]));
 
     const steps: Step[] = [];
+
+    // Variable names commonly used as loop index cursors
+    const INDEX_VAR_NAMES = new Set([
+      "i","j","k","l","r","m","p","q",
+      "lo","hi","mid","low","high",
+      "left","right","start","end","ptr","idx","pos",
+      "cur","prev","next","head","tail",
+    ]);
 
     for (const op of result.ops) {
       const frame = callStack.current();
@@ -288,6 +316,17 @@ export class CppCompilerService {
           op.kind === "swap"    ? "swap"    : "active";
         highlight.push({ targetId: entryId, kind: hkind });
         pointers.push({ label: `[${idx}]`, targetId: entryId });
+      }
+
+      // Add variable-based index pointers for loop cursors (i, j, left, right, …)
+      const arrayLen = idByPos.size;
+      for (const [varName, varVal] of Object.entries(op.variables ?? {})) {
+        if (!INDEX_VAR_NAMES.has(varName)) continue;
+        if (typeof varVal !== "number" || !Number.isInteger(varVal)) continue;
+        if (varVal < 0 || varVal >= arrayLen) continue;
+        const entryId = idByPos.get(varVal);
+        if (!entryId) continue;
+        pointers.push({ label: varName, targetId: entryId });
       }
 
       // Sync collection state
@@ -316,7 +355,7 @@ export class CppCompilerService {
                      : { type: "Compare", a: a0, b: a1 },
         collection,
         stats,
-        lineRef:   { line: op.line, frameId: frame?.frameId },
+        lineRef:   { line: resolveOpLine(op.line), frameId: frame?.frameId },
         pointers,
         highlight,
         message:   op.message,

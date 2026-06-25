@@ -39,7 +39,8 @@ export interface Identifier    { kind: "Identifier";    name: string; line: numb
 export type BinaryOp =
   | "+" | "-" | "*" | "/" | "%" 
   | "<" | ">" | "<=" | ">=" | "==" | "!="
-  | "&&" | "||";
+  | "&&" | "||"
+  | "<<" | ">>";
 
 export interface BinaryExpr {
   kind: "BinaryExpr";

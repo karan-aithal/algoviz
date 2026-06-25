@@ -65,8 +65,9 @@ export class CppParser {
     let depth = 1;
     while (!this.isAtEnd() && depth > 0) {
       const k = this.peek().kind;
-      if (k === "LT") depth++;
-      else if (k === "GT") depth--;
+      if (k === "LT")    depth++;
+      else if (k === "GT")    depth--;
+      else if (k === "RSHIFT") { depth -= 2; } // >> closes two nested levels
       this.advance();
     }
   }
@@ -482,12 +483,13 @@ export class CppParser {
     return cond;
   }
 
-  private parseOr():  Expr { return this.parseBinary(["OR_OR"],         () => this.parseAnd()); }
-  private parseAnd(): Expr { return this.parseBinary(["AND_AND"],       () => this.parseEq()); }
-  private parseEq():  Expr { return this.parseBinary(["EQ", "NEQ"],     () => this.parseCmp()); }
-  private parseCmp(): Expr { return this.parseBinary(["LT","GT","LE","GE"], () => this.parseAdd()); }
-  private parseAdd(): Expr { return this.parseBinary(["PLUS","MINUS"],  () => this.parseMul()); }
-  private parseMul(): Expr { return this.parseBinary(["STAR","SLASH","PERCENT"], () => this.parseUnary()); }
+  private parseOr():    Expr { return this.parseBinary(["OR_OR"],               () => this.parseAnd()); }
+  private parseAnd():   Expr { return this.parseBinary(["AND_AND"],             () => this.parseEq()); }
+  private parseEq():    Expr { return this.parseBinary(["EQ", "NEQ"],           () => this.parseCmp()); }
+  private parseCmp():   Expr { return this.parseBinary(["LT","GT","LE","GE"],   () => this.parseShift()); }
+  private parseShift(): Expr { return this.parseBinary(["LSHIFT","RSHIFT"],     () => this.parseAdd()); }
+  private parseAdd():   Expr { return this.parseBinary(["PLUS","MINUS"],        () => this.parseMul()); }
+  private parseMul():   Expr { return this.parseBinary(["STAR","SLASH","PERCENT"], () => this.parseUnary()); }
 
   private parseBinary(ops: TokenKind[], next: () => Expr): Expr {
     let left = next();
@@ -499,6 +501,7 @@ export class CppParser {
         PLUS: "+", MINUS: "-", STAR: "*", SLASH: "/", PERCENT: "%",
         LT: "<", GT: ">", LE: "<=", GE: ">=", EQ: "==", NEQ: "!=",
         AND_AND: "&&", OR_OR: "||",
+        LSHIFT: "<<", RSHIFT: ">>",
       };
       left = { kind: "BinaryExpr", op: opMap[opTok.kind]!, left, right, line } as BinaryExpr;
     }
@@ -560,7 +563,7 @@ export class CppParser {
     if (tok.kind === "KW_TRUE")  { this.advance(); return { kind: "BoolLiteral", value: true,  line } as BoolLiteral; }
     if (tok.kind === "KW_FALSE") { this.advance(); return { kind: "BoolLiteral", value: false, line } as BoolLiteral; }
     if (tok.kind === "KW_NULL" || tok.kind === "KW_NULLPTR") { this.advance(); return { kind: "NullLiteral", line } as NullLiteral; }
-    if (tok.kind === "STRING_LIT") { this.advance(); return { kind: "BoolLiteral", value: true, line }; } // treat string as truthy
+    if (tok.kind === "STRING_LIT") { this.advance(); return { kind: "StringLiteral", value: tok.value, line }; }
 
     if (tok.kind === "IDENT") {
       this.advance();
