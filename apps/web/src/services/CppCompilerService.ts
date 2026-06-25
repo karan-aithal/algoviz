@@ -7,7 +7,19 @@ import { QuickSort } from "@algoviz/algorithms/array/quick-sort/QuickSortAlgorit
 import { MergeSort } from "@algoviz/algorithms/array/merge-sort/MergeSortAlgorithm";
 import { LinearSearch } from "@algoviz/algorithms/array/linear-search/LinearSearchAlgorithm";
 import { AlgorithmRunner } from "@algoviz/algorithms/runner/AlgorithmRunner";
+import { Lexer } from "@algoviz/parser";
+import { CppParser } from "@algoviz/parser";
+import { CppInterpreter } from "@algoviz/parser";
+import type { InterpretResult } from "@algoviz/parser";
 import type { Step } from "@algoviz/core/models/Step";
+import type { HighlightKind } from "@algoviz/core/models/Highlight";
+import { RuntimeFactory } from "@algoviz/core/runtime/factory/RuntimeFactory";
+import { StatisticsCollector } from "@algoviz/core/runtime/statistics/StatisticsCollector";
+import { ExecutionGuard } from "@algoviz/core/runtime/executor/ExecutionGuard";
+import { OperationExecutor } from "@algoviz/core/runtime/executor/OperationExecutor";
+import { StepBuilder } from "@algoviz/core/runtime/builders/StepBuilder";
+import { CallStack } from "@algoviz/core/runtime/callstack/CallStack";
+import { DEFAULT_MAX_STEPS } from "@algoviz/shared";
 
 export interface CompileError {
   line: number;
@@ -131,19 +143,8 @@ export class CppCompilerService {
     }
 
     if (!matched) {
-      const warnings = syntaxErrors; // keep any warnings
-      return {
-        ok: false,
-        errors: [
-          ...warnings,
-          {
-            line: 1,
-            col: 1,
-            message: `Unrecognized algorithm. Detected functions: [${functionNames.join(", ") || "none"}]. Supported: bubbleSort, selectionSort, insertionSort, quickSort, mergeSort, linearSearch`,
-            severity: "error",
-          },
-        ],
-      };
+      // ── Fallback: run through the general-purpose C++ interpreter ──────────
+      return this.interpretGeneral(source, input, syntaxErrors);
     }
 
     // 3. Run pipeline
@@ -172,5 +173,122 @@ export class CppCompilerService {
         ],
       };
     }
+  }
+
+  // ── General-purpose C++ interpreter fallback ──────────────────────────────────
+
+  private interpretGeneral(source: string, input: Entry<number>[], syntaxWarnings: CompileError[]): CompileResult {
+    try {
+      const tokens  = new Lexer(source).tokenize();
+      const program = new CppParser(tokens).parse();
+
+      if (program.functions.length === 0) {
+        return {
+          ok: false,
+          errors: [...syntaxWarnings, { line: 1, col: 1, message: "No function definitions found.", severity: "error" as const }],
+        };
+      }
+
+      const interp = new CppInterpreter();
+      const inputValues = input.map((e) => e.value);
+      const entryIds    = input.map((e) => e.id);
+      const result      = interp.interpret(program, inputValues, entryIds);
+
+      if (!result.ok || result.ops.length === 0) {
+        return {
+          ok: false,
+          errors: [...syntaxWarnings, {
+            line: 1, col: 1,
+            message: result.error ?? "Code ran but produced no visualization steps. Make sure it operates on an array.",
+            severity: "warning" as const,
+          }],
+        };
+      }
+
+      // Convert InterpretedOp[] → Step[] using core infrastructure
+      const steps = this.opsToSteps(result, input);
+      const fnName = result.fnName || "Custom";
+      return { ok: true, steps, algorithmName: fnName, errors: syntaxWarnings };
+
+    } catch (err) {
+      return {
+        ok: false,
+        errors: [
+          ...syntaxWarnings,
+          { line: 1, col: 1, message: `Interpreter error: ${err instanceof Error ? err.message : String(err)}`, severity: "error" as const },
+        ],
+      };
+    }
+  }
+
+  private opsToSteps(result: InterpretResult, input: Entry<number>[]): readonly Step[] {
+    const collection = new RuntimeFactory().create("array", input);
+    const stats      = new StatisticsCollector();
+    const guard      = new ExecutionGuard({ maxSteps: DEFAULT_MAX_STEPS });
+    const executor   = new OperationExecutor(collection, stats, guard);
+    const builder    = new StepBuilder();
+    const callStack  = new CallStack();
+
+    // Position ↔ Entry ID maps (mirrors heap swaps)
+    const idByPos = new Map<number, string>(input.map((e, i) => [i, e.id]));
+
+    const steps: Step[] = [];
+
+    for (const op of result.ops) {
+      const frame = callStack.current();
+
+      if (op.kind === "call") {
+        const fname = op.message.replace("call ", "").replace("()", "");
+        callStack.push(fname);
+      }
+
+      const highlight: Array<{ targetId: string; kind: HighlightKind }> = [];
+      const pointers:  Array<{ label: string; targetId: string }>       = [];
+
+      for (const idx of op.indices) {
+        const entryId = idByPos.get(idx);
+        if (!entryId) continue;
+        const hkind: HighlightKind =
+          op.kind === "compare" ? "compare" :
+          op.kind === "swap"    ? "swap"    : "active";
+        highlight.push({ targetId: entryId, kind: hkind });
+        pointers.push({ label: `[${idx}]`, targetId: entryId });
+      }
+
+      // Sync collection state
+      if (op.kind === "compare" && op.indices.length >= 2) {
+        const aId = idByPos.get(op.indices[0]);
+        const bId = idByPos.get(op.indices[1]);
+        if (aId && bId) executor.execute({ type: "Compare", aId, bId });
+
+      } else if (op.kind === "swap" && op.indices.length >= 2) {
+        const [pa, pb] = op.indices;
+        const aId = idByPos.get(pa);
+        const bId = idByPos.get(pb);
+        if (aId && bId) {
+          executor.execute({ type: "Swap", aId, bId });
+          idByPos.set(pa, bId);
+          idByPos.set(pb, aId);
+        }
+      }
+
+      const a0 = highlight[0]?.targetId ?? "n0";
+      const a1 = highlight[1]?.targetId ?? a0;
+
+      steps.push(builder.build({
+        action:    op.kind === "swap"
+                     ? { type: "Swap",    a: a0, b: a1 }
+                     : { type: "Compare", a: a0, b: a1 },
+        collection,
+        stats,
+        lineRef:   { line: op.line, frameId: frame?.frameId },
+        pointers,
+        highlight,
+        message:   op.message,
+        variables: op.variables,
+      }));
+    }
+
+    return steps;
   }
 }

@@ -121,7 +121,7 @@ export function App() {
             content={activeFile.content}
             language="cpp"
             activeLine={activeLine}
-            readOnly={isDebugMode}
+            readOnly={false}
             onChange={(c) => {
               updateFile(activeFile.id, c);
               setCompileStatus("idle");

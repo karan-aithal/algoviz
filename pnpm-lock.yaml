@@ -226,6 +226,9 @@ importers:
       '@algoviz/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@algoviz/parser':
+        specifier: workspace:*
+        version: link:../../packages/parser
       '@algoviz/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
@@ -306,7 +309,14 @@ importers:
         specifier: workspace:*
         version: link:../shared
 
-  packages/parser: {}
+  packages/parser:
+    dependencies:
+      '@algoviz/core':
+        specifier: workspace:*
+        version: link:../core
+      '@algoviz/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/renderer:
     dependencies:
