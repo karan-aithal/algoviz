@@ -80,4 +80,31 @@
     &--ok    { color: #4ec9b0; }
     &--error { color: #f44747; }
   }
+
+  &__detected-inputs {
+    display: flex;
+    align-items: center;
+    gap: $sp-sm;
+  }
+
+  &__detected-input {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: $surface-container-low;
+    border: 1px solid $border;
+    padding: 2px 6px;
+    height: 24px;
+  }
+
+  &__detected-label {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    color: $on-surface-variant;
+    font-size: $size-label-xs;
+    font-family: $font-code;
+    white-space: nowrap;
+    user-select: none;
+  }
 }

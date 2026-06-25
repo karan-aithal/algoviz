@@ -5,8 +5,11 @@ export class Lexer {
   private pos = 0;
   private line = 1;
   private col = 1;
+  private readonly src: string;
 
-  constructor(private readonly src: string) {}
+  constructor(src: string) {
+    this.src = src;
+  }
 
   tokenize(): Token[] {
     const tokens: Token[] = [];

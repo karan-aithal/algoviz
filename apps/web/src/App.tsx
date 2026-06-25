@@ -21,7 +21,7 @@ import { usePlaybackStore } from "./store/usePlaybackStore";
 import { useFileStore } from "./store/useFileStore";
 import { useAlgorithmStore } from "./store/useAlgorithmStore";
 import { useEngineBridge } from "./hooks/useEngineBridge";
-import { CppCompilerService, type CompileError } from "./services/CppCompilerService";
+import { CppCompilerService, type CompileError, type DetectedInput } from "./services/CppCompilerService";
 import type { OnMount } from "@monaco-editor/react";
 import "./styles/App.scss";
 
@@ -51,6 +51,8 @@ export function App() {
   const [inputArrayRaw, setInputArrayRaw] = useState("4, 2, 7, 1");
   const [isDebugMode, setIsDebugMode]     = useState(false);
   const [compileStatus, setCompileStatus] = useState<"idle" | "ok" | "error">("idle");
+  const [detectedInputs, setDetectedInputs] = useState<DetectedInput[]>([]);
+  const [inputOverrides, setInputOverrides] = useState<Record<string, number[]>>({});
 
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const engineRef = useEngineBridge(steps);
@@ -66,8 +68,23 @@ export function App() {
       return;
     }
 
-    const result = compiler.compile(activeFile.content, inputEntries);
+    // Use inputOverrides if available, otherwise use UI input
+    const effectiveOverrides = Object.keys(inputOverrides).length > 0 ? inputOverrides : undefined;
+    const result = compiler.compile(activeFile.content, inputEntries, effectiveOverrides);
     setCompileErrors(result.errors);
+
+    // Update detected inputs when available
+    if (result.detectedInputs && result.detectedInputs.length > 0) {
+      setDetectedInputs(result.detectedInputs);
+      // Initialize overrides from detected if not already set
+      setInputOverrides(prev => {
+        const updated = { ...prev };
+        for (const di of result.detectedInputs!) {
+          if (!(di.name in updated)) updated[di.name] = di.values;
+        }
+        return updated;
+      });
+    }
 
     if (result.ok && result.steps) {
       setSteps(result.steps);
@@ -81,7 +98,7 @@ export function App() {
     } else {
       setCompileStatus("error");
     }
-  }, [activeFile, inputArrayRaw, setSteps, engineRef]);
+  }, [activeFile, inputArrayRaw, inputOverrides, setSteps, engineRef]);
 
   // ── Jump to error line in editor ───────────────────────────────────────────
 
@@ -102,6 +119,11 @@ export function App() {
       onBuild={() => runBuild(false)}
       onDebug={() => runBuild(true)}
       compileStatus={compileStatus}
+      detectedInputs={detectedInputs}
+      inputOverrides={inputOverrides}
+      onOverrideChange={(name, values) =>
+        setInputOverrides(prev => ({ ...prev, [name]: values }))
+      }
     />
   );
 

@@ -14,7 +14,7 @@ export function SceneRendererHost() {
   const currentIndex = usePlaybackStore((s) => s.currentIndex);
   const steps = usePlaybackStore((s) => s.steps);
   const step = steps[currentIndex];
-  const dsSnapshot = step?.dsSnapshot as { entries?: { id: string; value: number }[] } | undefined;
+  const dsSnapshot = (step?.dsSnapshot as unknown) as { entries?: { id: string; value: number }[] } | undefined;
   const entries = dsSnapshot?.entries ?? [];
   const pointers = step?.pointers ?? [];
   const highlights = step?.highlight ?? [];

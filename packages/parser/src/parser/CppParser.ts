@@ -4,8 +4,8 @@ import type {
   Stmt, VarDeclStmt, VarDeclarator, ExprStmt, BlockStmt,
   IfStmt, ForStmt, WhileStmt, DoWhileStmt, ReturnStmt, BreakStmt, ContinueStmt,
   Expr, NumLiteral, BoolLiteral, NullLiteral, Identifier,
-  BinaryExpr, BinaryOp, UnaryExpr, PostfixExpr, AssignExpr, AssignOp,
-  IndexExpr, CallExpr, MemberExpr, TernaryExpr,
+  BinaryExpr, BinaryOp, PostfixExpr, AssignExpr, AssignOp,
+  IndexExpr, CallExpr, MemberExpr, TernaryExpr, InitListExpr,
 } from "../ast/ASTNode";
 
 const TYPE_KEYWORDS: TokenKind[] = [
@@ -15,14 +15,19 @@ const TYPE_KEYWORDS: TokenKind[] = [
 ];
 
 export class ParseError extends Error {
-  constructor(message: string, public readonly line: number) {
+  readonly line: number;
+  constructor(message: string, line: number) {
     super(`[Line ${line}] ${message}`);
+    this.line = line;
   }
 }
 
 export class CppParser {
   private pos = 0;
-  constructor(private readonly tokens: Token[]) {}
+  private readonly tokens: Token[];
+  constructor(tokens: Token[]) {
+    this.tokens = tokens;
+  }
 
   // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -42,6 +47,58 @@ export class CppParser {
   private isAtEnd(): boolean { return this.peek().kind === "EOF"; }
   private isTypeKw(): boolean { return TYPE_KEYWORDS.includes(this.peek().kind) || this.peek().kind === "KW_CONST"; }
 
+  /** True when the next tokens look like a qualified/template type starting with IDENT */
+  private isIdentTypeStart(): boolean {
+    if (this.peek().kind !== "IDENT") return false;
+    const next = this.peek(1).kind;
+    // std::vector, std::unordered_map etc.
+    if (next === "SCOPE") return true;
+    // Solution solver;  or  MyClass var = ...
+    if (next === "IDENT") return true;
+    return false;
+  }
+
+  /** Skip balanced <...> template argument list */
+  private skipTemplateArgs(): void {
+    if (!this.check("LT")) return;
+    this.advance(); // consume <
+    let depth = 1;
+    while (!this.isAtEnd() && depth > 0) {
+      const k = this.peek().kind;
+      if (k === "LT") depth++;
+      else if (k === "GT") depth--;
+      this.advance();
+    }
+  }
+
+  /** Parse a class/struct body and return all public methods as FuncDecls */
+  private parseClassBody(): FuncDecl[] {
+    this.expect("LBRACE");
+    const methods: FuncDecl[] = [];
+    while (!this.check("RBRACE") && !this.isAtEnd()) {
+      // Skip access specifiers: public: private: protected:
+      if (this.peek().kind === "IDENT"
+          && ["public", "private", "protected"].includes(this.peek().value)
+          && this.peek(1).kind === "COLON") {
+        this.advance(); this.advance(); continue;
+      }
+      if (this.isTypeKw() || this.isIdentTypeStart()) {
+        const saved = this.pos;
+        try {
+          const decl = this.parseFuncOrGlobalVar();
+          if (decl.kind === "FuncDecl") methods.push(decl as FuncDecl);
+        } catch {
+          this.pos = saved;
+          this.skipToRecovery();
+        }
+      } else {
+        this.skipToRecovery();
+      }
+    }
+    this.match("RBRACE");
+    return methods;
+  }
+
   // ── Program ──────────────────────────────────────────────────────────────────
 
   parse(): Program {
@@ -55,8 +112,26 @@ export class CppParser {
         this.match("SEMI"); continue;
       }
 
-      // global var or function
-      if (this.isTypeKw() || (this.peek().kind === "KW_STRUCT" || this.peek().kind === "KW_CLASS")) {
+      // class/struct DEFINITION: class Foo { ... }; — extract methods
+      if ((this.peek().kind === "KW_CLASS" || this.peek().kind === "KW_STRUCT")
+          && this.peek(1).kind === "IDENT") {
+        const k2 = this.peek(2).kind;
+        if (k2 === "LBRACE" || k2 === "COLON") {
+          this.advance(); // skip 'class'/'struct'
+          this.advance(); // skip class name
+          // Skip inheritance clause: : public Base
+          if (this.check("COLON")) {
+            while (!this.isAtEnd() && !this.check("LBRACE")) this.advance();
+          }
+          const classMethods = this.parseClassBody();
+          functions.push(...classMethods);
+          this.match("SEMI"); continue;
+        }
+      }
+
+      // global var or function (type keyword or IDENT-based qualified type)
+      if (this.isTypeKw() || this.isIdentTypeStart()
+          || this.peek().kind === "KW_STRUCT" || this.peek().kind === "KW_CLASS") {
         const saved = this.pos;
         try {
           const decl = this.parseFuncOrGlobalVar();
@@ -90,6 +165,9 @@ export class CppParser {
   private parseFuncOrGlobalVar(): FuncDecl | VarDeclStmt {
     const line = this.peek().line;
     const retType = this.parseTypeSpec();
+    // If parseTypeSpec consumed an IDENT type (like Solution), there might be no IDENT left
+    // The name should be the next IDENT token
+    if (!this.check("IDENT")) throw new ParseError(`Expected identifier after type`, line);
     const name = this.expect("IDENT").value;
 
     // Function: type name ( ...
@@ -111,6 +189,8 @@ export class CppParser {
     this.match("KW_SIGNED");
 
     let base: TypeSpec["base"] = "int";
+    let isVector = false, isMap = false;
+    let typeName: string | undefined;
     switch (this.peek().kind) {
       case "KW_INT":    this.advance(); base = "int"; break;
       case "KW_BOOL":   this.advance(); base = "bool"; break;
@@ -127,7 +207,21 @@ export class CppParser {
         base = "int"; // treat as int for interpreter purposes
         break;
       }
-      default: break;
+      default: {
+        // IDENT type: qualified (std::vector) or user-defined (Solution)
+        if (this.peek().kind === "IDENT") {
+          typeName = this.advance().value; // e.g. "std"
+          if (this.check("SCOPE")) {
+            this.advance(); // consume ::
+            if (this.check("IDENT")) typeName = this.advance().value; // e.g. "vector"
+          }
+          isVector = ["vector", "list", "deque", "array"].includes(typeName);
+          isMap = ["unordered_map", "map", "unordered_set", "set"].includes(typeName);
+          if (this.check("LT")) this.skipTemplateArgs(); // skip <int> or <int,int>
+          base = "int";
+        }
+        break;
+      }
     }
 
     let isPointer = false, isRef = false;
@@ -135,7 +229,7 @@ export class CppParser {
     if (this.match("AMP"))   isRef = true;
     if (this.match("KW_CONST")) isConst = true;
 
-    return { base, isConst, isPointer, isRef };
+    return { base, isConst, isPointer, isRef, isVector, isMap, typeName };
   }
 
   // ── Function declaration ──────────────────────────────────────────────────────
@@ -196,7 +290,7 @@ export class CppParser {
     return { kind: "VarDeclStmt", typeSpec, declarators, line };
   }
 
-  private parseVarDeclarator(typeSpec: TypeSpec, name: string): VarDeclarator {
+  private parseVarDeclarator(_typeSpec: TypeSpec, name: string): VarDeclarator {
     // int arr[N]
     if (this.check("LBRACKET")) {
       this.advance();
@@ -259,10 +353,19 @@ export class CppParser {
       this.expect("LPAREN");
       let init: Stmt | undefined;
       if (!this.check("SEMI")) {
-        if (this.isTypeKw()) {
-          const t = this.parseTypeSpec();
-          const n = this.expect("IDENT").value;
-          init = this.parseVarDeclRest(t, n, line);
+        if (this.isTypeKw() || this.isIdentTypeStart()) {
+          const saved = this.pos;
+          try {
+            const t = this.parseTypeSpec();
+            if (this.check("IDENT")) {
+              const n = this.advance().value;
+              init = this.parseVarDeclRest(t, n, line);
+            } else {
+              this.pos = saved;
+              const e = this.parseExpr(); this.match("SEMI");
+              init = { kind: "ExprStmt", expr: e, line } as ExprStmt;
+            }
+          } catch { this.pos = saved; this.advance(); }
         } else {
           const e = this.parseExpr();
           this.match("SEMI");
@@ -309,11 +412,30 @@ export class CppParser {
     if (this.match("KW_BREAK"))    { this.match("SEMI"); return { kind: "BreakStmt",    line } as BreakStmt; }
     if (this.match("KW_CONTINUE")) { this.match("SEMI"); return { kind: "ContinueStmt", line } as ContinueStmt; }
 
-    // Variable declaration (starts with type keyword)
-    if (this.isTypeKw()) {
-      const t = this.parseTypeSpec();
-      const n = this.expect("IDENT").value;
-      return this.parseVarDeclRest(t, n, line);
+    // Variable declaration (starts with type keyword OR IDENT-based type)
+    if (this.isTypeKw() || this.isIdentTypeStart()) {
+      const saved = this.pos;
+      try {
+        const t = this.parseTypeSpec();
+        if (this.check("IDENT")) {
+          const n = this.advance().value;
+          // Peek: if next is LPAREN it might be a constructor call, treat as init
+          if (this.check("LPAREN")) {
+            // MyClass obj(args) — skip constructor call, define as var with value 0
+            this.advance(); // (
+            let depth = 1;
+            while (!this.isAtEnd() && depth > 0) {
+              if (this.peek().kind === "LPAREN") depth++;
+              else if (this.peek().kind === "RPAREN") depth--;
+              this.advance();
+            }
+            this.match("SEMI");
+            return { kind: "VarDeclStmt", typeSpec: t, declarators: [{ name: n, init: undefined }], line };
+          }
+          return this.parseVarDeclRest(t, n, line);
+        }
+        this.pos = saved;
+      } catch { this.pos = saved; }
     }
 
     // Expression statement
@@ -463,6 +585,17 @@ export class CppParser {
       const e = this.parseExpr();
       this.expect("RPAREN");
       return e;
+    }
+
+    // Initializer list / brace-enclosed: {a, b, c}
+    if (tok.kind === "LBRACE") {
+      this.advance();
+      const items: Expr[] = [];
+      if (!this.check("RBRACE")) {
+        do { items.push(this.parseExpr()); } while (this.match("COMMA") && !this.check("RBRACE"));
+      }
+      this.match("RBRACE");
+      return { kind: "InitListExpr", items, line } as InitListExpr;
     }
 
     // Unknown/skipped token — return 0

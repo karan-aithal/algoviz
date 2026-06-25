@@ -10,7 +10,7 @@ import { AlgorithmRunner } from "@algoviz/algorithms/runner/AlgorithmRunner";
 import { Lexer } from "@algoviz/parser";
 import { CppParser } from "@algoviz/parser";
 import { CppInterpreter } from "@algoviz/parser";
-import type { InterpretResult } from "@algoviz/parser";
+import type { InterpretResult, DetectedInput } from "@algoviz/parser";
 import type { Step } from "@algoviz/core/models/Step";
 import type { HighlightKind } from "@algoviz/core/models/Highlight";
 import { RuntimeFactory } from "@algoviz/core/runtime/factory/RuntimeFactory";
@@ -20,6 +20,8 @@ import { OperationExecutor } from "@algoviz/core/runtime/executor/OperationExecu
 import { StepBuilder } from "@algoviz/core/runtime/builders/StepBuilder";
 import { CallStack } from "@algoviz/core/runtime/callstack/CallStack";
 import { DEFAULT_MAX_STEPS } from "@algoviz/shared";
+
+export type { DetectedInput };
 
 export interface CompileError {
   line: number;
@@ -33,6 +35,7 @@ export interface CompileResult {
   steps?: readonly Step[];
   algorithmName?: string;
   errors: CompileError[];
+  detectedInputs?: DetectedInput[];
 }
 
 // ── Pattern registry ──────────────────────────────────────────────────────────
@@ -125,7 +128,11 @@ function validateSyntax(source: string): CompileError[] {
 // ── Main service ──────────────────────────────────────────────────────────────
 
 export class CppCompilerService {
-  compile(source: string, input: Entry<number>[]): CompileResult {
+  compile(
+    source: string,
+    input: Entry<number>[],
+    inputOverrides?: Record<string, number[]>,
+  ): CompileResult {
     // 1. Syntax validation
     const syntaxErrors = validateSyntax(source);
     const fatalErrors = syntaxErrors.filter((e) => e.severity === "error");
@@ -144,7 +151,7 @@ export class CppCompilerService {
 
     if (!matched) {
       // ── Fallback: run through the general-purpose C++ interpreter ──────────
-      return this.interpretGeneral(source, input, syntaxErrors);
+      return this.interpretGeneral(source, input, syntaxErrors, inputOverrides);
     }
 
     // 3. Run pipeline
@@ -177,7 +184,12 @@ export class CppCompilerService {
 
   // ── General-purpose C++ interpreter fallback ──────────────────────────────────
 
-  private interpretGeneral(source: string, input: Entry<number>[], syntaxWarnings: CompileError[]): CompileResult {
+  private interpretGeneral(
+    source: string,
+    input: Entry<number>[],
+    syntaxWarnings: CompileError[],
+    inputOverrides?: Record<string, number[]>,
+  ): CompileResult {
     try {
       const tokens  = new Lexer(source).tokenize();
       const program = new CppParser(tokens).parse();
@@ -190,13 +202,30 @@ export class CppCompilerService {
       }
 
       const interp = new CppInterpreter();
-      const inputValues = input.map((e) => e.value);
-      const entryIds    = input.map((e) => e.id);
-      const result      = interp.interpret(program, inputValues, entryIds);
+
+      // Determine input values — prefer overrides over UI input
+      let inputValues: number[];
+      let entryIds: string[];
+      if (inputOverrides) {
+        const arrOverride = Object.entries(inputOverrides).find(([, v]) => v.length > 1);
+        if (arrOverride) {
+          inputValues = arrOverride[1];
+          entryIds    = inputValues.map((_, i) => `n${i}`);
+        } else {
+          inputValues = input.map((e) => e.value);
+          entryIds    = input.map((e) => e.id);
+        }
+      } else {
+        inputValues = input.map((e) => e.value);
+        entryIds    = input.map((e) => e.id);
+      }
+
+      const result = interp.interpret(program, inputValues, entryIds);
 
       if (!result.ok || result.ops.length === 0) {
         return {
           ok: false,
+          detectedInputs: result.detectedInputs,
           errors: [...syntaxWarnings, {
             line: 1, col: 1,
             message: result.error ?? "Code ran but produced no visualization steps. Make sure it operates on an array.",
@@ -205,10 +234,16 @@ export class CppCompilerService {
         };
       }
 
+      // Build effective input entries (use detected initial array when available)
+      let effectiveInput = input;
+      if (result.primaryArray !== "_arr" && result.initialArray.length > 0) {
+        effectiveInput = result.initialArray.map(({ id, value }) => ({ id, value }));
+      }
+
       // Convert InterpretedOp[] → Step[] using core infrastructure
-      const steps = this.opsToSteps(result, input);
+      const steps = this.opsToSteps(result, effectiveInput);
       const fnName = result.fnName || "Custom";
-      return { ok: true, steps, algorithmName: fnName, errors: syntaxWarnings };
+      return { ok: true, steps, algorithmName: fnName, errors: syntaxWarnings, detectedInputs: result.detectedInputs };
 
     } catch (err) {
       return {

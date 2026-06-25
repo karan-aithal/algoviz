@@ -134,7 +134,7 @@ let userFileCounter = 1;
 
 export const useFileStore = create<FileStoreState>()(
   persist(
-    (set, get) => ({
+    (set, _get) => ({
       files: BUILT_IN_FILES,
       activeFileId: "builtin-bubble",
 
@@ -172,14 +172,17 @@ export const useFileStore = create<FileStoreState>()(
         files: s.files.filter((f) => !f.isBuiltIn),
         activeFileId: s.activeFileId,
       }),
-      merge: (persisted: Partial<FileStoreState>, current) => ({
-        ...current,
-        files: [
-          ...BUILT_IN_FILES,
-          ...((persisted.files as VirtualFile[]) ?? []),
-        ],
-        activeFileId: persisted.activeFileId ?? "builtin-bubble",
-      }),
+      merge: (persisted: unknown, current) => {
+        const p = (typeof persisted === "object" && persisted !== null ? persisted : {}) as Partial<FileStoreState>;
+        return {
+          ...current,
+          files: [
+            ...BUILT_IN_FILES,
+            ...((p.files as VirtualFile[]) ?? []),
+          ],
+          activeFileId: p.activeFileId ?? "builtin-bubble",
+        };
+      },
     }
   )
 );

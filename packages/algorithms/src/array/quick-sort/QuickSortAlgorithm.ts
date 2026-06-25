@@ -1,7 +1,7 @@
-import { Entry } from "@algoviz/core/models/Entry";
+import type { Entry } from "@algoviz/core/models/Entry";
 import { Complexity } from "@algoviz/shared";
-import { IAlgorithmDescriptor } from "@algoviz/core/interfaces/IAlgorithmDescriptor";
-import { IAlgorithm, AlgorithmRunContext } from "../../IAlgorithm";
+import type { IAlgorithmDescriptor } from "@algoviz/core/interfaces/IAlgorithmDescriptor";
+import type { IAlgorithm, AlgorithmRunContext } from "../../IAlgorithm";
 
 export class QuickSort implements IAlgorithm {
   readonly descriptor: IAlgorithmDescriptor = {

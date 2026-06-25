@@ -1,10 +1,8 @@
 import type {
   Program, FuncDecl, Stmt, Expr,
-  VarDeclStmt, BlockStmt, IfStmt, ForStmt, WhileStmt, DoWhileStmt,
-  ReturnStmt,
+  VarDeclStmt, IfStmt, ForStmt, WhileStmt, DoWhileStmt,
   BinaryExpr, UnaryExpr, PostfixExpr,
   AssignExpr, IndexExpr, CallExpr,
-  Identifier,
 } from "../ast/ASTNode";
 import type { RuntimeValue } from "./Value";
 import { intVal, boolVal, VOID, toNumber, toBool } from "./Value";
@@ -27,18 +25,28 @@ export interface InterpretedOp {
 }
 
 export interface InterpretResult {
-  ok:           boolean;
-  ops:          InterpretedOp[];
-  initialArray: { id: string; value: number }[];
-  primaryArray: string;
-  entryCount:   number;
-  fnName:       string;
-  error?:       string;
+  ok:             boolean;
+  ops:            InterpretedOp[];
+  initialArray:   { id: string; value: number }[];
+  primaryArray:   string;
+  entryCount:     number;
+  fnName:         string;
+  error?:         string;
+  detectedInputs: DetectedInput[];
+}
+
+export interface DetectedInput {
+  name:   string;
+  kind:   "array" | "scalar";
+  values: number[];
 }
 
 // ── Control-flow signals ───────────────────────────────────────────────────────
 
-class ReturnSignal   { constructor(public readonly value: RuntimeValue) {} }
+class ReturnSignal {
+  readonly value: RuntimeValue;
+  constructor(value: RuntimeValue) { this.value = value; }
+}
 class BreakSignal    {}
 class ContinueSignal {}
 
@@ -57,7 +65,9 @@ export class CppInterpreter {
   private callDepth = 0;
   private functionRegistry = new Map<string, FuncDecl>();
   private pendingTmpName: string | null = null;
-  private pendingTmpSrc:  { heapId: string; index: number } | null = null;
+  private pendingTmpSrc:  { heapId: string; index: number; origValue: number; origEntryId: string } | null = null;
+  /** HashMap storage: mapId → Map<key, value> */
+  private hashmaps = new Map<string, Map<number, number>>();
 
   // ── Entry point ──────────────────────────────────────────────────────────────
 
@@ -66,8 +76,11 @@ export class CppInterpreter {
     this.opCount  = 0;
     this.frames   = [];
     this.callDepth= 0;
+    this.hashmaps.clear();
     this.functionRegistry.clear();
     for (const fn of program.functions) this.functionRegistry.set(fn.name, fn);
+
+    const detectedInputs = this.extractDetectedInputs(program);
 
     const mainFn = program.functions.find((f) => f.name === "main") ?? program.functions[0];
     if (!mainFn) return this.fail("No function definitions found.");
@@ -109,11 +122,36 @@ export class CppInterpreter {
       entryCount: inputValues.length,
       fnName: mainFn.name,
       error: arr ? undefined : "No array found",
+      detectedInputs,
     };
   }
 
   private fail(msg: string): InterpretResult {
-    return { ok: false, ops: [], initialArray: [], primaryArray: "_arr", entryCount: 0, fnName: "", error: msg };
+    return { ok: false, ops: [], initialArray: [], primaryArray: "_arr", entryCount: 0, fnName: "", error: msg, detectedInputs: [] };
+  }
+
+  /** Extract user-editable inputs from main()'s initial declarations */
+  private extractDetectedInputs(program: Program): DetectedInput[] {
+    const mainFn = program.functions.find(f => f.name === "main");
+    if (!mainFn) return [];
+    const inputs: DetectedInput[] = [];
+    for (const s of mainFn.body.body) {
+      if (s.kind !== "VarDeclStmt") continue;
+      for (const d of s.declarators) {
+        try {
+          if (Array.isArray(d.init) && d.init.length > 0) {
+            const vals = d.init.map(e => toNumber(this.evalExpr(e)));
+            inputs.push({ name: d.name, kind: "array", values: vals });
+          } else if (d.init && !Array.isArray(d.init) && d.init.kind === "NumLiteral") {
+            inputs.push({ name: d.name, kind: "scalar", values: [d.init.value] });
+          } else if (d.init && !Array.isArray(d.init)) {
+            const v = toNumber(this.evalExpr(d.init));
+            if (!isNaN(v)) inputs.push({ name: d.name, kind: "scalar", values: [v] });
+          }
+        } catch { /* skip */ }
+      }
+    }
+    return inputs;
   }
 
   private initMain(mainFn: FuncDecl, heapId: string, _fb: number[], _fbIds: string[]): void {
@@ -171,8 +209,38 @@ export class CppInterpreter {
         const vals = new Array(Math.max(0, size)).fill(0) as number[];
         this.heap.allocate(d.name, vals, vals.map((_, i) => `n${i}`));
         this.env.define(d.name, { type: "array", heapId: d.name });
+      } else if (stmt.typeSpec?.isVector) {
+        // std::vector<int> v  or  std::vector<int> v = {1,2,3} via InitListExpr
+        let vals: number[] = [];
+        if (d.init && !Array.isArray(d.init) && d.init.kind === "InitListExpr") {
+          vals = d.init.items.map((e) => toNumber(this.evalExpr(e)));
+        } else if (d.init && !Array.isArray(d.init)) {
+          const v = this.evalExpr(d.init);
+          if (v.type === "array") { this.env.define(d.name, v); continue; }
+        }
+        const ids = vals.map((_, i) => `${d.name}_${i}`);
+        this.heap.allocate(d.name, vals, ids);
+        this.env.define(d.name, { type: "array", heapId: d.name });
+        if (!this.primaryArray) this.primaryArray = d.name;
+      } else if (stmt.typeSpec?.isMap) {
+        // std::unordered_map<int,int> m
+        this.hashmaps.set(d.name, new Map<number, number>());
+        this.env.define(d.name, { type: "map", mapId: d.name });
       } else {
-        this.env.define(d.name, d.init ? this.evalExpr(d.init) : intVal(0));
+        const val = d.init ? this.evalExpr(d.init) : intVal(0);
+        this.env.define(d.name, val);
+        // Track "int tmp = arr[j]" so we can later detect arr[j+1] = tmp as a swap
+        if (d.init?.kind === "IndexExpr") {
+          const arrRef = this.evalExpr(d.init.object);
+          const idx    = toNumber(this.evalExpr(d.init.index));
+          if (arrRef.type === "array" && this.heap.has(arrRef.heapId)) {
+            try {
+              const elem = this.heap.getElement(arrRef.heapId, idx);
+              this.pendingTmpName = d.name;
+              this.pendingTmpSrc  = { heapId: arrRef.heapId, index: idx, origValue: elem.value, origEntryId: elem.entryId };
+            } catch { /* out of bounds */ }
+          }
+        }
       }
     }
   }
@@ -240,6 +308,15 @@ export class CppInterpreter {
       case "TernaryExpr":   return toBool(this.evalExpr(expr.condition))
                               ? this.evalExpr(expr.consequent)
                               : this.evalExpr(expr.alternate);
+      case "InitListExpr": {
+        // Allocate as a temporary heap array and return its ref
+        if (expr.items.length === 0) return VOID;
+        const vals = expr.items.map(e => toNumber(this.evalExpr(e)));
+        const tmpId = `__tmp_${this.opCount}`;
+        const ids   = vals.map((_, i) => `${tmpId}_${i}`);
+        this.heap.allocate(tmpId, vals, ids);
+        return { type: "array", heapId: tmpId };
+      }
     }
   }
 
@@ -314,11 +391,104 @@ export class CppInterpreter {
       try { return intVal(this.heap.getElement(arr.heapId, toNumber(this.evalExpr(expr.index))).value); }
       catch { return intVal(0); }
     }
+    if (arr.type === "map") {
+      const key = toNumber(this.evalExpr(expr.index));
+      return intVal(this.hashmaps.get(arr.mapId)?.get(key) ?? 0);
+    }
     return intVal(0);
   }
 
   private evalCall(expr: CallExpr): RuntimeValue {
-    const name = this.calleeName(expr.callee);
+    const callee = expr.callee;
+
+    // Method call: obj.method(args) or obj->method(args)
+    if (callee.kind === "MemberExpr") {
+      const objVal  = this.evalExpr(callee.object);
+      const method  = callee.member;
+
+      // ── Array / vector methods ─────────────────────────────────────────────
+      if (objVal.type === "array") {
+        const hid = objVal.heapId;
+        switch (method) {
+          case "size": case "length": return intVal(this.heap.has(hid) ? this.heap.size(hid) : 0);
+          case "empty": return boolVal(!this.heap.has(hid) || this.heap.size(hid) === 0);
+          case "push_back": case "emplace_back": {
+            if (expr.args.length > 0) {
+              const v = toNumber(this.evalExpr(expr.args[0]));
+              if (this.heap.has(hid)) {
+                const sz   = this.heap.size(hid);
+                const newId = `${hid}_${sz}`;
+                // extend array by one
+                const cur = this.heap.get(hid);
+                this.heap.allocate(hid, [...cur.values, v], [...cur.entryIds, newId]);
+                this.pushOp("write", [sz], `push_back(${v})`, expr.line, hid);
+              }
+            }
+            return VOID;
+          }
+          case "at": {
+            const idx = toNumber(this.evalExpr(expr.args[0]));
+            try { return intVal(this.heap.getElement(hid, idx).value); } catch { return intVal(0); }
+          }
+          case "front": return this.heap.has(hid) && this.heap.size(hid) > 0 ? intVal(this.heap.getElement(hid, 0).value) : intVal(0);
+          case "back":  {
+            const sz = this.heap.has(hid) ? this.heap.size(hid) : 0;
+            return sz > 0 ? intVal(this.heap.getElement(hid, sz - 1).value) : intVal(0);
+          }
+        }
+      }
+
+      // ── Map / set methods ──────────────────────────────────────────────────
+      if (objVal.type === "map") {
+        const mid = objVal.mapId;
+        const map = this.hashmaps.get(mid) ?? new Map<number, number>();
+        this.hashmaps.set(mid, map);
+        switch (method) {
+          case "find": {
+            const key = toNumber(this.evalExpr(expr.args[0]));
+            const found = map.has(key);
+            this.pushOp("compare", [], `map.find(${key}) → ${found ? "found" : "not found"}`, expr.line, this.primaryArray ?? "_arr");
+            return found ? intVal(1) : intVal(-1); // -1 = end sentinel
+          }
+          case "end":  return intVal(-1); // end sentinel
+          case "begin": return intVal(0);
+          case "size": return intVal(map.size);
+          case "empty": return boolVal(map.size === 0);
+          case "count": {
+            const key = toNumber(this.evalExpr(expr.args[0]));
+            return intVal(map.has(key) ? 1 : 0);
+          }
+          case "insert": {
+            if (expr.args.length >= 2) {
+              const k = toNumber(this.evalExpr(expr.args[0]));
+              const v = toNumber(this.evalExpr(expr.args[1]));
+              map.set(k, v);
+              this.pushOp("write", [], `map.insert(${k}, ${v})`, expr.line, this.primaryArray ?? "_arr");
+            }
+            return VOID;
+          }
+          case "erase": {
+            const key = toNumber(this.evalExpr(expr.args[0]));
+            map.delete(key);
+            return VOID;
+          }
+          case "operator[]": case "at": {
+            const key = toNumber(this.evalExpr(expr.args[0]));
+            return intVal(map.get(key) ?? 0);
+          }
+        }
+      }
+
+      // ── Try direct method name in function registry ────────────────────────
+      if (this.functionRegistry.has(method)) {
+        return this.callUser(method, expr.args, expr.line);
+      }
+
+      // Fallthrough: cout, endl, etc. — no-op
+      return VOID;
+    }
+
+    const name = this.calleeName(callee);
     if (name === "swap" || name === "std::swap") {
       if (expr.args.length >= 2) {
         const ai = this.getArrayIndex(expr.args[0]);
@@ -340,7 +510,7 @@ export class CppInterpreter {
     if (name === "abs" || name === "fabs") return intVal(Math.abs(toNumber(this.evalExpr(expr.args[0]))));
     if (name === "min" || name === "std::min") return intVal(Math.min(toNumber(this.evalExpr(expr.args[0])), toNumber(this.evalExpr(expr.args[1]))));
     if (name === "max" || name === "std::max") return intVal(Math.max(toNumber(this.evalExpr(expr.args[0])), toNumber(this.evalExpr(expr.args[1]))));
-    if (name.includes("printf") || name.includes("cout") || name.includes("endl")) return VOID;
+    if (name.includes("printf") || name.includes("cout") || name.includes("endl") || name.includes("cout")) return VOID;
     return this.callUser(name, expr.args, expr.line);
   }
 
@@ -352,9 +522,12 @@ export class CppInterpreter {
       if (srcExpr?.kind === "IndexExpr") {
         const arrRef = this.evalExpr(srcExpr.object);
         const idx    = toNumber(this.evalExpr(srcExpr.index));
-        if (arrRef.type === "array") {
-          this.pendingTmpName = target.name;
-          this.pendingTmpSrc  = { heapId: arrRef.heapId, index: idx };
+        if (arrRef.type === "array" && this.heap.has(arrRef.heapId)) {
+          try {
+            const elem = this.heap.getElement(arrRef.heapId, idx);
+            this.pendingTmpName = target.name;
+            this.pendingTmpSrc  = { heapId: arrRef.heapId, index: idx, origValue: elem.value, origEntryId: elem.entryId };
+          } catch { /* out of bounds */ }
         }
       }
       return;
@@ -362,6 +535,16 @@ export class CppInterpreter {
     if (target.kind === "IndexExpr") {
       const arrRef = this.evalExpr(target.object);
       const idx    = toNumber(this.evalExpr(target.index));
+
+      // ── HashMap assignment: map[key] = val ─────────────────────────────────
+      if (arrRef.type === "map") {
+        const map = this.hashmaps.get(arrRef.mapId) ?? new Map<number, number>();
+        map.set(idx, toNumber(val));
+        this.hashmaps.set(arrRef.mapId, map);
+        this.pushOp("write", [], `map[${idx}] = ${toNumber(val)}`, target.line, this.primaryArray ?? "_arr");
+        return;
+      }
+
       if (arrRef.type !== "array") return;
       const heapId = arrRef.heapId;
       const value  = toNumber(val);
@@ -372,11 +555,20 @@ export class CppInterpreter {
           && this.pendingTmpSrc?.heapId === heapId
           && this.pendingTmpSrc.index !== idx) {
         const si = this.pendingTmpSrc.index;
-        this.heap.swap(heapId, si, idx);
+        const { origValue, origEntryId } = this.pendingTmpSrc;
         this.pendingTmpName = null;
         this.pendingTmpSrc  = null;
+        // Restore si to its original value/entryId (undo the intermediate write arr[si]=arr[idx])
+        this.heap.setElement(heapId, si, origValue, origEntryId);
+        // Now perform clean swap: si↔idx
+        this.heap.swap(heapId, si, idx);
+        // Pop the preceding intermediate write op (arr[si] <- arr[idx]) if present
+        if (this.ops.length > 0 && this.ops[this.ops.length - 1].kind === "write") {
+          this.ops.pop();
+          this.opCount--;
+        }
         const a = this.heap.get(heapId);
-        this.pushOp("swap", [si, idx], `Swap ${a.values[idx]}, ${a.values[si]}`, target.line, heapId);
+        this.pushOp("swap", [si, idx], `Swap ${a.values[si]}, ${a.values[idx]}`, target.line, heapId);
         return;
       }
 
@@ -438,8 +630,11 @@ export class CppInterpreter {
   private calleeName(callee: Expr): string {
     if (callee.kind === "Identifier") return callee.name;
     if (callee.kind === "MemberExpr") {
+      const member = callee.member;
+      // If the method is directly registered (e.g. twoSum extracted from class), use it
+      if (this.functionRegistry.has(member)) return member;
       const obj = callee.object.kind === "Identifier" ? callee.object.name : "";
-      return obj ? `${obj}::${callee.member}` : callee.member;
+      return obj ? `${obj}::${member}` : member;
     }
     return "";
   }

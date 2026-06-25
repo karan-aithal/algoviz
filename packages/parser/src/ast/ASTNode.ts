@@ -7,6 +7,9 @@ export type TypeSpec = {
   isRef?: boolean;       // int&
   isArray?: boolean;     // int[]  (parameter form)
   arraySize?: Expr;      // int[N] (local declaration)
+  isVector?: boolean;    // std::vector<T>
+  isMap?: boolean;       // std::unordered_map / std::map / std::set
+  typeName?: string;     // user-defined type name (e.g. "Solution")
 };
 
 // ── Expressions ────────────────────────────────────────────────────────────────
@@ -24,7 +27,8 @@ export type Expr =
   | IndexExpr
   | CallExpr
   | MemberExpr
-  | TernaryExpr;
+  | TernaryExpr
+  | InitListExpr;
 
 export interface NumLiteral    { kind: "NumLiteral";    value: number; line: number; }
 export interface BoolLiteral   { kind: "BoolLiteral";   value: boolean; line: number; }
@@ -97,6 +101,12 @@ export interface TernaryExpr {
   condition: Expr;
   consequent: Expr;
   alternate: Expr;
+  line: number;
+}
+
+export interface InitListExpr {
+  kind: "InitListExpr";
+  items: Expr[];
   line: number;
 }
 

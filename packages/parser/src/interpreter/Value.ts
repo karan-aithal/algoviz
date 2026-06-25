@@ -4,6 +4,7 @@ export type RuntimeValue =
   | IntValue
   | BoolValue
   | ArrayRef
+  | MapRef
   | PointerValue
   | VoidValue;
 
@@ -11,7 +12,8 @@ export interface IntValue    { type: "int";     v: number; }
 export interface BoolValue   { type: "bool";    v: boolean; }
 export interface VoidValue   { type: "void"; }
 export interface ArrayRef    { type: "array";   heapId: string; }
-export interface PointerValue { type: "pointer"; heapId: string; index: number; }  // points to arr[index]
+export interface MapRef      { type: "map";     mapId: string; }
+export interface PointerValue { type: "pointer"; heapId: string; index: number; }
 
 export function intVal(v: number):   IntValue   { return { type: "int",  v: Math.trunc(v) }; }
 export function boolVal(v: boolean): BoolValue  { return { type: "bool", v }; }
