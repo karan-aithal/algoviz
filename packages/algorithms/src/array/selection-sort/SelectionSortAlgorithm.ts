@@ -20,13 +20,13 @@ export class SelectionSort implements IAlgorithm {
     for (let i = 0; i < n - 1; i++) {
       let minIdx = i;
       for (let j = i + 1; j < n; j++) {
-        ctx.emit({ type: "Compare", aId: order[minIdx], bId: order[j] }, 10 + j);
+        ctx.emit({ type: "Compare", aId: order[minIdx], bId: order[j] }, 6);
         if ((valueOf.get(order[j]) ?? 0) < (valueOf.get(order[minIdx]) ?? 0)) {
           minIdx = j;
         }
       }
       if (minIdx !== i) {
-        ctx.emit({ type: "Swap", aId: order[i], bId: order[minIdx] }, 20 + i);
+        ctx.emit({ type: "Swap", aId: order[i], bId: order[minIdx] }, 13);
         [order[i], order[minIdx]] = [order[minIdx], order[i]];
       }
     }

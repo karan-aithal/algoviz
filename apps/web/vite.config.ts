@@ -9,8 +9,12 @@ export default defineConfig({
     alias: {
       // Allows imports such as "@algoviz/core/…"
       //'@algoviz': resolve(__dirname, '../../packages'),
-      // (optional) you can also map directly to the core src folder:
-      // '@algoviz/core': resolve(__dirname, '../../packages/core/src')
+    },
+  },
+  server: {
+    watch: {
+      // Ensure Vite watches workspace package sources for HMR
+      ignored: ['!**/packages/**'],
     },
   },
 });

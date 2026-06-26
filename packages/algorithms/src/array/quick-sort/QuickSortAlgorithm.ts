@@ -20,17 +20,17 @@ export class QuickSort implements IAlgorithm {
       const pivotId = order[hi];
       let i = lo;
       for (let j = lo; j < hi; j++) {
-        ctx.emit({ type: "Compare", aId: order[j], bId: pivotId }, 30 + j);
+        ctx.emit({ type: "Compare", aId: order[j], bId: pivotId }, 5);
         if ((valueOf.get(order[j]) ?? 0) < (valueOf.get(pivotId) ?? 0)) {
           if (i !== j) {
-            ctx.emit({ type: "Swap", aId: order[i], bId: order[j] }, 31 + j);
+            ctx.emit({ type: "Swap", aId: order[i], bId: order[j] }, 6);
             [order[i], order[j]] = [order[j], order[i]];
           }
           i++;
         }
       }
       if (i !== hi) {
-        ctx.emit({ type: "Swap", aId: order[i], bId: order[hi] }, 40);
+        ctx.emit({ type: "Swap", aId: order[i], bId: order[hi] }, 10);
         [order[i], order[hi]] = [order[hi], order[i]];
       }
       ctx.popFrame();

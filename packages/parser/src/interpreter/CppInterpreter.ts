@@ -778,7 +778,8 @@ export class CppInterpreter {
           this.opCount--;
         }
         const a = this.heap.get(heapId);
-        this.pushOp("swap", [si, idx], `Swap ${a.values[si]}, ${a.values[idx]}`, target.line, heapId);
+        this.pushOp("swap", [si, idx], `Swap ${a.values[si]}, ${a.values[idx]}`,
+          target.line > 0 ? target.line : this.currentLine, heapId);
         return;
       }
 

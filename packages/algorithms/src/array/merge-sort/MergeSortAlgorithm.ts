@@ -20,7 +20,7 @@ export class MergeSort implements IAlgorithm {
       let i = lo;
       let j = mid + 1;
       while (i <= mid && j <= hi) {
-        ctx.emit({ type: "Compare", aId: order[i], bId: order[j] }, 3);
+        ctx.emit({ type: "Compare", aId: order[i], bId: order[j] }, 4);
         if ((valueOf.get(order[i]) ?? 0) <= (valueOf.get(order[j]) ?? 0)) {
           i++;
         } else {

@@ -20,9 +20,9 @@ export class InsertionSort implements IAlgorithm {
     for (let i = 1; i < n; i++) {
       let j = i;
       while (j > 0) {
-        ctx.emit({ type: "Compare", aId: order[j - 1], bId: order[j] }, 10 + j);
+        ctx.emit({ type: "Compare", aId: order[j - 1], bId: order[j] }, 5);
         if ((valueOf.get(order[j - 1]) ?? 0) > (valueOf.get(order[j]) ?? 0)) {
-          ctx.emit({ type: "Swap", aId: order[j - 1], bId: order[j] }, 11 + j);
+          ctx.emit({ type: "Swap", aId: order[j - 1], bId: order[j] }, 8);
           [order[j - 1], order[j]] = [order[j], order[j - 1]];
           j--;
         } else {

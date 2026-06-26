@@ -25,9 +25,9 @@ export class BubbleSort implements IAlgorithm {
         ctx.setVar("j", j);
         const aId = order[j];
         const bId = order[j + 1];
-        ctx.emit({ type: "Compare", aId, bId }, 9);
+        ctx.emit({ type: "Compare", aId, bId }, 5);
         if ((valueOf.get(aId) ?? 0) > (valueOf.get(bId) ?? 0)) {
-          ctx.emit({ type: "Swap", aId, bId }, 13);
+          ctx.emit({ type: "Swap", aId, bId }, 9);
           [order[j], order[j + 1]] = [order[j + 1], order[j]];
         }
       }
