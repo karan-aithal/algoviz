@@ -200,7 +200,16 @@ export class CppParser {
       case "KW_FLOAT":  this.advance(); base = "float"; break;
       case "KW_DOUBLE": this.advance(); base = "double"; break;
       case "KW_CHAR":   this.advance(); base = "char"; break;
-      case "KW_LONG":   this.advance(); base = "long"; break;
+      case "KW_LONG":   
+        this.advance(); 
+        // Handle "long long"
+        if (this.check("KW_LONG")) { 
+          this.advance(); 
+          base = "long";  // long long is treated as long
+        } else {
+          base = "long";
+        }
+        break;
       case "KW_SHORT":  this.advance(); base = "short"; break;
       case "KW_STRUCT": case "KW_CLASS": {
         this.advance();

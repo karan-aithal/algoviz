@@ -83,8 +83,9 @@ const PATTERNS: AlgorithmPattern[] = [
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function extractFunctionNames(source: string): string[] {
-  // Matches: void/int/auto funcName(... and funcName(...)
-  const pattern = /(?:void|int|bool|auto)\s+(\w+)\s*\(/g;
+  // Matches: void/int/auto/long/short/float/double/char/bool funcName(... and funcName(...)
+  // Also matches: long long, unsigned int, etc.
+  const pattern = /(?:unsigned\s+)?(?:long\s+long|long|short|int|void|bool|auto|float|double|char)\s+(\w+)\s*\(/g;
   const names: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = pattern.exec(source)) !== null) {

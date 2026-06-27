@@ -8,7 +8,6 @@ import { TopBarSelectors } from "./components/layout/TopBarSelectors";
 import { TopBarActions } from "./components/layout/TopBarActions";
 import { BottomDock } from "./components/layout/BottomDock";
 import { StatusBar } from "./components/layout/StatusBar";
-import { FloatingPlaybackBar } from "./components/controls/FloatingPlaybackBar";
 import { PlaybackControls } from "./components/controls/PlaybackControls";
 import { SpeedControl } from "./components/controls/SpeedControl";
 import { CodeEditor } from "./components/panels/CodeEditor";
@@ -16,7 +15,7 @@ import { ErrorPanel } from "./components/panels/ErrorPanel";
 import { StatisticsPanel } from "./components/panels/StatisticsPanel";
 import { TimelinePanel } from "./components/panels/TimelinePanel";
 import { VariablesPanel } from "./components/panels/VariablesPanel";
-import { SceneRendererHost } from "./components/renderers/SceneRendererHost";
+import { FloatingSceneWindow } from "./components/renderers/FloatingSceneWindow";
 import { usePlaybackStore } from "./store/usePlaybackStore";
 import { useFileStore } from "./store/useFileStore";
 import { useAlgorithmStore } from "./store/useAlgorithmStore";
@@ -146,51 +145,50 @@ export function App() {
   const activeLine = steps[currentIndex]?.lineRef?.line ?? (isDebugMode ? engineRef.currentStep?.lineRef?.line : undefined);
 
   return (
-    <AppLayout
-      topBarCenter={<TopBarSelectors />}
-      topBarActions={topBarActions}
-      activityBar={<ActivityBar />}
-      explorer={<ExplorerPanel />}
-      editor={
-        activeFile ? (
-          <CodeEditor
-            key={activeFile.id}
-            fileId={activeFile.id}
-            content={activeFile.content}
-            language="cpp"
-            activeLine={activeLine}
-            readOnly={false}
-            onChange={(c) => {
-              updateFile(activeFile.id, c);
-              setCompileStatus("idle");
-              setCompileErrors([]);
-            }}
-            onEditorMount={(ed) => { editorRef.current = ed; }}
+    <>
+      <AppLayout
+        topBarCenter={<TopBarSelectors />}
+        topBarActions={topBarActions}
+        activityBar={<ActivityBar />}
+        explorer={<ExplorerPanel />}
+        editor={
+          activeFile ? (
+            <CodeEditor
+              key={activeFile.id}
+              fileId={activeFile.id}
+              content={activeFile.content}
+              language="cpp"
+              activeLine={activeLine}
+              readOnly={false}
+              onChange={(c) => {
+                updateFile(activeFile.id, c);
+                setCompileStatus("idle");
+                setCompileErrors([]);
+              }}
+              onEditorMount={(ed) => { editorRef.current = ed; }}
+            />
+          ) : null
+        }
+        inspector={<InspectorPanel />}
+        bottomDock={
+          <BottomDock
+            timeline={<TimelinePanel engineRef={engineRef} />}
+            variables={<VariablesPanel />}
+            statistics={<StatisticsPanel />}
+            liveStats={<StatisticsPanel />}
+            errors={<ErrorPanel errors={compileErrors} onJumpToLine={jumpToLine} />}
+            errorCount={compileErrors.filter((e) => e.severity === "error").length}
           />
-        ) : null
-      }
-      canvas={
-        <>
-          <SceneRendererHost outputLines={outputLines} sourceCode={activeFile?.content} />
-          <FloatingPlaybackBar>
-            <PlaybackControls engineRef={engineRef} />
-            <div className="floating-playback-bar__divider" />
-            <SpeedControl engineRef={engineRef} />
-          </FloatingPlaybackBar>
-        </>
-      }
-      inspector={<InspectorPanel />}
-      bottomDock={
-        <BottomDock
-          timeline={<TimelinePanel engineRef={engineRef} />}
-          variables={<VariablesPanel />}
-          statistics={<StatisticsPanel />}
-          liveStats={<StatisticsPanel />}
-          errors={<ErrorPanel errors={compileErrors} onJumpToLine={jumpToLine} />}
-          errorCount={compileErrors.filter((e) => e.severity === "error").length}
-        />
-      }
-      statusBar={<StatusBar />}
-    />
+        }
+        statusBar={<StatusBar />}
+      />
+
+      {/* Floating Scene Window - independent, draggable */}
+      <FloatingSceneWindow outputLines={outputLines} sourceCode={activeFile?.content}>
+        <PlaybackControls engineRef={engineRef} />
+        <div className="floating-playback-bar__divider" />
+        <SpeedControl engineRef={engineRef} />
+      </FloatingSceneWindow>
+    </>
   );
 }

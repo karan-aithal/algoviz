@@ -8,7 +8,7 @@ interface AppLayoutProps {
   activityBar: ReactNode;
   explorer: ReactNode;
   editor: ReactNode;
-  canvas: ReactNode;
+  canvas?: ReactNode; // optional
   inspector: ReactNode;
   bottomDock: ReactNode; // tabs + timeline/stats panel
   statusBar: ReactNode;
@@ -39,7 +39,7 @@ export function AppLayout({
 
         <div className="app-layout__center">
           <div className="app-layout__editor">{editor}</div>
-          <div className="app-layout__canvas">{canvas}</div>
+          {canvas && <div className="app-layout__canvas">{canvas}</div>}
         </div>
 
         <aside className="app-layout__inspector">{inspector}</aside>

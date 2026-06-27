@@ -1,6 +1,5 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { usePlaybackStore } from "../../store/usePlaybackStore";
-import { CodePanel } from "../panels/CodePanel";
 import "../../styles/SceneRendererHost.scss";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -117,16 +116,7 @@ export function SceneRendererHost({ outputLines = [], sourceCode }: { outputLine
   const steps        = usePlaybackStore((s) => s.steps);
   const step         = steps[currentIndex];
 
-  // Code overlay state
-  const [codeOpen, setCodeOpen] = useState(false);
-  const codeContainerRef = useRef<HTMLDivElement>(null);
-
-  // Auto-scroll active line into view
-  useEffect(() => {
-    if (!codeOpen || !codeContainerRef.current) return;
-    const activeLine = codeContainerRef.current.querySelector(".code-panel__line--active") as HTMLElement | null;
-    if (activeLine) activeLine.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [step?.lineRef?.line, codeOpen]);
+  // Code overlay removed — will be separate floating window later
 
   // Extract array entries from dsSnapshot
   type AnySnap = { type: string; entries: ArrayEntry[] };
@@ -203,31 +193,7 @@ export function SceneRendererHost({ outputLines = [], sourceCode }: { outputLine
         <CanvasControls onZoomIn={zoomIn} onZoomOut={zoomOut} onRecenter={recenter} />
       </div>
 
-      {/* Code overlay — top-left */}
-      {sourceCode && (
-        <div className="scene-host__code-overlay">
-          <button
-            className={`scene-host__code-toggle${codeOpen ? " scene-host__code-toggle--open" : ""}`}
-            onClick={() => setCodeOpen((o) => !o)}
-            title={codeOpen ? "Hide code" : "Show code"}
-          >
-            <span className="material-symbols-outlined">code</span>
-          </button>
-          {codeOpen && (
-            <div
-              className="scene-host__code-panel"
-              ref={codeContainerRef}
-              onMouseDown={(e) => e.stopPropagation()}
-              onWheel={(e) => e.stopPropagation()}
-            >
-              <CodePanel
-                sourceLines={sourceCode.split("\n")}
-                currentLine={step?.lineRef?.line}
-              />
-            </div>
-          )}
-        </div>
-      )}
+      {/* Code overlay removed — will be separate floating window later */}
 
       {/* Zoom indicator */}
       {zoom !== 1 && (

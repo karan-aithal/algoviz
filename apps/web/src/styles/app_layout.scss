@@ -75,15 +75,20 @@
   }
 
   &__editor {
-    flex: 0 0 auto;
-    height: 40%;
+    flex: 1;
     min-height: 120px;
-    max-height: 55%;
-    border-bottom: 1px solid $border;
     background: $editor-bg;
     overflow: auto;
     display: flex;
     flex-direction: column;
+    
+    // When canvas is present, editor takes 40% and canvas takes 60%
+    &:not(:only-child) {
+      flex: 0 0 auto;
+      height: 40%;
+      max-height: 55%;
+      border-bottom: 1px solid $border;
+    }
   }
 
   &__canvas {
