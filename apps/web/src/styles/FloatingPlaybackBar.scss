@@ -2,7 +2,7 @@
 
 .floating-playback-bar {
   position: absolute;
-  bottom: $sp-lg;
+  bottom: calc(100% - 80px);
   left: 50%;
   transform: translateX(-50%);
   background: $surface-container-high;
