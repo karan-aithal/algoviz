@@ -53,7 +53,7 @@ export function App() {
   const [detectedInputs, setDetectedInputs] = useState<DetectedInput[]>([]);
   const [inputOverrides, setInputOverrides] = useState<Record<string, number[]>>({});
   const [isCompiled, setIsCompiled] = useState(false);
-  const [outputLines, setOutputLines] = useState<string[]>([]);
+  const outputLines = usePlaybackStore((s) => s.outputLines);
 
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const engineRef = useEngineBridge(steps);
@@ -91,8 +91,7 @@ export function App() {
     }
 
     if (result.ok && result.steps) {
-      setSteps(result.steps);
-      setOutputLines(result.outputLines ?? []);
+      setSteps(result.steps, result.primaryArray ?? "array", result.outputLines);
       setCompileStatus("ok");
       setIsCompiled(true);
       setIsDebugMode(debugMode);
@@ -184,7 +183,7 @@ export function App() {
       />
 
       {/* Floating Scene Window - independent, draggable */}
-      <FloatingSceneWindow outputLines={outputLines}>
+      <FloatingSceneWindow outputLines={Array.from(outputLines)}>
         <PlaybackControls engineRef={engineRef} />
         <div className="floating-playback-bar__divider" />
         <SpeedControl engineRef={engineRef} />

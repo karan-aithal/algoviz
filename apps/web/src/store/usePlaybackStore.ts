@@ -6,7 +6,9 @@ interface PlaybackStoreState {
   currentIndex: number;
   status: "idle" | "playing" | "paused" | "complete";
   speed: number;
-  setSteps(steps: readonly Step[]): void;
+  primaryArrayName: string;
+  outputLines: readonly string[];
+  setSteps(steps: readonly Step[], arrayName?: string, outputLines?: readonly string[]): void;
   setIndex(index: number): void;
   setStatus(status: PlaybackStoreState["status"]): void;
   setSpeed(speed: number): void;
@@ -17,7 +19,9 @@ export const usePlaybackStore = create<PlaybackStoreState>((set) => ({
   currentIndex: 0,
   status: "idle",
   speed: 1,
-  setSteps: (steps) => set({ steps, currentIndex: 0, status: "idle" }),
+  primaryArrayName: "array",
+  outputLines: [],
+  setSteps: (steps, arrayName, outputLines) => set({ steps, currentIndex: 0, status: "idle", primaryArrayName: arrayName ?? "array", outputLines: outputLines ?? [] }),
   setIndex: (currentIndex) => set({ currentIndex }),
   setStatus: (status) => set({ status }),
   setSpeed: (speed) => set({ speed }),

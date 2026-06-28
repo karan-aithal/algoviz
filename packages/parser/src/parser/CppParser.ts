@@ -277,11 +277,16 @@ export class CppParser {
 
     const name = this.check("IDENT") ? this.advance().value : "";
 
-    // Array param: int arr[]
+    // Array param: int arr[] or vector<int> arr or vector<int>& arr
     if (this.check("LBRACKET")) {
       this.advance();
       if (!this.check("RBRACKET")) this.parseExpr();
       this.expect("RBRACKET");
+      return { typeSpec: { ...typeSpec, isArray: true }, name };
+    }
+
+    // Mark vector/list/deque/array types as arrays
+    if (typeSpec.isVector || typeSpec.isMap) {
       return { typeSpec: { ...typeSpec, isArray: true }, name };
     }
 

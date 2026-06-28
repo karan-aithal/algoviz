@@ -18,11 +18,12 @@ const HIGHLIGHT_CLASS: Record<string, string> = {
 // ── Array renderer ─────────────────────────────────────────────────────────
 
 function ArrayWidget({
-  label, entries, highlights,
+  label, entries, highlights, pointers = [],
 }: {
   label: string;
   entries: ArrayEntry[];
   highlights: { targetId: string; kind: string }[];
+  pointers?: { label: string; targetId: string }[];
 }) {
   return (
     <div className="scene-host__array-widget">
@@ -52,6 +53,21 @@ function ArrayWidget({
                 </div>
               ))}
             </div>
+            {/* Pointers row - below indices */}
+            {pointers.length > 0 && (
+              <div className="scene-host__array-pointers">
+                {entries.map((entry) => {
+                  const ptrs = pointers.filter((p) => p.targetId === entry.id);
+                  return (
+                    <div key={`${entry.id}-ptr`} className="scene-host__array-pointer">
+                      {ptrs.map((ptr, idx) => (
+                        <span key={idx} className="scene-host__pointer-label">{ptr.label}</span>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -119,6 +135,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const entries = snap?.entries ?? [];
 
   const highlights = step?.highlight ?? [];
+  const pointers   = step?.pointers ?? [];
   const variables  = step?.variables ?? {};
 
   // Extract all hashmap states injected by the interpreter
@@ -199,9 +216,10 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
         {/* Primary array */}
         {entries.length > 0 && (
           <ArrayWidget
-            label="array"
+            label={(step as any)?.arrayName as string || "array"}
             entries={entries}
             highlights={highlights as { targetId: string; kind: string }[]}
+            pointers={pointers as { label: string; targetId: string }[]}
           />
         )}
 
@@ -230,9 +248,8 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
         <div className="scene-host__output">
           <span className="scene-host__output-label">output</span>
           <div className="scene-host__output-lines">
-            {outputLines.map((line, i) => (
-              <span key={i} className="scene-host__output-line">{line}</span>
-            ))}
+            {/* Only show the final return value, not all intermediate outputs */}
+            <span className="scene-host__output-line">{outputLines[outputLines.length - 1]}</span>
           </div>
         </div>
       )}

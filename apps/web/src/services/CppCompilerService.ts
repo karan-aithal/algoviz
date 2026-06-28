@@ -37,6 +37,7 @@ export interface CompileResult {
   errors: CompileError[];
   detectedInputs?: DetectedInput[];
   outputLines?: string[];
+  primaryArray?: string;
 }
 
 // ── Pattern registry ──────────────────────────────────────────────────────────
@@ -245,7 +246,7 @@ export class CppCompilerService {
       // Convert InterpretedOp[] → Step[] using core infrastructure
       const steps = this.opsToSteps(result, effectiveInput, source);
       const fnName = result.fnName || "Custom";
-      return { ok: true, steps, algorithmName: fnName, errors: syntaxWarnings, detectedInputs: result.detectedInputs, outputLines: result.outputLines };
+      return { ok: true, steps, algorithmName: fnName, errors: syntaxWarnings, detectedInputs: result.detectedInputs, outputLines: result.outputLines, primaryArray: result.primaryArray };
 
     } catch (err) {
       return {
@@ -350,7 +351,7 @@ export class CppCompilerService {
       const a0 = highlight[0]?.targetId ?? "n0";
       const a1 = highlight[1]?.targetId ?? a0;
 
-      steps.push(builder.build({
+      const step = builder.build({
         action:    op.kind === "swap"
                      ? { type: "Swap",    a: a0, b: a1 }
                      : { type: "Compare", a: a0, b: a1 },
@@ -361,7 +362,10 @@ export class CppCompilerService {
         highlight,
         message:   op.message,
         variables: op.variables,
-      }));
+      });
+      // Store the array name in step metadata for UI display
+      (step as any).arrayName = result.primaryArray;
+      steps.push(step);
     }
 
     return steps;
