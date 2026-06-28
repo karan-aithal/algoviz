@@ -184,7 +184,7 @@ export function App() {
       />
 
       {/* Floating Scene Window - independent, draggable */}
-      <FloatingSceneWindow outputLines={outputLines} sourceCode={activeFile?.content}>
+      <FloatingSceneWindow outputLines={outputLines}>
         <PlaybackControls engineRef={engineRef} />
         <div className="floating-playback-bar__divider" />
         <SpeedControl engineRef={engineRef} />

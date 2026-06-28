@@ -82,7 +82,157 @@
     white-space: nowrap;
   }
 
-  // ── Widget shell ─────────────────────────────────────────────────────────
+  // ── Array widget (new design) ───────────────────────────────────────────
+
+  &__array-widget {
+    display: flex;
+    flex-direction: column;
+    gap: $sp-md;
+    padding: $sp-md;
+    background: $surface-container-low;
+    border: 1px solid $border;
+    border-radius: 8px;
+    min-width: 200px;
+  }
+
+  &__array-label {
+    font-family: $font-code;
+    font-size: $size-label-xs;
+    font-weight: 700;
+    color: $on-surface;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  &__array-grid {
+    display: flex;
+    flex-direction: column;
+    gap: $sp-sm;
+  }
+
+  &__array-values {
+    display: grid;
+    grid-auto-flow: column;
+    gap: $sp-sm;
+    grid-auto-columns: minmax(40px, auto);
+  }
+
+  &__array-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: $sp-sm;
+    background: $surface-container;
+    border: 2px solid $border;
+    border-radius: 4px;
+    min-height: 40px;
+    font-family: $font-code;
+    font-size: $size-body-sm;
+    color: $on-surface;
+    transition: all 0.15s ease;
+
+    &.scene-host__bar--compare {
+      background: #c8a900;
+      border-color: #e6c44c;
+      box-shadow: 0 0 8px rgba(230, 196, 76, 0.4);
+      color: #fff;
+    }
+
+    &.scene-host__bar--swap {
+      background: #c0392b;
+      border-color: #e74c3c;
+      box-shadow: 0 0 8px rgba(231, 76, 60, 0.4);
+      color: #fff;
+      transform: scale(1.05);
+    }
+
+    &.scene-host__bar--sorted {
+      background: #27ae60;
+      border-color: #2ecc71;
+      color: #fff;
+    }
+
+    &.scene-host__bar--active {
+      background: $tertiary;
+      border-color: $tertiary-fixed;
+      box-shadow: 0 0 12px rgba(230, 196, 76, 0.5);
+      color: #000;
+      transform: scale(1.05);
+    }
+
+    &.scene-host__bar--error {
+      background: #8e1c1c;
+      border-color: #c0392b;
+      color: #fff;
+    }
+  }
+
+  &__array-value {
+    font-weight: 500;
+  }
+
+  &__array-indices {
+    display: grid;
+    grid-auto-flow: column;
+    gap: $sp-sm;
+    grid-auto-columns: minmax(40px, auto);
+  }
+
+  &__array-index {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    font-family: $font-code;
+    font-size: $size-label-xs;
+    color: $outline;
+    font-weight: 600;
+  }
+
+  &__array-empty {
+    color: $outline;
+    font-size: $size-body-sm;
+    padding: $sp-sm;
+    text-align: center;
+  }
+
+  // ── Variables container ──────────────────────────────────────────────────
+
+  &__variables-container {
+    display: flex;
+    flex-direction: column;
+    gap: $sp-md;
+    padding: $sp-md;
+  }
+
+  &__variable-card {
+    display: flex;
+    flex-direction: column;
+    gap: $sp-sm;
+    padding: $sp-md;
+    background: $surface-container;
+    border: 1px solid $border;
+    border-radius: 6px;
+    min-width: 140px;
+  }
+
+  &__variable-label {
+    font-family: $font-code;
+    font-size: $size-label-xs;
+    font-weight: 700;
+    color: $on-surface-variant;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  &__variable-value {
+    font-family: $font-code;
+    font-size: $size-body-md;
+    font-weight: 600;
+    color: $primary;
+  }
+  
+  // ── Widget shell (kept for compatibility) ────────────────────────────────
 
   &__widget {
     display: flex;

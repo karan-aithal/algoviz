@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useCallback } from "react";
 import { usePlaybackStore } from "../../store/usePlaybackStore";
 import "../../styles/SceneRendererHost.scss";
 
@@ -18,47 +18,42 @@ const HIGHLIGHT_CLASS: Record<string, string> = {
 // ── Array renderer ─────────────────────────────────────────────────────────
 
 function ArrayWidget({
-  label, entries, highlights, pointers, maxBarPx,
+  label, entries, highlights,
 }: {
   label: string;
   entries: ArrayEntry[];
   highlights: { targetId: string; kind: string }[];
-  pointers:   { label: string; targetId: string }[];
-  maxBarPx: number;
 }) {
-  const maxVal = Math.max(1, ...entries.map((e) => e.value));
   return (
-    <div className="scene-host__widget">
-      <div className="scene-host__widget-label">{label}</div>
-      <div className="scene-host__bars">
-        {entries.length === 0 && <div className="scene-host__empty">empty</div>}
-        {entries.map((entry, idx) => {
-          // Separate index pointers ("[0]") from variable pointers ("i", "j")
-          const idxPointer  = pointers.find((p) => p.targetId === entry.id && p.label.startsWith("["));
-          const varPtrs     = pointers.filter((p) => p.targetId === entry.id && !p.label.startsWith("["));
-          const highlight  = highlights.find((h) => h.targetId === entry.id);
-          const hClass     = highlight ? (HIGHLIGHT_CLASS[highlight.kind] ?? "") : "";
-          const height     = Math.max(24, (Math.abs(entry.value) / maxVal) * maxBarPx);
-          return (
-            <div key={entry.id} className="scene-host__column">
-              <span className="scene-host__value">{entry.value}</span>
-              <div
-                className={`scene-host__bar${hClass ? ` ${hClass}` : ""}${idxPointer ? " scene-host__bar--pointed" : ""}`}
-                style={{ height: `${height}px` }}
-              >
-                {idxPointer && <span className="scene-host__pointer-label">{idxPointer.label}</span>}
-              </div>
-              <span className={`scene-host__index${varPtrs.length > 0 ? " scene-host__index--active" : ""}`}>{idx}</span>
-              {varPtrs.length > 0 && (
-                <div className="scene-host__var-pointers">
-                  {varPtrs.map((p) => (
-                    <span key={p.label} className="scene-host__var-pointer">↑ {p.label}</span>
-                  ))}
-                </div>
-              )}
+    <div className="scene-host__array-widget">
+      <div className="scene-host__array-label">{label.toUpperCase()}</div>
+      <div className="scene-host__array-grid">
+        {entries.length === 0 ? (
+          <div className="scene-host__array-empty">empty</div>
+        ) : (
+          <>
+            {/* Values row */}
+            <div className="scene-host__array-values">
+              {entries.map((entry) => {
+                const highlight = highlights.find((h) => h.targetId === entry.id);
+                const hClass = highlight ? (HIGHLIGHT_CLASS[highlight.kind] ?? "") : "";
+                return (
+                  <div key={entry.id} className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}`}>
+                    <span className="scene-host__array-value">{entry.value}</span>
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
+            {/* Indices row */}
+            <div className="scene-host__array-indices">
+              {entries.map((_, idx) => (
+                <div key={idx} className="scene-host__array-index">
+                  <span>{idx}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -111,7 +106,7 @@ function CanvasControls({
 
 // ── Main component ─────────────────────────────────────────────────────────
 
-export function SceneRendererHost({ outputLines = [], sourceCode }: { outputLines?: string[]; sourceCode?: string }) {
+export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[] }) {
   const currentIndex = usePlaybackStore((s) => s.currentIndex);
   const steps        = usePlaybackStore((s) => s.steps);
   const step         = steps[currentIndex];
@@ -123,9 +118,8 @@ export function SceneRendererHost({ outputLines = [], sourceCode }: { outputLine
   const snap    = (step?.dsSnapshot as unknown) as AnySnap | undefined;
   const entries = snap?.entries ?? [];
 
-  const highlights = step?.highlight   ?? [];
-  const pointers   = step?.pointers    ?? [];
-  const variables  = step?.variables   ?? {};
+  const highlights = step?.highlight ?? [];
+  const variables  = step?.variables ?? {};
 
   // Extract all hashmap states injected by the interpreter
   const hashmapData = (variables.__hashmaps__ ?? {}) as Record<string, HashMapPair[]>;
@@ -136,19 +130,7 @@ export function SceneRendererHost({ outputLines = [], sourceCode }: { outputLine
   const isPanning       = useRef(false);
   const panStart        = useRef({ x: 0, y: 0 });
 
-  // Max bar height
-  const hostRef    = useRef<HTMLDivElement>(null);
-  const [maxBarPx, setMaxBarPx] = useState(200);
-
-  useEffect(() => {
-    const el = hostRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      setMaxBarPx(Math.max(40, entry.contentRect.height * 0.55));
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  const hostRef = useRef<HTMLDivElement>(null);
 
   // ── Pan handlers ───────────────────────────────────────────────────────
   const onMouseDown = useCallback((e: React.MouseEvent) => {
@@ -220,9 +202,21 @@ export function SceneRendererHost({ outputLines = [], sourceCode }: { outputLine
             label="array"
             entries={entries}
             highlights={highlights as { targetId: string; kind: string }[]}
-            pointers={pointers as { label: string; targetId: string }[]}
-            maxBarPx={maxBarPx}
           />
+        )}
+
+        {/* Variables as cards */}
+        {Object.keys(variables).length > 0 && (
+          <div className="scene-host__variables-container">
+            {Object.entries(variables)
+              .filter(([key]) => !key.startsWith("__")) // Hide internal variables
+              .map(([key, value]) => (
+                <div key={key} className="scene-host__variable-card">
+                  <div className="scene-host__variable-label">{key.toUpperCase()}</div>
+                  <div className="scene-host__variable-value">{String(value)}</div>
+                </div>
+              ))}
+          </div>
         )}
 
         {/* Hashmaps */}

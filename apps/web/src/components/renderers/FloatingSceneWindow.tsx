@@ -21,11 +21,9 @@ const STORAGE_KEY = "algoviz_floating_scene_position";
 
 export function FloatingSceneWindow({ 
   outputLines = [], 
-  sourceCode,
   children // For playback controls
 }: { 
   outputLines?: string[]; 
-  sourceCode?: string;
   children?: React.ReactNode;
 }) {
   const [position, setPosition] = useState<FloatingPosition>(() => {
@@ -54,13 +52,14 @@ export function FloatingSceneWindow({
   // ── Dragging ──────────────────────────────────────────────────────────
   const onHeaderMouseDown = useCallback((e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("button")) return; // Ignore button clicks
+    if (isPinned) return; // Don't drag if pinned
     e.preventDefault();
     setIsDragging(true);
     dragStart.current = {
       x: e.clientX - position.x,
       y: e.clientY - position.y,
     };
-  }, [position]);
+  }, [position, isPinned]);
 
   useEffect(() => {
     if (!isDragging) return;
@@ -88,6 +87,7 @@ export function FloatingSceneWindow({
 
   // ── Resizing ──────────────────────────────────────────────────────────
   const onResizeHandleMouseDown = useCallback((e: React.MouseEvent) => {
+    if (isPinned) return; // Don't resize if pinned
     e.preventDefault();
     setIsResizing(true);
     resizeStart.current = {
@@ -96,7 +96,7 @@ export function FloatingSceneWindow({
       width: position.width,
       height: position.height,
     };
-  }, [position]);
+  }, [position, isPinned]);
 
   useEffect(() => {
     if (!isResizing) return;
@@ -140,22 +140,30 @@ export function FloatingSceneWindow({
         ref={headerRef}
         className="floating-scene-window__header"
         onMouseDown={onHeaderMouseDown}
-        style={{ cursor: isDragging ? "grabbing" : "grab" }}
+        style={{ cursor: isPinned ? "not-allowed" : isDragging ? "grabbing" : "grab" }}
       >
         <span className="floating-scene-window__title">Visualization</span>
         <div className="floating-scene-window__controls">
           <button
-            className="floating-scene-window__btn"
-            onClick={() => setIsPinned((p) => !p)}
+            className="floating-scene-window__btn floating-scene-window__btn--pin"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsPinned((p) => !p);
+            }}
             title={isPinned ? "Unpin" : "Pin"}
           >
-            <span className="material-symbols-outlined">
-              {isPinned ? "pin" : "pin_none"}
-            </span>
+            {isPinned ? (
+              <svg xmlns="http://www.w3.org/2000/svg" height="16px" viewBox="0 -960 960 960" width="16px" fill="#e3e3e3"><path d="m640-480 80 80v80H520v240l-40 40-40-40v-240H240v-80l80-80v-280h-40v-80h400v80h-40v280Zm-286 80h252l-46-46v-314H400v314l-46 46Zm126 0Z"/></svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" height="16px" viewBox="0 -960 960 960" width="16px" fill="#e3e3e3"><path d="M680-840v80h-40v327l-80-80v-247H400v87l-87-87-33-33v-47h400ZM480-40l-40-40v-240H240v-80l80-80v-46L56-792l56-56 736 736-58 56-264-264h-6v240l-40 40ZM354-400h92l-44-44-2-2-46 46Zm126-193Zm-78 149Z"/></svg>
+            )}
           </button>
           <button
             className="floating-scene-window__btn"
-            onClick={() => setIsMinimized((m) => !m)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsMinimized((m) => !m);
+            }}
             title={isMinimized ? "Restore" : "Minimize"}
           >
             <span className="material-symbols-outlined">
@@ -168,7 +176,7 @@ export function FloatingSceneWindow({
       {/* Content */}
       {!isMinimized && (
         <div className="floating-scene-window__content" onMouseDown={(e) => e.stopPropagation()}>
-          <SceneRendererHost outputLines={outputLines} sourceCode={sourceCode} />
+          <SceneRendererHost outputLines={outputLines} />
           
           {/* Playback controls inside window */}
           {children && (
@@ -180,7 +188,7 @@ export function FloatingSceneWindow({
       )}
 
       {/* Resize handle */}
-      {!isMinimized && (
+      {!isMinimized && !isPinned && (
         <div
           className="floating-scene-window__resize-handle"
           onMouseDown={onResizeHandleMouseDown}
