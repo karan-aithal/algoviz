@@ -197,7 +197,7 @@ export class CppParser {
     this.match("KW_SIGNED");
 
     let base: TypeSpec["base"] = "int";
-    let isVector = false, isMap = false;
+    let isVector = false, isMap = false, isMatrix = false;
     let typeName: string | undefined;
     switch (this.peek().kind) {
       case "KW_INT":    this.advance(); base = "int"; break;
@@ -234,7 +234,14 @@ export class CppParser {
           }
           isVector = ["vector", "list", "deque", "array"].includes(typeName);
           isMap = ["unordered_map", "map", "unordered_set", "set"].includes(typeName);
-          if (this.check("LT")) this.skipTemplateArgs(); // skip <int> or <int,int>
+          if (this.check("LT")) {
+            // Peek inside <...> to detect vector<vector<...>> = 2D matrix
+            const innerTok = this.peek(1); // token immediately after <
+            if (isVector && innerTok.kind === "IDENT" && innerTok.value === "vector") {
+              isMatrix = true;
+            }
+            this.skipTemplateArgs(); // skip <int> or <vector<int>> etc.
+          }
           base = "int";
         }
         break;
@@ -246,7 +253,7 @@ export class CppParser {
     if (this.match("AMP"))   isRef = true;
     if (this.match("KW_CONST")) isConst = true;
 
-    return { base, isConst, isPointer, isRef, isVector, isMap, typeName };
+    return { base, isConst, isPointer, isRef, isVector, isMatrix, isMap, typeName };
   }
 
   // ── Function declaration ──────────────────────────────────────────────────────

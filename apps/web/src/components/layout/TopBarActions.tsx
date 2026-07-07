@@ -2,6 +2,92 @@ import { useState, useEffect, useRef } from "react";
 import type { DetectedInput } from "../../services/CppCompilerService";
 import "../../styles/topbar_actions.scss";
 
+// ── Helper: parse matrix text → number[][] ────────────────────────────────────
+// Accepts two formats:
+//   JSON:  [[1,1,1],[1,0,1],[1,1,1]]
+//   Rows:  1,1,1; 1,0,1; 1,1,1
+function parseMatrixText(raw: string): number[][] | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Try JSON-like format
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed) && parsed.every(Array.isArray)) {
+        return (parsed as unknown[][]).map(row =>
+          (row as unknown[]).map(v => (typeof v === "number" ? Math.trunc(v) : parseInt(String(v), 10))).filter(n => !isNaN(n))
+        ).filter(row => row.length > 0);
+      }
+    } catch { /* fall through to row-separator format */ }
+  }
+  // Row-separator format: "1,1,1; 1,0,1; 1,1,1"
+  const rows = trimmed.split(/\s*[;\n]\s*/).map(r =>
+    r.split(/[,\s]+/).map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n))
+  ).filter(r => r.length > 0);
+  return rows.length > 0 ? rows : null;
+}
+
+// ── Matrix input field ────────────────────────────────────────────────────────
+
+interface MatrixFieldProps {
+  di: DetectedInput;
+  committedRows: number[][];
+  onMatrixOverrideChange?(name: string, rows: number[][]): void;
+}
+
+function MatrixInputField({ di, committedRows, onMatrixOverrideChange }: MatrixFieldProps) {
+  const rowsToText = (rows: number[][]) =>
+    rows.length > 0 ? rows.map(r => r.join(", ")).join(";\n") : "";
+
+  const [text, setText] = useState<string>(rowsToText(committedRows));
+  const prevRows = useRef(committedRows);
+
+  useEffect(() => {
+    if (prevRows.current !== committedRows) {
+      prevRows.current = committedRows;
+      const newText = rowsToText(committedRows);
+      if (newText !== text) setText(newText);
+    }
+  }, [committedRows, text]);
+
+  const parseAndCommit = (raw: string) => {
+    const rows = parseMatrixText(raw);
+    if (rows && rows.length > 0) onMatrixOverrideChange?.(di.name, rows);
+  };
+
+  const isEmpty = committedRows.length === 0 && text.trim() === "";
+
+  return (
+    <div
+      className="topbar-actions__detected-input topbar-actions__detected-input--matrix"
+      title={`2D Matrix: ${di.name}`}
+    >
+      <span className="topbar-actions__detected-label">
+        <span className="material-symbols-outlined topbar-actions__array-icon">grid_on</span>
+        {di.name}
+      </span>
+      <textarea
+        className={`topbar-actions__matrix-field${isEmpty ? " topbar-actions__array-field--empty" : ""}`}
+        value={text}
+        rows={Math.max(2, committedRows.length)}
+        onChange={(e) => {
+          setText(e.target.value);
+          parseAndCommit(e.target.value);
+        }}
+        onBlur={() => {
+          const rows = parseMatrixText(text);
+          if (rows && rows.length > 0) {
+            setText(rowsToText(rows));
+            onMatrixOverrideChange?.(di.name, rows);
+          }
+        }}
+        placeholder={"e.g.\n1, 1, 1;\n1, 0, 1;\n1, 1, 1"}
+        spellCheck={false}
+      />
+    </div>
+  );
+}
+
 // ── Per-field component with local text state ─────────────────────────────────
 // Decouples the raw typed text from the committed numeric array so that
 // intermediate keystrokes (trailing comma, spaces) don't snap the field back.
@@ -92,7 +178,9 @@ interface TopBarActionsProps {
   compileStatus?: "idle" | "ok" | "error";
   detectedInputs?: DetectedInput[];
   inputOverrides?: Record<string, number[]>;
+  matrixOverrides?: Record<string, number[][]>;
   onOverrideChange?(name: string, values: number[]): void;
+  onMatrixOverrideChange?(name: string, rows: number[][]): void;
 }
 
 export function TopBarActions({
@@ -105,7 +193,9 @@ export function TopBarActions({
   compileStatus = "idle",
   detectedInputs = [],
   inputOverrides = {},
+  matrixOverrides = {},
   onOverrideChange,
+  onMatrixOverrideChange,
 }: TopBarActionsProps) {
   const hasDetected = detectedInputs.length > 0;
 
@@ -115,14 +205,23 @@ export function TopBarActions({
       {(isCompiled || hasDetected) && (
         hasDetected ? (
           <div className="topbar-actions__detected-inputs">
-            {detectedInputs.map((di) => (
-              <DetectedInputField
-                key={di.name}
-                di={di}
-                committed={inputOverrides[di.name] ?? di.values}
-                onOverrideChange={onOverrideChange}
-              />
-            ))}
+            {detectedInputs.map((di) =>
+              di.kind === "matrix" ? (
+                <MatrixInputField
+                  key={di.name}
+                  di={di}
+                  committedRows={matrixOverrides[di.name] ?? di.rows ?? []}
+                  onMatrixOverrideChange={onMatrixOverrideChange}
+                />
+              ) : (
+                <DetectedInputField
+                  key={di.name}
+                  di={di}
+                  committed={inputOverrides[di.name] ?? di.values}
+                  onOverrideChange={onOverrideChange}
+                />
+              )
+            )}
           </div>
         ) : (
           <div className="topbar-actions__array-input" title="Input array (comma-separated integers)">

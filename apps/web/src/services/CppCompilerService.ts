@@ -135,6 +135,7 @@ export class CppCompilerService {
     source: string,
     input: Entry<number>[],
     inputOverrides?: Record<string, number[]>,
+    matrixOverrides?: Record<string, number[][]>,
   ): CompileResult {
     // 1. Syntax validation
     const syntaxErrors = validateSyntax(source);
@@ -154,7 +155,7 @@ export class CppCompilerService {
 
     if (!matched) {
       // ── Fallback: run through the general-purpose C++ interpreter ──────────
-      return this.interpretGeneral(source, input, syntaxErrors, inputOverrides);
+      return this.interpretGeneral(source, input, syntaxErrors, inputOverrides, matrixOverrides);
     }
 
     // 3. Run pipeline
@@ -192,6 +193,7 @@ export class CppCompilerService {
     input: Entry<number>[],
     syntaxWarnings: CompileError[],
     inputOverrides?: Record<string, number[]>,
+    matrixOverrides?: Record<string, number[][]>,
   ): CompileResult {
     try {
       const tokens  = new Lexer(source).tokenize();
@@ -229,7 +231,7 @@ export class CppCompilerService {
         entryIds    = input.map((e) => e.id);
       }
 
-      const result = interp.interpret(program, inputValues, entryIds, inputOverrides);
+      const result = interp.interpret(program, inputValues, entryIds, inputOverrides, matrixOverrides);
 
       if (!result.ok || result.ops.length === 0) {
         return {
@@ -316,25 +318,37 @@ export class CppCompilerService {
       const highlight: Array<{ targetId: string; kind: HighlightKind }> = [];
       const pointers:  Array<{ label: string; targetId: string }>       = [];
 
-      for (const idx of op.indices) {
-        const entryId = idByPos.get(idx);
-        if (!entryId) continue;
-        const hkind: HighlightKind =
-          op.kind === "compare" ? "compare" :
-          op.kind === "swap"    ? "swap"    : "active";
-        highlight.push({ targetId: entryId, kind: hkind });
-        pointers.push({ label: `[${idx}]`, targetId: entryId });
-      }
+      // Matrix row write/compare: arrayId matches "<matrixName>_row<rowIdx>"
+      // Handle these first and skip the generic idByPos loop for this op.
+      const matrixRowMatch = op.arrayId?.match(/^(.+)_row(\d+)$/);
+      if (matrixRowMatch) {
+        const matName  = matrixRowMatch[1];
+        const rowIdx   = parseInt(matrixRowMatch[2], 10);
+        const hkind: HighlightKind = op.kind === "compare" ? "compare" : "active";
+        for (const colIdx of op.indices) {
+          highlight.push({ targetId: `${matName}_${rowIdx}_${colIdx}`, kind: hkind });
+        }
+      } else {
+        for (const idx of op.indices) {
+          const entryId = idByPos.get(idx);
+          if (!entryId) continue;
+          const hkind: HighlightKind =
+            op.kind === "compare" ? "compare" :
+            op.kind === "swap"    ? "swap"    : "active";
+          highlight.push({ targetId: entryId, kind: hkind });
+          pointers.push({ label: `[${idx}]`, targetId: entryId });
+        }
 
-      // Add variable-based index pointers for loop cursors (i, j, left, right, …)
-      const arrayLen = idByPos.size;
-      for (const [varName, varVal] of Object.entries(op.variables ?? {})) {
-        if (!INDEX_VAR_NAMES.has(varName)) continue;
-        if (typeof varVal !== "number" || !Number.isInteger(varVal)) continue;
-        if (varVal < 0 || varVal >= arrayLen) continue;
-        const entryId = idByPos.get(varVal);
-        if (!entryId) continue;
-        pointers.push({ label: varName, targetId: entryId });
+        // Add variable-based index pointers for loop cursors (i, j, left, right, …)
+        const arrayLen = idByPos.size;
+        for (const [varName, varVal] of Object.entries(op.variables ?? {})) {
+          if (!INDEX_VAR_NAMES.has(varName)) continue;
+          if (typeof varVal !== "number" || !Number.isInteger(varVal)) continue;
+          if (varVal < 0 || varVal >= arrayLen) continue;
+          const entryId = idByPos.get(varVal);
+          if (!entryId) continue;
+          pointers.push({ label: varName, targetId: entryId });
+        }
       }
 
       // Sync collection state

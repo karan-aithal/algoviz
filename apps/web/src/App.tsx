@@ -52,6 +52,7 @@ export function App() {
   const [compileStatus, setCompileStatus] = useState<"idle" | "ok" | "error">("idle");
   const [detectedInputs, setDetectedInputs] = useState<DetectedInput[]>([]);
   const [inputOverrides, setInputOverrides] = useState<Record<string, number[]>>({});
+  const [matrixOverrides, setMatrixOverrides] = useState<Record<string, number[][]>>({});
   const [isCompiled, setIsCompiled] = useState(false);
   const outputLines = usePlaybackStore((s) => s.outputLines);
 
@@ -66,7 +67,8 @@ export function App() {
 
     // Always pass current overrides so recompiling with new values works
     const effectiveOverrides = Object.keys(inputOverrides).length > 0 ? inputOverrides : undefined;
-    const result = compiler.compile(activeFile.content, inputEntries, effectiveOverrides);
+    const effectiveMatrixOverrides = Object.keys(matrixOverrides).length > 0 ? matrixOverrides : undefined;
+    const result = compiler.compile(activeFile.content, inputEntries, effectiveOverrides, effectiveMatrixOverrides);
     setCompileErrors(result.errors);
 
     if (result.detectedInputs && result.detectedInputs.length > 0) {
@@ -76,8 +78,17 @@ export function App() {
       setInputOverrides(prev => {
         const updated = { ...prev };
         for (const di of result.detectedInputs!) {
-          if (!(di.name in updated) && di.values.length > 0) {
+          if (di.kind !== "matrix" && !(di.name in updated) && di.values.length > 0) {
             updated[di.name] = di.values;
+          }
+        }
+        return updated;
+      });
+      setMatrixOverrides(prev => {
+        const updated = { ...prev };
+        for (const di of result.detectedInputs!) {
+          if (di.kind === "matrix" && !(di.name in updated) && di.rows && di.rows.length > 0) {
+            updated[di.name] = di.rows;
           }
         }
         return updated;
@@ -95,7 +106,7 @@ export function App() {
       setCompileStatus("error");
       setIsCompiled(false);
     }
-  }, [activeFile, inputArrayRaw, inputOverrides, setSteps, engineRef]);
+  }, [activeFile, inputArrayRaw, inputOverrides, matrixOverrides, setSteps, engineRef]);
 
   // ── Run: always recompile with current inputs, then play ──────────────────
   // This ensures changed input values are picked up without a separate Compile click.
@@ -126,8 +137,12 @@ export function App() {
       compileStatus={compileStatus}
       detectedInputs={detectedInputs}
       inputOverrides={inputOverrides}
+      matrixOverrides={matrixOverrides}
       onOverrideChange={(name, values) =>
         setInputOverrides(prev => ({ ...prev, [name]: values }))
+      }
+      onMatrixOverrideChange={(name, rows) =>
+        setMatrixOverrides(prev => ({ ...prev, [name]: rows }))
       }
     />
   );

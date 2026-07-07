@@ -5,6 +5,7 @@ export type RuntimeValue =
   | BoolValue
   | StringValue
   | ArrayRef
+  | MatrixRef
   | MapRef
   | PointerValue
   | VoidValue;
@@ -14,6 +15,7 @@ export interface BoolValue    { type: "bool";    v: boolean; }
 export interface StringValue  { type: "str";     v: string; }
 export interface VoidValue    { type: "void"; }
 export interface ArrayRef    { type: "array";   heapId: string; }
+export interface MatrixRef  { type: "matrix";  matrixId: string; rowHeapIds: string[]; }
 export interface MapRef      { type: "map";     mapId: string; }
 export interface PointerValue { type: "pointer"; heapId: string; index: number; }
 

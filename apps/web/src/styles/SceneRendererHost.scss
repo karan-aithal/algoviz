@@ -317,8 +317,8 @@
 
   &__matrix-row {
     display: flex;
-    align-items: center;
-    gap: $sp-sm;
+    flex-direction: column;
+    gap: 2px;
   }
 
   &__matrix-row-idx {
@@ -326,13 +326,26 @@
     font-size: $size-label-xs;
     color: $outline;
     font-weight: 600;
-    min-width: 24px;
-    text-align: right;
+    margin-bottom: 2px;
   }
 
   &__matrix-cells {
     display: flex;
     gap: $sp-xs;
+  }
+
+  &__matrix-col-indices {
+    display: flex;
+    gap: $sp-xs;
+    > div {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 32px;
+      font-family: $font-code;
+      font-size: 10px;
+      color: $outline;
+    }
   }
 
   // ── Arrays column (primary + secondary arrays stacked vertically) ─────────

@@ -16,6 +16,9 @@
     padding: 0 $sp-lg;
     background: $surface-container;
     border-bottom: 1px solid $border;
+    position: relative;
+    z-index: 50;
+    overflow: visible;
   }
 
   &__brand {
@@ -37,6 +40,8 @@
     margin-left: auto;
     display: flex;
     align-items: center;
+    align-self: flex-start;
+    padding-top: 5px;
     gap: $sp-sm;
   }
 

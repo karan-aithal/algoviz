@@ -108,7 +108,7 @@
 
   &__detected-inputs {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: $sp-sm;
   }
 
@@ -120,6 +120,30 @@
     border: 1px solid $border;
     padding: 2px 6px;
     height: 24px;
+
+    &--matrix {
+      height: auto;
+      align-items: flex-start;
+      padding: 4px 6px;
+    }
+  }
+
+  &__matrix-field {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: $on-surface;
+    font-family: $font-code;
+    font-size: $size-label-xs;
+    width: 140px;
+    resize: none;
+    line-height: 1.4;
+    min-height: 40px;
+    &::placeholder { color: $outline; white-space: pre; }
+
+    &--empty {
+      &::placeholder { color: $tertiary; opacity: 0.7; }
+    }
   }
 
   &__detected-label {

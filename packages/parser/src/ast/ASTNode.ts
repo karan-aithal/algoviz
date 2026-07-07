@@ -8,6 +8,7 @@ export type TypeSpec = {
   isArray?: boolean;     // int[]  (parameter form)
   arraySize?: Expr;      // int[N] (local declaration)
   isVector?: boolean;    // std::vector<T>
+  isMatrix?: boolean;    // std::vector<std::vector<T>> (2D matrix)
   isMap?: boolean;       // std::unordered_map / std::map / std::set
   typeName?: string;     // user-defined type name (e.g. "Solution")
 };

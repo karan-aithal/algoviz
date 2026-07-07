@@ -77,7 +77,13 @@ function ArrayWidget({
 
 // ── HashMap renderer ──────────────────────────────────────────────────────
 
-function MatrixWidget({ label, rows }: { label: string; rows: number[][] }) {
+function MatrixWidget({
+  label, rows, highlights = [],
+}: {
+  label: string;
+  rows: number[][];
+  highlights?: { targetId: string; kind: string }[];
+}) {
   return (
     <div className="scene-host__matrix-widget">
       <div className="scene-host__array-label">{label.toUpperCase()}</div>
@@ -85,14 +91,24 @@ function MatrixWidget({ label, rows }: { label: string; rows: number[][] }) {
         {rows.length === 0 ? (
           <div className="scene-host__array-empty">empty</div>
         ) : (
-          rows.map((row, i) => (
-            <div key={i} className="scene-host__matrix-row">
-              <span className="scene-host__matrix-row-idx">[{i}]</span>
+          rows.map((row, r) => (
+            <div key={r} className="scene-host__matrix-row">
+              <span className="scene-host__matrix-row-idx">[{r}]</span>
               <div className="scene-host__matrix-cells">
-                {row.map((v, j) => (
-                  <div key={j} className="scene-host__array-cell">
-                    <span className="scene-host__array-value">{v}</span>
-                  </div>
+                {row.map((v, c) => {
+                  const entryId = `${label}_${r}_${c}`;
+                  const hl = highlights.find(h => h.targetId === entryId);
+                  const hClass = hl ? (HIGHLIGHT_CLASS[hl.kind] ?? "scene-host__bar--active") : "";
+                  return (
+                    <div key={c} className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}`}>
+                      <span className="scene-host__array-value">{v}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="scene-host__matrix-col-indices">
+                {row.map((_, c) => (
+                  <div key={c} className="scene-host__array-index"><span>{c}</span></div>
                 ))}
               </div>
             </div>
@@ -268,8 +284,9 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const allArrays   = (step as any)?.allArrays as Record<string, ArrayEntry[]> | undefined;
   const callTree    = (variables.__callTree__ ?? []) as CallTreeNodeData[];
   const callPath    = (variables.__callPath__ ?? []) as string[];
-  const namedArrays = (variables.__namedArrays__ ?? []) as Array<{ name: string; values: number[] }>;
-  const matrix2D    = (variables.__matrix2D__ ?? []) as Array<{ name: string; rows: number[][] }>;
+  const namedArrays  = (variables.__namedArrays__  ?? []) as Array<{ name: string; values: number[] }>;
+  const matrix2D     = (variables.__matrix2D__     ?? []) as Array<{ name: string; rows: number[][] }>;
+  const matrixParams = (variables.__matrixParams__ ?? []) as Array<{ name: string; rows: number[][] }>;
 
   // ── Infinite canvas pan/zoom state ──────────────────────────────────────
   const [pan,  setPan]  = useState({ x: 0, y: 0 });
@@ -305,7 +322,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const recenter  = () => { setPan({ x: 0, y: 0 }); setZoom(1); };
 
   // ── Render ──────────────────────────────────────────────────────────────
-  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0;
+  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrixParams.length > 0;
 
   return (
     <div
@@ -374,7 +391,17 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
           <RecursionTreeWidget nodes={callTree} activePath={callPath} />
         )}
 
-        {/* 2D matrix widgets (e.g. vector<vector<int>> result) */}
+        {/* Parameter 2D matrix widgets (vector<vector<int>>& params) */}
+        {matrixParams.map(({ name, rows }) => (
+          <MatrixWidget
+            key={name}
+            label={name}
+            rows={rows}
+            highlights={highlights as { targetId: string; kind: string }[]}
+          />
+        ))}
+
+        {/* 2D matrix widgets (e.g. vector<vector<int>> result via push_back) */}
         {matrix2D.map(({ name, rows }) => (
           <MatrixWidget key={name} label={name} rows={rows} />
         ))}

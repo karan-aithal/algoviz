@@ -5,6 +5,7 @@ import type {
   AssignExpr, IndexExpr, CallExpr, LambdaExpr,
 } from "../ast/ASTNode";import type { RuntimeValue } from "./Value";
 import { intVal, boolVal, strVal, VOID, toNumber, toBool } from "./Value";
+import type { MatrixRef } from "./Value";
 import { Environment } from "./Environment";
 import { Heap } from "./HeapArray";
 
@@ -47,8 +48,9 @@ export interface InterpretResult {
 
 export interface DetectedInput {
   name:   string;
-  kind:   "array" | "scalar";
+  kind:   "array" | "scalar" | "matrix";
   values: number[];
+  rows?:  number[][];  // For kind === "matrix"
 }
 
 // ── Control-flow signals ───────────────────────────────────────────────────────
@@ -91,10 +93,12 @@ export class CppInterpreter {
   private namedArrays:   Set<string>    = new Set();
   /** 2D matrix arrays: heapId → rows captured via push_back(arrayValue) */
   private matrix2D:      Map<string, number[][]> = new Map();
+  /** Parameter matrices (vector<vector<T>>& params) tracked for snapshots */
+  private matrixParamRefs: Map<string, MatrixRef> = new Map();
 
   // ── Entry point ──────────────────────────────────────────────────────────────
 
-  interpret(program: Program, inputValues: number[], entryIds: string[], cinOverrides?: Record<string, number[]>): InterpretResult {
+  interpret(program: Program, inputValues: number[], entryIds: string[], cinOverrides?: Record<string, number[]>, matrixOverrides?: Record<string, number[][]>): InterpretResult {
     this.ops      = [];
     this.opCount  = 0;
     this.frames   = [];
@@ -105,6 +109,7 @@ export class CppInterpreter {
     this.callPathIds   = [];
     this.namedArrays.clear();
     this.matrix2D.clear();
+    this.matrixParamRefs.clear();
     this.cinOverrides.clear();
     if (cinOverrides) {
       for (const [name, vals] of Object.entries(cinOverrides)) {
@@ -119,8 +124,9 @@ export class CppInterpreter {
     const mainFn = program.functions.find((f) => f.name === "main") ?? program.functions[0];
     if (!mainFn) return this.fail("No function definitions found.");
 
-    const arrayParam   = mainFn.params.find((p) => p.typeSpec.isArray);
-    const vectorParams  = mainFn.params.filter((p) => p.typeSpec.isVector && p.name);
+    const matrixParams  = mainFn.params.filter((p) => p.typeSpec.isMatrix && p.name);
+    const arrayParam   = mainFn.params.find((p) => p.typeSpec.isArray && !p.typeSpec.isMatrix);
+    const vectorParams  = mainFn.params.filter((p) => p.typeSpec.isVector && !p.typeSpec.isMatrix && p.name);
     const scalarParams  = mainFn.params.filter((p) => !p.typeSpec.isArray && !p.typeSpec.isVector && p.name);
     const hasArrayInput = !!arrayParam || vectorParams.length > 0;
 
@@ -158,12 +164,24 @@ export class CppInterpreter {
 
     // Initialize additional vector params (e.g. costs in mincostTickets)
     for (const p of mainFn.params) {
-      if (!p.name || !p.typeSpec.isVector || p.name === heapId) continue;
+      if (!p.name || !p.typeSpec.isVector || p.typeSpec.isMatrix || p.name === heapId) continue;
       const overrideVals = this.cinOverrides.get(p.name) ?? [];
       const paramIds     = overrideVals.map((_, i) => `${p.name}_${i}`);
       this.heap.allocate(p.name, overrideVals, paramIds);
       this.env.define(p.name, { type: "array", heapId: p.name });
       this.namedArrays.add(p.name);
+    }
+
+    // Initialize 2D matrix params
+    for (const p of matrixParams) {
+      const rows = matrixOverrides?.[p.name!] ?? [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      const rowHeapIds = rows.map((_, i) => `${p.name!}_row${i}`);
+      for (let r = 0; r < rows.length; r++) {
+        this.heap.allocate(rowHeapIds[r], rows[r], rows[r].map((_, c) => `${p.name!}_${r}_${c}`));
+      }
+      const matRef: MatrixRef = { type: "matrix", matrixId: p.name!, rowHeapIds };
+      this.env.define(p.name!, matRef);
+      this.matrixParamRefs.set(p.name!, matRef);
     }
 
     if (mainFn.name === "main") this.initMain(mainFn, heapId, inputValues, safeIds);
@@ -184,9 +202,11 @@ export class CppInterpreter {
     const finalPrimary = (() => {
       if (this.primaryArray) return this.primaryArray;
       // Scalar-only function: auto-detect primaryArray as the most-operated heap array
+      // Exclude matrix row heaps (e.g. "matrix_row0") — they are not 1D primary arrays
+      const matrixRowRe = /^.+_row\d+$/;
       const opCounts = new Map<string, number>();
       for (const op of this.ops) {
-        if (op.arrayId && op.arrayId !== "_arr")
+        if (op.arrayId && op.arrayId !== "_arr" && !matrixRowRe.test(op.arrayId))
           opCounts.set(op.arrayId, (opCounts.get(op.arrayId) ?? 0) + 1);
       }
       if (opCounts.size > 0) {
@@ -220,8 +240,22 @@ export class CppInterpreter {
     // so the UI renders editable input fields for all of them
     if (mainFn.name !== "main") {
       const paramInputs: DetectedInput[] = mainFn.params
-        .filter(p => p.name && !p.typeSpec.isArray)
+        .filter(p => {
+          if (!p.name) return false;
+          if (p.typeSpec.isMatrix || p.typeSpec.isVector) return true;
+          if (p.typeSpec.isArray) return false;
+          return true;
+        })
         .map(p => {
+          if (p.typeSpec.isMatrix) {
+            const rows = matrixOverrides?.[p.name!] ?? [];
+            return {
+              name:   p.name!,
+              kind:   "matrix" as const,
+              values: [],
+              rows:   rows.length > 0 ? rows : [[0,0,0],[0,0,0],[0,0,0]],
+            };
+          }
           if (p.typeSpec.isVector) {
             return {
               name:   p.name!,
@@ -464,16 +498,19 @@ export class CppInterpreter {
 
   private execFor(stmt: ForStmt): void {
     this.env.push();
+    // In matrix-only functions (no 1D primary array), skip the placeholder loop-check op.
+    // Matrix cell compare/write ops generated during body execution carry the highlights.
+    const skipLoopCheckOp = this.primaryArray === null && this.matrixParamRefs.size > 0;
     try {
       if (stmt.init) this.execStmt(stmt.init);
       while (true) {
         if (stmt.condition) {
           // Push a header op so the for-line is highlighted each iteration
           const opsBefore = this.ops.length;
-          this.pushOp("compare", [], "loop check", stmt.line);
+          if (!skipLoopCheckOp) this.pushOp("compare", [], "loop check", stmt.line);
           const condResult = toBool(this.evalExpr(stmt.condition));
           // Drop redundant header if condition emitted a more specific op
-          if (this.ops.length > opsBefore + 1) { this.ops.splice(opsBefore, 1); this.opCount--; }
+          if (!skipLoopCheckOp && this.ops.length > opsBefore + 1) { this.ops.splice(opsBefore, 1); this.opCount--; }
           if (!condResult) break;
         }
         try { this.execStmt(stmt.body); }
@@ -516,13 +553,14 @@ export class CppInterpreter {
   }
 
   private execWhile(stmt: WhileStmt): void {
+    const skipLoopCheckOp = this.primaryArray === null && this.matrixParamRefs.size > 0;
     while (true) {
       // Push a header op so the while-line is highlighted each iteration
       const opsBefore = this.ops.length;
-      this.pushOp("compare", [], "loop check", stmt.line);
+      if (!skipLoopCheckOp) this.pushOp("compare", [], "loop check", stmt.line);
       const condResult = toBool(this.evalExpr(stmt.condition));
       // Drop redundant header if condition emitted a more specific op
-      if (this.ops.length > opsBefore + 1) { this.ops.splice(opsBefore, 1); this.opCount--; }
+      if (!skipLoopCheckOp && this.ops.length > opsBefore + 1) { this.ops.splice(opsBefore, 1); this.opCount--; }
       if (!condResult) break;
       try { this.execStmt(stmt.body); }
       catch (e) {
@@ -632,6 +670,12 @@ export class CppInterpreter {
       if (!this.heap.has(val.heapId)) return "[]";
       const arr = this.heap.get(val.heapId);
       return `[${arr.values.join(", ")}]`;
+    }
+    if (val.type === "matrix") {
+      const rows = val.rowHeapIds.map(hid =>
+        this.heap.has(hid) ? `[${this.heap.get(hid).values.join(", ")}]` : "[]"
+      );
+      return `[${rows.join(", ")}]`;
     }
     if (val.type === "map") {
       const m = this.hashmaps.get(val.mapId);
@@ -743,13 +787,21 @@ export class CppInterpreter {
 
   private evalIndex(expr: IndexExpr): RuntimeValue {
     const arr = this.evalExpr(expr.object);
+    if (arr.type === "matrix") {
+      // matrix[row] → returns an ArrayRef for that row
+      const rowIdx = toNumber(this.evalExpr(expr.index));
+      const rowHeapId = arr.rowHeapIds[rowIdx];
+      if (!rowHeapId || !this.heap.has(rowHeapId)) return intVal(0);
+      return { type: "array", heapId: rowHeapId };
+    }
     if (arr.type === "array") {
       const idx = toNumber(this.evalExpr(expr.index));
       try {
         const elem = this.heap.getElement(arr.heapId, idx);
         // Emit an "active" compare op when reading a primary-array element in a non-comparison context
         // (comparison contexts set suppressAccessOp=true and push their own compare op)
-        if (!this.suppressAccessOp && arr.heapId === this.primaryArray) {
+        const isMatrixRow = /^.+_row\d+$/.test(arr.heapId);
+        if (!this.suppressAccessOp && (arr.heapId === this.primaryArray || isMatrixRow)) {
           this.pushOp("compare", [idx], `[${idx}] = ${elem.value}`, expr.line, arr.heapId);
         }
         return intVal(elem.value);
@@ -769,6 +821,15 @@ export class CppInterpreter {
     if (callee.kind === "MemberExpr") {
       const objVal  = this.evalExpr(callee.object);
       const method  = callee.member;
+
+      // ── 2D Matrix methods ──────────────────────────────────────────────────
+      if (objVal.type === "matrix") {
+        switch (method) {
+          case "size": case "length": return intVal(objVal.rowHeapIds.length);
+          case "empty": return boolVal(objVal.rowHeapIds.length === 0);
+        }
+        return intVal(0);
+      }
 
       // ── Array / vector methods ─────────────────────────────────────────────
       if (objVal.type === "array") {
@@ -1082,11 +1143,22 @@ export class CppInterpreter {
       }
       if (namedArrSnap.length > 0) vars.__namedArrays__ = namedArrSnap;
     }
-    // 2D matrix snapshots
+    // 2D matrix snapshots (push_back-built matrices)
     if (this.matrix2D.size > 0) {
       vars.__matrix2D__ = [...this.matrix2D.entries()].map(([name, rows]) => ({
         name, rows: rows.map(r => [...r]),
       }));
+    }
+    // Parameter matrix snapshots (vector<vector<int>>& param matrices)
+    if (this.matrixParamRefs.size > 0) {
+      const matrixParamSnaps: Array<{ name: string; rows: number[][] }> = [];
+      for (const [name, matRef] of this.matrixParamRefs) {
+        const rows = matRef.rowHeapIds.map(hid =>
+          this.heap.has(hid) ? [...this.heap.get(hid).values] : []
+        );
+        matrixParamSnaps.push({ name, rows });
+      }
+      vars.__matrixParams__ = matrixParamSnaps;
     }
     this.ops.push({
       kind, line: line ?? this.currentLine, arrayId: aid, indices, values: vals,
