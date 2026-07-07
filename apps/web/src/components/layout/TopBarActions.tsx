@@ -111,29 +111,31 @@ export function TopBarActions({
 
   return (
     <div className="topbar-actions">
-      {/* Input fields */}
-      {hasDetected ? (
-        <div className="topbar-actions__detected-inputs">
-          {detectedInputs.map((di) => (
-            <DetectedInputField
-              key={di.name}
-              di={di}
-              committed={inputOverrides[di.name] ?? di.values}
-              onOverrideChange={onOverrideChange}
+      {/* Input fields — shown once detected inputs are available, or after a successful compile */}
+      {(isCompiled || hasDetected) && (
+        hasDetected ? (
+          <div className="topbar-actions__detected-inputs">
+            {detectedInputs.map((di) => (
+              <DetectedInputField
+                key={di.name}
+                di={di}
+                committed={inputOverrides[di.name] ?? di.values}
+                onOverrideChange={onOverrideChange}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="topbar-actions__array-input" title="Input array (comma-separated integers)">
+            <span className="material-symbols-outlined topbar-actions__array-icon">data_array</span>
+            <input
+              className="topbar-actions__array-field"
+              value={inputArrayRaw}
+              onChange={(e) => onInputArrayChange?.(e.target.value)}
+              placeholder="4, 2, 7, 1"
+              spellCheck={false}
             />
-          ))}
-        </div>
-      ) : (
-        <div className="topbar-actions__array-input" title="Input array (comma-separated integers)">
-          <span className="material-symbols-outlined topbar-actions__array-icon">data_array</span>
-          <input
-            className="topbar-actions__array-field"
-            value={inputArrayRaw}
-            onChange={(e) => onInputArrayChange?.(e.target.value)}
-            placeholder="4, 2, 7, 1"
-            spellCheck={false}
-          />
-        </div>
+          </div>
+        )
       )}
 
       <div className="topbar-actions__divider" />

@@ -225,11 +225,13 @@
 
   &__array-pointer {
     display: flex;
-    align-items: flex-start;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
     position: relative;
     min-height: 28px;
     overflow: visible;
+    gap: 2px;
   }
 
   &__pointer-label {
@@ -294,6 +296,128 @@
     color: $primary;
   }
   
+  // ── Matrix 2D widget ─────────────────────────────────────────────────────
+
+  &__matrix-widget {
+    display: flex;
+    flex-direction: column;
+    gap: $sp-sm;
+    padding: $sp-md;
+    background: $surface-container-low;
+    border: 1px solid $border;
+    border-radius: 8px;
+    min-width: 120px;
+  }
+
+  &__matrix-rows {
+    display: flex;
+    flex-direction: column;
+    gap: $sp-xs;
+  }
+
+  &__matrix-row {
+    display: flex;
+    align-items: center;
+    gap: $sp-sm;
+  }
+
+  &__matrix-row-idx {
+    font-family: $font-code;
+    font-size: $size-label-xs;
+    color: $outline;
+    font-weight: 600;
+    min-width: 24px;
+    text-align: right;
+  }
+
+  &__matrix-cells {
+    display: flex;
+    gap: $sp-xs;
+  }
+
+  // ── Arrays column (primary + secondary arrays stacked vertically) ─────────
+
+  &__arrays-column {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 24px;
+  }
+
+  // ── Recursion tree widget ────────────────────────────────────────────────
+
+  &__recursion-tree {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $sp-sm;
+    padding: $sp-md;
+    background: $surface-container-low;
+    border: 1px solid $border;
+    border-radius: 8px;
+    min-width: 180px;
+  }
+
+  &__recursion-tree-svg {
+    display: block;
+  }
+
+  &__tree-edge {
+    stroke: $outline;
+    stroke-width: 1.5;
+    stroke-opacity: 0.5;
+
+    &.active {
+      stroke: $primary;
+      stroke-opacity: 1;
+      stroke-width: 2;
+    }
+  }
+
+  &__tree-node {
+    circle {
+      fill: $surface-container;
+      stroke: $outline;
+      stroke-width: 1.5;
+    }
+
+    text {
+      fill: $on-surface-variant;
+      font-family: $font-code;
+      font-size: 10px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+
+    &.on-path {
+      circle {
+        fill: rgba($primary, 0.15);
+        stroke: $primary;
+        stroke-width: 2;
+      }
+      text { fill: $primary; }
+    }
+
+    &.current {
+      circle {
+        fill: rgba($primary, 0.2);
+        stroke: $primary;
+        stroke-width: 2.5;
+        filter: drop-shadow(0 0 6px rgba($primary, 0.6));
+      }
+      text { fill: $primary; font-weight: 700; }
+    }
+
+    &.done {
+      circle {
+        fill: $surface-container-low;
+        stroke: $outline;
+        stroke-opacity: 0.4;
+      }
+      text { fill: $on-surface-variant; opacity: 0.4; }
+    }
+  }
+
   // ── Widget shell (kept for compatibility) ────────────────────────────────
 
   &__widget {

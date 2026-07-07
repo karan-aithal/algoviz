@@ -71,11 +71,28 @@ export class Lexer {
     const startCol = this.col;
     const ch = this.peek();
 
-    // Number literal
+    // Number literal (supports integer, decimal, and scientific notation: 1e9, 1E-3, 2.5e+10)
     if (ch >= "0" && ch <= "9") {
       let num = "";
       while (this.pos < this.src.length && (this.peek() >= "0" && this.peek() <= "9" || this.peek() === ".")) {
         num += this.advance();
+      }
+      // Handle scientific notation: e/E followed by optional +/- and digits
+      if (this.pos < this.src.length && (this.peek() === "e" || this.peek() === "E")) {
+        const saved = this.pos;
+        let exp = this.advance(); // consume 'e' or 'E'
+        if (this.pos < this.src.length && (this.peek() === "+" || this.peek() === "-")) {
+          exp += this.advance(); // consume optional sign
+        }
+        if (this.pos < this.src.length && this.peek() >= "0" && this.peek() <= "9") {
+          while (this.pos < this.src.length && this.peek() >= "0" && this.peek() <= "9") {
+            exp += this.advance();
+          }
+          num += exp;
+        } else {
+          // Not valid scientific notation — backtrack
+          this.pos = saved;
+        }
       }
       return { kind: "NUM_LIT", value: num, line: startLine, col: startCol };
     }

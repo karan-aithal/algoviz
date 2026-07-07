@@ -47,7 +47,7 @@ export function App() {
   const setSelectedAlgo = useAlgorithmStore((s) => s.setSelected);
 
   const [compileErrors, setCompileErrors] = useState<CompileError[]>([]);
-  const [inputArrayRaw, setInputArrayRaw] = useState("4, 2, 7, 1");
+  const [inputArrayRaw, setInputArrayRaw] = useState("");
   const [isDebugMode, setIsDebugMode]     = useState(false);
   const [compileStatus, setCompileStatus] = useState<"idle" | "ok" | "error">("idle");
   const [detectedInputs, setDetectedInputs] = useState<DetectedInput[]>([]);
@@ -63,12 +63,6 @@ export function App() {
   const runCompile = useCallback((debugMode: boolean, autoPlay = false) => {
     if (!activeFile) return;
     const inputEntries = parseInputArray(inputArrayRaw);
-    if (inputEntries.length === 0) {
-      setCompileErrors([{ line: 1, col: 1, message: "Input array is empty or invalid. Use comma-separated integers.", severity: "error" }]);
-      setCompileStatus("error");
-      setIsCompiled(false);
-      return;
-    }
 
     // Always pass current overrides so recompiling with new values works
     const effectiveOverrides = Object.keys(inputOverrides).length > 0 ? inputOverrides : undefined;

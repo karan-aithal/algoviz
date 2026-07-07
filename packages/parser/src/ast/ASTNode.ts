@@ -28,7 +28,8 @@ export type Expr =
   | CallExpr
   | MemberExpr
   | TernaryExpr
-  | InitListExpr;
+  | InitListExpr
+  | LambdaExpr;
 
 export interface NumLiteral    { kind: "NumLiteral";    value: number; line: number; }
 export interface BoolLiteral   { kind: "BoolLiteral";   value: boolean; line: number; }
@@ -111,6 +112,13 @@ export interface InitListExpr {
   line: number;
 }
 
+export interface LambdaExpr {
+  kind: "LambdaExpr";
+  params: Param[];
+  body: BlockStmt;
+  line: number;
+}
+
 // ── Statements ─────────────────────────────────────────────────────────────────
 
 export type Stmt =
@@ -119,6 +127,7 @@ export type Stmt =
   | BlockStmt
   | IfStmt
   | ForStmt
+  | RangeForStmt
   | WhileStmt
   | DoWhileStmt
   | ReturnStmt
@@ -136,6 +145,7 @@ export interface VarDeclarator {
   name: string;
   arraySize?: Expr;           // int arr[N]
   init?: Expr | Expr[];       // scalar init or array initializer list
+  ctorArgs?: Expr[];          // vector<T> v(count, val) constructor args
 }
 
 export interface ExprStmt {
@@ -163,6 +173,15 @@ export interface ForStmt {
   init?: Stmt;          // VarDeclStmt or ExprStmt or null
   condition?: Expr;
   update?: Expr;
+  body: Stmt;
+  line: number;
+}
+
+export interface RangeForStmt {
+  kind: "RangeForStmt";
+  elemType: TypeSpec;
+  elemName: string;
+  container: Expr;      // the array/vector expression being iterated
   body: Stmt;
   line: number;
 }

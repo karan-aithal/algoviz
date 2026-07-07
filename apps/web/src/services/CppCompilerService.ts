@@ -210,9 +210,15 @@ export class CppCompilerService {
       let inputValues: number[];
       let entryIds: string[];
       if (inputOverrides) {
-        const arrOverride = Object.entries(inputOverrides).find(([, v]) => v.length > 1);
+        const arrOverride    = Object.entries(inputOverrides).find(([, v]) => v.length > 1);
+        const scalarOverride = Object.entries(inputOverrides).find(([, v]) => v.length === 1);
         if (arrOverride) {
           inputValues = arrOverride[1];
+          entryIds    = inputValues.map((_, i) => `n${i}`);
+        } else if (scalarOverride) {
+          // Scalar-only function (e.g. generate(int numRows)) — pass the scalar value
+          // as inputValues[0] so the interpreter can use it as a positional fallback
+          inputValues = scalarOverride[1];
           entryIds    = inputValues.map((_, i) => `n${i}`);
         } else {
           inputValues = input.map((e) => e.value);
@@ -365,6 +371,7 @@ export class CppCompilerService {
       });
       // Store the array name in step metadata for UI display
       (step as any).arrayName = result.primaryArray;
+      (step as any).allArrays = result.allArrays;
       steps.push(step);
     }
 

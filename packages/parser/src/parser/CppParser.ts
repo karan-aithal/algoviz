@@ -2,10 +2,10 @@ import type { Token, TokenKind } from "../lexer/Token";
 import type {
   Program, FuncDecl, Param, TypeSpec,
   Stmt, VarDeclStmt, VarDeclarator, ExprStmt, BlockStmt,
-  IfStmt, ForStmt, WhileStmt, DoWhileStmt, ReturnStmt, BreakStmt, ContinueStmt,
+  IfStmt, ForStmt, RangeForStmt, WhileStmt, DoWhileStmt, ReturnStmt, BreakStmt, ContinueStmt,
   Expr, NumLiteral, BoolLiteral, NullLiteral, Identifier,
   BinaryExpr, BinaryOp, PostfixExpr, AssignExpr, AssignOp,
-  IndexExpr, CallExpr, MemberExpr, TernaryExpr, InitListExpr,
+  IndexExpr, CallExpr, MemberExpr, TernaryExpr, InitListExpr, LambdaExpr,
 } from "../ast/ASTNode";
 
 const TYPE_KEYWORDS: TokenKind[] = [
@@ -55,19 +55,26 @@ export class CppParser {
     if (next === "SCOPE") return true;
     // Solution solver;  or  MyClass var = ...
     if (next === "IDENT") return true;
+    // function<...>, vector<...> without std:: prefix
+    if (next === "LT")    return true;
     return false;
   }
 
-  /** Skip balanced <...> template argument list */
+  /** Skip balanced <...> template argument list, including any () inside */
   private skipTemplateArgs(): void {
     if (!this.check("LT")) return;
     this.advance(); // consume <
     let depth = 1;
+    let parenDepth = 0;
     while (!this.isAtEnd() && depth > 0) {
       const k = this.peek().kind;
-      if (k === "LT")    depth++;
-      else if (k === "GT")    depth--;
-      else if (k === "RSHIFT") { depth -= 2; } // >> closes two nested levels
+      if (k === "LPAREN")  { parenDepth++; }
+      else if (k === "RPAREN")  { if (parenDepth > 0) parenDepth--; }
+      else if (parenDepth === 0) {
+        if (k === "LT")          depth++;
+        else if (k === "GT")     depth--;
+        else if (k === "RSHIFT") { depth -= 2; }
+      }
       this.advance();
     }
   }
@@ -326,6 +333,16 @@ export class CppParser {
     // scalar  int x = expr
     let init: Expr | undefined;
     if (this.match("ASSIGN")) init = this.parseExpr();
+    // vector<T> v(count, fillVal) or similar constructor call
+    if (!init && this.check("LPAREN")) {
+      this.advance(); // consume (
+      const ctorArgs: Expr[] = [];
+      if (!this.check("RPAREN")) {
+        do { ctorArgs.push(this.parseExpr()); } while (this.match("COMMA") && !this.check("RPAREN"));
+      }
+      this.expect("RPAREN");
+      return { name, ctorArgs };
+    }
     return { name, init };
   }
 
@@ -374,6 +391,14 @@ export class CppParser {
             const t = this.parseTypeSpec();
             if (this.check("IDENT")) {
               const n = this.advance().value;
+              // Range-based for: for (type name : container) — detect ':' after name
+              if (this.check("COLON")) {
+                this.advance(); // consume ':'
+                const container = this.parseExpr();
+                this.expect("RPAREN");
+                const body = this.parseStmtRequired();
+                return { kind: "RangeForStmt", elemType: t, elemName: n, container, body, line } as RangeForStmt;
+              }
               init = this.parseVarDeclRest(t, n, line);
             } else {
               this.pos = saved;
@@ -434,19 +459,6 @@ export class CppParser {
         const t = this.parseTypeSpec();
         if (this.check("IDENT")) {
           const n = this.advance().value;
-          // Peek: if next is LPAREN it might be a constructor call, treat as init
-          if (this.check("LPAREN")) {
-            // MyClass obj(args) — skip constructor call, define as var with value 0
-            this.advance(); // (
-            let depth = 1;
-            while (!this.isAtEnd() && depth > 0) {
-              if (this.peek().kind === "LPAREN") depth++;
-              else if (this.peek().kind === "RPAREN") depth--;
-              this.advance();
-            }
-            this.match("SEMI");
-            return { kind: "VarDeclStmt", typeSpec: t, declarators: [{ name: n, init: undefined }], line };
-          }
           return this.parseVarDeclRest(t, n, line);
         }
         this.pos = saved;
@@ -615,8 +627,40 @@ export class CppParser {
       return { kind: "InitListExpr", items, line } as InitListExpr;
     }
 
+    // Lambda expression: [captures](params) -> type { body }
+    if (tok.kind === "LBRACKET") {
+      return this.parseLambda(line);
+    }
+
     // Unknown/skipped token — return 0
     this.advance();
     return { kind: "NumLiteral", value: 0, line };
+  }
+
+  /** Parse a C++ lambda: [capture](params) -> retType { body } */
+  private parseLambda(line: number): LambdaExpr {
+    this.advance(); // consume '['
+    // Skip capture list: everything until matching ']'
+    while (!this.isAtEnd() && !this.check("RBRACKET")) this.advance();
+    this.match("RBRACKET"); // consume ']'
+
+    this.expect("LPAREN");
+    const params: Param[] = [];
+    if (!this.check("RPAREN")) {
+      do { params.push(this.parseParam()); } while (this.match("COMMA") && !this.check("RPAREN"));
+    }
+    this.expect("RPAREN");
+
+    // Skip optional trailing specifiers and -> return_type
+    while (!this.isAtEnd() && !this.check("LBRACE") && !this.check("ARROW")) {
+      if (this.peek().kind === "ARROW") break;
+      this.advance();
+    }
+    if (this.match("ARROW")) {
+      this.parseTypeSpec(); // consume return type
+    }
+
+    const body = this.parseBlock();
+    return { kind: "LambdaExpr", params, body, line } as LambdaExpr;
   }
 }

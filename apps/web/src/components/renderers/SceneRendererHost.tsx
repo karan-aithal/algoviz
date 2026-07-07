@@ -77,6 +77,32 @@ function ArrayWidget({
 
 // ── HashMap renderer ──────────────────────────────────────────────────────
 
+function MatrixWidget({ label, rows }: { label: string; rows: number[][] }) {
+  return (
+    <div className="scene-host__matrix-widget">
+      <div className="scene-host__array-label">{label.toUpperCase()}</div>
+      <div className="scene-host__matrix-rows">
+        {rows.length === 0 ? (
+          <div className="scene-host__array-empty">empty</div>
+        ) : (
+          rows.map((row, i) => (
+            <div key={i} className="scene-host__matrix-row">
+              <span className="scene-host__matrix-row-idx">[{i}]</span>
+              <div className="scene-host__matrix-cells">
+                {row.map((v, j) => (
+                  <div key={j} className="scene-host__array-cell">
+                    <span className="scene-host__array-value">{v}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
 function HashMapWidget({ label, pairs }: { label: string; pairs: HashMapPair[] }) {
   return (
     <div className="scene-host__widget scene-host__widget--map">
@@ -99,6 +125,103 @@ function HashMapWidget({ label, pairs }: { label: string; pairs: HashMapPair[] }
 }
 
 // ── Canvas controls ───────────────────────────────────────────────────────
+
+// ── Call tree types ───────────────────────────────────────────────────────
+
+interface CallTreeNodeData {
+  id:        string;
+  label:     string;
+  parentId:  string | null;
+  depth:     number;
+  done:      boolean;
+  returnVal?: number;
+}
+
+// ── Recursion tree renderer ───────────────────────────────────────────────
+
+const TREE_NODE_R   = 26;
+const TREE_H_GAP    = 90;
+const TREE_V_GAP    = 80;
+const TREE_PAD      = 36;
+
+function RecursionTreeWidget({
+  nodes, activePath,
+}: {
+  nodes:      CallTreeNodeData[];
+  activePath: string[];
+}) {
+  if (nodes.length === 0) return null;
+
+  // Group by depth
+  const byDepth: CallTreeNodeData[][] = [];
+  for (const n of nodes) {
+    while (byDepth.length <= n.depth) byDepth.push([]);
+    byDepth[n.depth].push(n);
+  }
+
+  const maxPerRow = Math.max(...byDepth.map(r => r.length));
+  const svgWidth  = Math.max(180, maxPerRow * TREE_H_GAP + TREE_PAD * 2);
+  const svgHeight = byDepth.length * TREE_V_GAP + TREE_PAD * 2;
+
+  // Compute x,y for each node by level
+  const pos = new Map<string, { x: number; y: number }>();
+  for (let d = 0; d < byDepth.length; d++) {
+    const row      = byDepth[d];
+    const rowWidth = row.length * TREE_H_GAP;
+    const startX   = (svgWidth - rowWidth) / 2 + TREE_H_GAP / 2;
+    row.forEach((n, i) => {
+      pos.set(n.id, { x: startX + i * TREE_H_GAP, y: TREE_PAD + d * TREE_V_GAP });
+    });
+  }
+
+  const activeSet = new Set(activePath);
+  const currentId = activePath[activePath.length - 1] ?? null;
+
+  return (
+    <div className="scene-host__recursion-tree">
+      <div className="scene-host__array-label">RECURSION TREE</div>
+      <svg
+        width={svgWidth}
+        height={svgHeight}
+        className="scene-host__recursion-tree-svg"
+        style={{ overflow: "visible" }}
+      >
+        {/* Edges */}
+        {nodes.map(n => {
+          if (!n.parentId) return null;
+          const p = pos.get(n.parentId);
+          const c = pos.get(n.id);
+          if (!p || !c) return null;
+          const onPath = activeSet.has(n.id) && activeSet.has(n.parentId);
+          return (
+            <line
+              key={`edge-${n.id}`}
+              x1={p.x} y1={p.y + TREE_NODE_R}
+              x2={c.x} y2={c.y - TREE_NODE_R}
+              className={`scene-host__tree-edge${onPath ? " active" : ""}`}
+            />
+          );
+        })}
+        {/* Nodes */}
+        {nodes.map(n => {
+          const p = pos.get(n.id);
+          if (!p) return null;
+          const isCurrent = n.id === currentId;
+          const isOnPath  = activeSet.has(n.id);
+          const cls = isCurrent ? "current" : isOnPath ? "on-path" : n.done ? "done" : "";
+          return (
+            <g key={n.id} className={`scene-host__tree-node${cls ? ` ${cls}` : ""}`}>
+              <circle cx={p.x} cy={p.y} r={TREE_NODE_R} />
+              <text x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle">
+                {n.label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
 
 function CanvasControls({
   onZoomIn, onZoomOut, onRecenter,
@@ -141,6 +264,13 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   // Extract all hashmap states injected by the interpreter
   const hashmapData = (variables.__hashmaps__ ?? {}) as Record<string, HashMapPair[]>;
 
+  // Extract secondary arrays and call tree from interpreter metadata
+  const allArrays   = (step as any)?.allArrays as Record<string, ArrayEntry[]> | undefined;
+  const callTree    = (variables.__callTree__ ?? []) as CallTreeNodeData[];
+  const callPath    = (variables.__callPath__ ?? []) as string[];
+  const namedArrays = (variables.__namedArrays__ ?? []) as Array<{ name: string; values: number[] }>;
+  const matrix2D    = (variables.__matrix2D__ ?? []) as Array<{ name: string; rows: number[][] }>;
+
   // ── Infinite canvas pan/zoom state ──────────────────────────────────────
   const [pan,  setPan]  = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
@@ -175,7 +305,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const recenter  = () => { setPan({ x: 0, y: 0 }); setZoom(1); };
 
   // ── Render ──────────────────────────────────────────────────────────────
-  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0;
+  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0;
 
   return (
     <div
@@ -213,15 +343,41 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
           </div>
         )}
 
-        {/* Primary array */}
-        {entries.length > 0 && (
-          <ArrayWidget
-            label={(step as any)?.arrayName as string || "array"}
-            entries={entries}
-            highlights={highlights as { targetId: string; kind: string }[]}
-            pointers={pointers as { label: string; targetId: string }[]}
-          />
+        {/* Primary array + param secondary arrays + named local arrays stacked vertically */}
+        {(entries.length > 0 || namedArrays.length > 0) && (
+          <div className="scene-host__arrays-column">
+            {entries.length > 0 && (
+              <ArrayWidget
+                label={(step as any)?.arrayName as string || "array"}
+                entries={entries}
+                highlights={highlights as { targetId: string; kind: string }[]}
+                pointers={pointers as { label: string; targetId: string }[]}
+              />
+            )}
+            {allArrays && Object.entries(allArrays).map(([name, arr]) => (
+              <ArrayWidget key={name} label={name} entries={arr} highlights={[]} pointers={[]} />
+            ))}
+            {namedArrays.map(({ name, values }) => (
+              <ArrayWidget
+                key={name}
+                label={name}
+                entries={values.map((v, i) => ({ id: `${name}_${i}`, value: v }))}
+                highlights={[]}
+                pointers={[]}
+              />
+            ))}
+          </div>
         )}
+
+        {/* Recursion tree */}
+        {callTree.length > 0 && (
+          <RecursionTreeWidget nodes={callTree} activePath={callPath} />
+        )}
+
+        {/* 2D matrix widgets (e.g. vector<vector<int>> result) */}
+        {matrix2D.map(({ name, rows }) => (
+          <MatrixWidget key={name} label={name} rows={rows} />
+        ))}
 
         {/* Variables as cards */}
         {Object.keys(variables).length > 0 && (
