@@ -145,6 +145,11 @@ export class CppInterpreter {
       this.heap.allocate("_arr", [], []);
     }
 
+    // Snapshot the initial heap state BEFORE execution so in-place algorithms
+    // (sorting, etc.) don't overwrite the original input in initialArray.
+    const preExecValues = [...inputValues];
+    const preExecIds    = [...safeIds];
+
     this.env = new Environment();
     this.env.push();
     if (arrayParam?.name) this.env.define(arrayParam.name, { type: "array", heapId });
@@ -220,11 +225,14 @@ export class CppInterpreter {
               : this.heap.has(heapId)       ? this.heap.get(heapId)
               : null;
 
-    // Build initialArray from the heap that was actually visualised
-    const heapArr = arr && this.heap.has(finalPrimary) ? this.heap.get(finalPrimary) : null;
-    const initialArray = heapArr
-      ? heapArr.values.map((value, i) => ({ id: heapArr.entryIds[i], value }))
-      : safeIds.map((id, i) => ({ id, value: inputValues[i] }));
+    // Build initialArray from the snapshot taken BEFORE execution.
+    // Using the post-execution heap would show the final (e.g. sorted) state as the start.
+    const initialArray: { id: string; value: number }[] =
+      preExecValues.length > 0
+        ? preExecIds.map((id, i) => ({ id, value: preExecValues[i] }))
+        : (finalPrimary !== "_arr" && this.heap.has(finalPrimary)
+            ? this.heap.get(finalPrimary).values.map((value, i) => ({ id: this.heap.get(finalPrimary).entryIds[i], value }))
+            : safeIds.map((id, i) => ({ id, value: inputValues[i] })));
 
     // Collect all named secondary arrays for side-by-side visualisation
     const allArrays: Record<string, { id: string; value: number }[]> = {};

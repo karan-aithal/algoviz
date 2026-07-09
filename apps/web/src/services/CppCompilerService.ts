@@ -245,8 +245,9 @@ export class CppCompilerService {
         };
       }
 
-      // Build effective input entries — always prefer the interpreter's initialArray
-      // (it now reflects whatever heap was actually visualised, incl. cin-injected values)
+      // Build effective input entries from the pre-execution snapshot stored in initialArray.
+      // This ensures in-place algorithms (sort, etc.) start the collection from the original
+      // input, not the post-execution (e.g. sorted) heap state.
       const effectiveInput: Entry<number>[] = result.initialArray.length > 0
         ? result.initialArray.map(({ id, value }) => ({ id, value }))
         : input;
