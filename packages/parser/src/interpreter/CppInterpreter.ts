@@ -598,7 +598,17 @@ export class CppInterpreter {
       case "BoolLiteral":   return boolVal(expr.value);
       case "NullLiteral":   return intVal(0);
       case "StringLiteral": return strVal(expr.value);
-      case "Identifier":    return this.env.get(expr.name) ?? intVal(0);
+      case "Identifier": {
+        // C/C++ built-in constants
+        if (expr.name === "INT_MIN"   || expr.name === "INT32_MIN")  return intVal(-2147483648);
+        if (expr.name === "INT_MAX"   || expr.name === "INT32_MAX")  return intVal(2147483647);
+        if (expr.name === "LLONG_MIN" || expr.name === "INT64_MIN")  return intVal(Number.MIN_SAFE_INTEGER);
+        if (expr.name === "LLONG_MAX" || expr.name === "INT64_MAX")  return intVal(Number.MAX_SAFE_INTEGER);
+        if (expr.name === "true")  return boolVal(true);
+        if (expr.name === "false") return boolVal(false);
+        if (expr.name === "nullptr" || expr.name === "NULL") return intVal(0);
+        return this.env.get(expr.name) ?? intVal(0);
+      }
       case "BinaryExpr":    return this.evalBinary(expr);
       case "UnaryExpr":     return this.evalUnary(expr);
       case "PostfixExpr":   return this.evalPostfix(expr);
@@ -951,6 +961,12 @@ export class CppInterpreter {
     if (name === "abs" || name === "fabs") return intVal(Math.abs(toNumber(this.evalExpr(expr.args[0]))));
     if (name === "min" || name === "std::min") return intVal(Math.min(toNumber(this.evalExpr(expr.args[0])), toNumber(this.evalExpr(expr.args[1]))));
     if (name === "max" || name === "std::max") return intVal(Math.max(toNumber(this.evalExpr(expr.args[0])), toNumber(this.evalExpr(expr.args[1]))));
+    if (name === "size" || name === "std::size") {
+      const arg = expr.args.length > 0 ? this.evalExpr(expr.args[0]) : VOID;
+      if (arg.type === "array" && this.heap.has(arg.heapId)) return intVal(this.heap.size(arg.heapId));
+      if (arg.type === "matrix") return intVal(arg.rowHeapIds.length);
+      return intVal(0);
+    }
     if (name.includes("printf") || name.includes("cout") || name.includes("endl") || name.includes("cout")) return VOID;
     return this.callUser(name, expr.args, expr.line);
   }

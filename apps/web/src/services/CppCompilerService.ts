@@ -125,6 +125,36 @@ function validateSyntax(source: string): CompileError[] {
     errors.push({ line: 1, col: 1, message: "No function definition found. Expected: void funcName(int arr[], int n)", severity: "warning" });
   }
 
+  // Comma operator: `expr1, expr2;` — not supported, each must be a separate statement
+  // Match a comma that appears INSIDE a statement (not inside () or <>) and is not part of
+  // a for-init, arg list, or var decl. Heuristic: comma after an expression ending with
+  // identifier/number/)/] on a line not starting with `for`.
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+    // Skip for-init lines, comments, preprocessor
+    if (trimmed.startsWith("for") || trimmed.startsWith("//") || trimmed.startsWith("#")) continue;
+    // Strip string literals and comments to avoid false positives
+    const stripped = trimmed.replace(/\/\/.*$/, "").replace(/"[^"]*"/g, '""');
+    // Look for comma operator pattern: non-comma expression, then `,` then another expression, then `;`
+    // Detect: token,token; where the comma is not inside balanced parens/brackets/angles
+    let depth2 = 0;
+    let hasCommaOp = false;
+    for (let ci = 0; ci < stripped.length; ci++) {
+      const ch = stripped[ci];
+      if (ch === '(' || ch === '[' || ch === '<') depth2++;
+      else if (ch === ')' || ch === ']' || ch === '>') depth2 = Math.max(0, depth2 - 1);
+      else if (ch === ',' && depth2 === 0) { hasCommaOp = true; break; }
+    }
+    if (hasCommaOp && stripped.endsWith(";")) {
+      errors.push({
+        line: i + 1, col: raw.indexOf(',') + 1,
+        message: "Comma operator is not supported. Split into separate statements (e.g. 'a += x; b = max(b, a);').",
+        severity: "error",
+      });
+    }
+  }
+
   return errors;
 }
 
