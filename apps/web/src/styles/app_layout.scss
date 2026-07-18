@@ -8,23 +8,23 @@
   color: $on-surface;
 
   &__topbar {
-    height: 34px;
+    height: 44px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: $sp-lg;
-    padding: 0 $sp-lg;
-    background: $surface-container;
-    border-bottom: 1px solid $border;
+    padding: 0 $sp-md;
+    background: $bg;
+    border-bottom: 1px solid $color-border;
     position: relative;
     z-index: 50;
     overflow: visible;
   }
 
   &__brand {
-    font-size: $size-headline-sm;
+    @include mono-label(11px);
+    color: $fg;
     font-weight: 600;
-    color: $primary;
   }
 
   &__topbar-center {
@@ -55,8 +55,8 @@
   &__activity-bar {
     width: $activity-bar-width;
     flex-shrink: 0;
-    background: $surface-container-low;
-    border-right: 1px solid $border;
+    background: $bg;
+    border-right: 1px solid $color-border;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -119,10 +119,11 @@
   }
 
   &__status-bar {
-    height: 22px;
+    height: 24px;
     flex-shrink: 0;
-    background: $primary-container;
-    color: $on-primary-container;
+    background: $bg;
+    border-top: 1px solid $color-border;
+    color: $fg-dim;
     display: flex;
     align-items: center;
     justify-content: space-between;

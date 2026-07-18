@@ -21,11 +21,15 @@
   }
 
   select {
-    background: transparent;
-    border: none;
+    @include pill-button;
     font-size: $size-body-sm;
     padding: 2px $sp-xs;
-    cursor: pointer;
-    outline: none;
+
+    &:focus {
+      color: $accent;
+      border-color: rgba(245, 166, 35, 0.5);
+      background: rgba(245, 166, 35, 0.1);
+      outline: none;
+    }
   }
 }

@@ -4,18 +4,17 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  background: $bg-1;
 
   &__header {
+    @include mono-label(10px);
     height: 36px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
-    padding: 0 $sp-lg;
-    font-size: $size-label-xs;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: $on-surface-variant;
-    border-bottom: 1px solid $border;
+    padding: $sp-sm $sp-md;
+    color: $fg-dim;
+    border-bottom: 1px solid $color-border;
   }
 
   &__body {
@@ -48,15 +47,15 @@
   }
 
   &__card {
-    background: $surface-container-low;
-    border: 1px solid $border;
+    background: $bg-2;
+    border: 1px solid $color-border;
+    border-radius: $radius;
     padding: $sp-md;
   }
 
   &__card-title {
-    font-size: $size-label-xs;
-    text-transform: uppercase;
-    color: $on-surface-variant;
+    @include mono-label(11px);
+    color: $fg-dim;
     font-weight: 700;
     margin: 0 0 $sp-sm;
     display: flex;
@@ -71,9 +70,11 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: $size-body-sm;
+    font-size: 12px;
     padding: 4px 0;
-    color: $on-surface-variant;
+    border-radius: $radius;
+    color: $fg-dim;
+    &:hover { background: $bg-2; }
   }
 
   &__badge {

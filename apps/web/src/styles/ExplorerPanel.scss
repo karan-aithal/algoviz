@@ -4,17 +4,16 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  background: $bg-1;
 
   &__header {
+    @include mono-label(10px);
     height: 32px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
-    padding: 0 $sp-lg;
-    font-size: $size-label-xs;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: $on-surface-variant;
+    padding: $sp-sm $sp-md;
+    color: $fg-dim;
   }
 
   &__tree {
@@ -34,20 +33,20 @@
     padding: 4px $sp-sm;
     cursor: pointer;
     font-size: $size-body-sm;
+    border-radius: $radius;
 
     .material-symbols-outlined {
       font-size: 16px;
-      color: $on-surface-variant;
+      color: $fg-dim;
     }
 
     &:hover {
-      background: #2a2d2e;
+      background: $bg-2;
     }
 
     &--active {
-      background: rgba(0, 122, 204, 0.3);
-      border-left: 1px solid $primary-container;
-      color: $primary;
+      background: rgba(245, 166, 35, 0.08);
+      color: $accent;
     }
   }
 
@@ -56,7 +55,7 @@
   }
 
   &__file-icon {
-    color: #519aba !important;
+    color: $accent !important;
   }
 
   &__label {
@@ -86,10 +85,10 @@
     justify-content: center;
     width: 22px;
     height: 22px;
-    border-radius: 3px;
+    border-radius: $radius;
     cursor: pointer;
-    color: $on-surface-variant;
-    &:hover { background: #3c3c3c; color: $on-surface; }
+    color: $fg-dim;
+    &:hover { background: $bg-2; color: $fg; }
     .material-symbols-outlined { font-size: 16px; }
   }
 
@@ -108,18 +107,19 @@
     justify-content: center;
     width: 18px;
     height: 18px;
-    border-radius: 2px;
+    border-radius: $radius;
     cursor: pointer;
-    color: $on-surface-variant;
-    &:hover { background: #3c3c3c; color: $on-surface; }
+    color: $fg-dim;
+    &:hover { background: $bg-2; color: $fg; }
     .material-symbols-outlined { font-size: 14px; }
   }
 
   &__rename-input {
     flex: 1;
-    background: #3c3c3c;
-    border: 1px solid $primary;
-    color: $on-surface;
+    background: $bg-2;
+    border: 1px solid $accent;
+    border-radius: $radius;
+    color: $fg;
     font-size: $size-body-sm;
     font-family: $font-code;
     padding: 1px 4px;
@@ -134,12 +134,14 @@
     margin: $sp-sm $sp-lg;
     padding: 5px $sp-sm;
     background: transparent;
-    border: 1px dashed $border;
-    color: $on-surface-variant;
+    border: 1px dashed $color-border;
+    border-radius: $radius;
+    color: $fg-dim;
     font-size: $size-label-xs;
     cursor: pointer;
     width: calc(100% - 2 * #{$sp-lg});
-    &:hover { border-color: $primary; color: $primary; }
+    transition: $transition;
+    &:hover { border-color: $accent; color: $accent; }
     .material-symbols-outlined { font-size: 14px; }
   }
 }

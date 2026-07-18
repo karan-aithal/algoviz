@@ -10,42 +10,31 @@
   }
 
   &__icon-btn {
+    @include pill-button;
     padding: $sp-xs;
-    color: $on-surface-variant;
-    &:hover {
-      background: $surface-container-high;
-      color: $on-surface;
-    }
   }
 
   &__btn {
+    @include pill-button;
     display: flex;
     align-items: center;
     gap: $sp-xs;
-    border: 1px solid $border;
-    color: $on-surface;
-    font-size: $size-label-xs;
-    padding: 4px $sp-sm;
-    &:hover {
-      background: $surface-container-high;
-    }
   }
 
   &__btn--primary {
-    background: $primary-container;
-    color: $on-primary-container;
-    border-color: transparent;
+    color: $bg;
+    background: $accent;
+    border-color: $accent;
+    font-weight: 600;
     &:hover {
-      filter: brightness(1.1);
+      background: #ffb63f;
     }
   }
 
   &__btn--compile {
-    background: $surface-container;
-    color: $on-surface;
-    border-color: $border;
+    background: $bg-2;
     &:hover {
-      background: $surface-container-high;
+      background: $bg-1;
     }
   }
 
@@ -66,26 +55,28 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    background: $surface-container-low;
-    border: 1px solid $border;
+    background: $bg-2;
+    border: 1px solid $color-border;
+    border-radius: $radius;
     padding: 2px 6px;
     height: 24px;
+    &:focus-within { border-color: $accent; }
   }
 
   &__array-icon {
     font-size: 14px !important;
-    color: $on-surface-variant;
+    color: $fg-dim;
   }
 
   &__array-field {
     background: transparent;
     border: none;
     outline: none;
-    color: $on-surface;
+    color: $fg;
     font-family: $font-code;
     font-size: $size-label-xs;
     width: 160px;
-    &::placeholder { color: $outline; }
+    &::placeholder { color: $fg-dim; }
 
     &--empty {
       &::placeholder { color: $tertiary; opacity: 0.7; }
@@ -102,8 +93,8 @@
     display: flex;
     align-items: center;
     .material-symbols-outlined { font-size: 16px !important; }
-    &--ok    { color: #4ec9b0; }
-    &--error { color: #f44747; }
+    &--ok    { color: $green; }
+    &--error { color: $red; }
   }
 
   &__detected-inputs {
@@ -116,8 +107,9 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    background: $surface-container-low;
-    border: 1px solid $border;
+    background: $bg-2;
+    border: 1px solid $color-border;
+    border-radius: $radius;
     padding: 2px 6px;
     height: 24px;
 
@@ -132,14 +124,14 @@
     background: transparent;
     border: none;
     outline: none;
-    color: $on-surface;
+    color: $fg;
     font-family: $font-code;
     font-size: $size-label-xs;
     width: 140px;
     resize: none;
     line-height: 1.4;
     min-height: 40px;
-    &::placeholder { color: $outline; white-space: pre; }
+    &::placeholder { color: $fg-dim; white-space: pre; }
 
     &--empty {
       &::placeholder { color: $tertiary; opacity: 0.7; }
@@ -150,7 +142,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    color: $on-surface-variant;
+    color: $fg-dim;
     font-size: $size-label-xs;
     font-family: $font-code;
     white-space: nowrap;

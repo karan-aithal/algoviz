@@ -2,14 +2,19 @@
 
 .status-bar__left,
 .status-bar__right {
+  @include mono-label(10px);
   display: flex;
   align-items: center;
   gap: $sp-lg;
+  color: $fg-dim;
+  background: $bg;
 }
 
 .status-bar__right {
   .material-symbols-outlined {
     font-size: 14px;
     margin-right: -8px;
+
+    &:first-child { color: $green; }
   }
 }

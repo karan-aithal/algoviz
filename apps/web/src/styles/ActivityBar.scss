@@ -13,17 +13,15 @@
   display: flex;
   justify-content: center;
   padding: $sp-sm 0;
-  color: $on-surface-variant;
-  border-left: 2px solid transparent;
+  color: $fg-dim;
+  transition: $transition;
 
   &:hover {
-    color: $on-surface;
-    border-left-color: $border-strong;
+    color: $fg;
   }
 
   &--active {
-    color: $primary;
-    border-left-color: $primary-container;
-    background: $surface-container-high;
+    color: $fg;
+    box-shadow: inset 2px 0 0 $accent;
   }
 }
