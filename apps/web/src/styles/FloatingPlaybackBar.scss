@@ -2,21 +2,22 @@
 
 .floating-playback-bar {
   position: absolute;
-  bottom: calc(100% - 80px);
   left: 50%;
+  bottom: 16px;
   transform: translateX(-50%);
-  background: $surface-container-high;
-  border: 1px solid $border;
-  padding: $sp-sm $sp-lg;
   display: flex;
   align-items: center;
-  gap: $sp-lg;
-  border-radius: 9999px; // only the floating pill keeps rounding, per screenshot
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-}
+  gap: $sp-sm;
+  padding: 6px 10px;
+  border: 1px solid $color-border;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.85);
+  backdrop-filter: blur(8px);
+  z-index: 5;
 
-.floating-playback-bar__divider {
-  width: 1px;
-  height: 16px;
-  background: $border-strong;
+  &__divider {
+    width: 1px;
+    height: 20px;
+    background: $color-border;
+  }
 }

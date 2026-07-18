@@ -4,77 +4,74 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  background: $bg;
+  border-top: 1px solid $color-border;
 
   &__tabs {
-    height: 32px;
-    flex-shrink: 0;
     display: flex;
-    gap: $sp-lg;
-    padding: 0 $sp-lg;
-    border-bottom: 1px solid $border;
+    align-items: stretch;
+    flex-shrink: 0;
+    border-bottom: 1px solid $color-border;
   }
 
   &__tab {
-    font-size: $size-label-xs;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    color: $on-surface-variant;
-    padding: $sp-sm 0 4px;
-    border-bottom: 2px solid transparent;
+    @include mono-label(10px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    color: $fg-dim;
+    background: transparent;
+    border: none;
+    border-top: 2px solid transparent;
+    cursor: pointer;
+    transition: $transition;
 
-    &:hover {
-      color: $on-surface;
-    }
+    &:hover { color: $fg; }
 
     &--active {
-      color: $primary;
-      border-bottom-color: $primary-container;
+      color: $accent;
+      border-top-color: $accent;
+      background: $bg-1;
     }
 
-    &--errors {
-      color: #f44747;
-    }
+    &--errors { color: $red; }
   }
 
   &__error-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    border-radius: 8px;
-    background: #f44747;
-    color: #fff;
-    font-size: 10px;
-    font-weight: 700;
-    margin-left: 4px;
+    font-family: $font-code;
+    font-size: 9px;
     line-height: 1;
+    padding: 2px 5px;
+    border-radius: 999px;
+    background: $red;
+    color: #fff;
   }
 
   &__content {
     flex: 1;
     display: flex;
-    overflow: hidden;
+    min-height: 0;
   }
 
   &__main {
     flex: 1;
+    min-width: 0;
     overflow: auto;
+    background: $bg-1;
   }
 
   &__side {
-    width: 256px;
+    width: 220px;
     flex-shrink: 0;
-    border-left: 1px solid $border;
-    background: $surface-container-low;
-    padding: $sp-lg;
-    overflow-y: auto;
+    border-left: 1px solid $color-border;
+    background: $bg-1;
+    overflow: auto;
   }
 
   &__empty {
+    @include mono-label(11px);
+    color: $fg-dim;
     padding: $sp-lg;
-    color: $outline;
-    font-size: $size-body-sm;
   }
 }
