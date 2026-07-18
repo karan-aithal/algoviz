@@ -1,67 +1,84 @@
-$color-bg: #fafafa;
-$color-border: #1a1a1a;
-$color-active-line: #fff3b0;
+// ── codedive design tokens ─────────────────────────────────────────────
+// Core palette (spec: docs/superpowers/specs/2026-07-18-codedive-ui-reskin-design.md)
+$bg:      #0c0c0c; // app background
+$bg-1:    #141414; // panels
+$bg-2:    #1b1b1b; // inputs, cells, raised surfaces
+$fg:      #e2e2e2;
+$fg-dim:  #6b6b6b;
+$accent:  #f5a623; // ONLY active/selected/primary
+$green:   #00c758;
+$yellow:  #fac800;
+$red:     #fb2c36;
+$blue:    #3080ff;
+
+$transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+// ── Legacy token names, re-valued (keep names — used across all SCSS) ──
+$color-bg: $bg;
+$color-border: #262626;
+$color-active-line: rgba(245, 166, 35, 0.08); // amber wash
+
 $spacing-sm: 8px;
 $spacing-md: 16px;
 
-// Pro Syntax theme tokens
-$surface: #131313;
-$surface-dim: #131313;
-$surface-bright: #393939;
-$surface-container-lowest: #0e0e0e;
-$surface-container-low: #1b1b1c;
-$surface-container: #202020;
-$surface-container-high: #2a2a2a;
-$surface-container-highest: #353535;
-$surface-variant: #2a2a2a;
+$surface: $bg;
+$surface-dim: $bg;
+$surface-bright: #2e2e2e;
+$surface-container-lowest: #090909;
+$surface-container-low: $bg-1;
+$surface-container: $bg-2;
+$surface-container-high: #1f1f1f;
+$surface-container-highest: #262626;
+$surface-variant: #1f1f1f;
 
-$editor-bg: #1e1e1e;
-$sidebar-bg: #252526;
-$border: #333333;
-$border-strong: #454545;
+$editor-bg: $bg;
+$sidebar-bg: $bg-1;
+$border: #262626;
+$border-strong: #3a3a3a;
 
-$on-surface: #e5e2e1;
-$on-surface-variant: #c0c7d3;
-$outline: #8a919d;
-$outline-variant: #404751;
+$on-surface: $fg;
+$on-surface-variant: #9a9a9a;
+$outline: $fg-dim;
+$outline-variant: #333333;
 
-$primary: #9fcaff;
-$on-primary: #003258;
-$primary-container: #007acc;
-$on-primary-container: #ffffff;
+$primary: $accent;
+$on-primary: #0c0c0c;
+$primary-container: $accent;
+$on-primary-container: #0c0c0c;
 
-$secondary: #78dc77;
-$on-secondary: #00390a;
-$secondary-container: #00761f;
-$on-secondary-container: #95fb92;
+$secondary: $green;
+$on-secondary: #002b10;
+$secondary-container: #00381a;
+$on-secondary-container: #7dffb0;
 
-$tertiary: #e6c44c;
-$on-tertiary: #3b2f00;
-$tertiary-container: #c8a933;
-$tertiary-fixed: #ffe17c;
-$primary-fixed-dim: #9fcaff;
+$tertiary: $yellow;
+$on-tertiary: #2b2000;
+$tertiary-container: #a36100;
+$tertiary-fixed: $yellow;
+$primary-fixed-dim: $accent;
 
-$error: #ffb4ab;
-$on-error: #690005;
-$error-container: #93000a;
+$error: $red;
+$on-error: #ffffff;
+$error-container: #4a0308;
 
-$code-keyword: #569cd6;
-$code-type: #4ec9b0;
-$code-string: #ce9178;
-$code-comment: #6a9955;
-$code-number: #b5cea8;
-$code-function: #dcdcaa;
-$code-variable: #9cdcfe;
+// Monaco-adjacent syntax hints (muted, codedive-ish)
+$code-keyword: #f5a623;
+$code-type: #00b7d7;
+$code-string: #00c758;
+$code-comment: #6b6b6b;
+$code-number: #fac800;
+$code-function: #e2e2e2;
+$code-variable: #e2e2e2;
 
-$font-ui: "Inter", sans-serif;
-$font-code: "JetBrains Mono", monospace;
+$font-ui: "JetBrains Mono", "Geist Mono", ui-monospace, monospace;
+$font-code: "JetBrains Mono", ui-monospace, monospace;
 
 $size-body-sm: 12px;
 $size-body-md: 13px;
 $size-code-sm: 12px;
 $size-code-md: 13px;
 $size-label-xs: 11px;
-$size-headline-sm: 16px;
+$size-headline-sm: 15px;
 
 $unit: 4px;
 $sp-xs: 4px;
@@ -71,4 +88,28 @@ $sp-lg: 16px;
 
 $sidebar-width: 260px;
 $activity-bar-width: 48px;
-$radius: 0; // sharp corners, system-wide
+$radius: 4px; // codedive rounded corners
+
+// ── Shared codedive patterns ───────────────────────────────────────────
+// Uppercase micro-label (tab strips, panel headers)
+@mixin mono-label($size: 10px) {
+  font-family: $font-code;
+  font-size: $size;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+// Bordered mono pill button (topbar actions, selectors)
+@mixin pill-button {
+  font-family: $font-code;
+  font-size: 11px;
+  color: $fg-dim;
+  background: transparent;
+  border: 1px solid $color-border;
+  border-radius: $radius;
+  padding: 4px 8px;
+  cursor: pointer;
+  transition: $transition;
+  &:hover { color: $fg; border-color: $fg-dim; }
+  &:disabled { opacity: 0.4; cursor: default; }
+}

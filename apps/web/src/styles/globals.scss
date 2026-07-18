@@ -23,8 +23,10 @@
 
 body {
   margin: 0;
-  background: $color-bg;
-  font-family: system-ui, sans-serif;
+  background: $bg;
+  color: $fg;
+  font-family: $font-ui;
+  -webkit-font-smoothing: antialiased;
 }
 
 .app-layout {
