@@ -6,16 +6,16 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #1e1e1e;
+  background: $bg;
 
   // Active debug line — injected by Monaco decoration
   :global(.code-editor__active-line) {
-    background: rgba(200, 169, 0, 0.18) !important;
-    border-left: 2px solid #c8a900;
+    background: $color-active-line !important;
+    border-left: 2px solid $accent;
   }
 
   :global(.code-editor__active-glyph) {
-    background: #c8a900;
+    background: $accent;
     border-radius: 50%;
     margin-left: 4px;
     width: 8px !important;
