@@ -1,0 +1,29 @@
+@use "./variables" as *;
+
+.scene-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: $bg;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 $sp-md;
+    border-bottom: 1px solid $color-border;
+    flex-shrink: 0;
+  }
+
+  &__title {
+    @include mono-label(10px);
+    color: $fg-dim;
+  }
+
+  &__content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+}

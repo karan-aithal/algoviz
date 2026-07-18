@@ -15,7 +15,7 @@ import { ErrorPanel } from "./components/panels/ErrorPanel";
 import { StatisticsPanel } from "./components/panels/StatisticsPanel";
 import { TimelinePanel } from "./components/panels/TimelinePanel";
 import { VariablesPanel } from "./components/panels/VariablesPanel";
-import { FloatingSceneWindow } from "./components/renderers/FloatingSceneWindow";
+import { ScenePanel } from "./components/renderers/ScenePanel";
 import { usePlaybackStore } from "./store/usePlaybackStore";
 import { useFileStore } from "./store/useFileStore";
 import { useAlgorithmStore } from "./store/useAlgorithmStore";
@@ -153,7 +153,6 @@ export function App() {
   const activeLine = steps[currentIndex]?.lineRef?.line ?? (isDebugMode ? engineRef.currentStep?.lineRef?.line : undefined);
 
   return (
-    <>
       <AppLayout
         topBarCenter={<TopBarSelectors />}
         topBarActions={topBarActions}
@@ -177,6 +176,13 @@ export function App() {
             />
           ) : null
         }
+        canvas={
+          <ScenePanel outputLines={Array.from(outputLines)}>
+            <PlaybackControls engineRef={engineRef} />
+            <div className="floating-playback-bar__divider" />
+            <SpeedControl engineRef={engineRef} />
+          </ScenePanel>
+        }
         inspector={<InspectorPanel />}
         bottomDock={
           <BottomDock
@@ -190,13 +196,5 @@ export function App() {
         }
         statusBar={<StatusBar />}
       />
-
-      {/* Floating Scene Window - independent, draggable */}
-      <FloatingSceneWindow outputLines={Array.from(outputLines)}>
-        <PlaybackControls engineRef={engineRef} />
-        <div className="floating-playback-bar__divider" />
-        <SpeedControl engineRef={engineRef} />
-      </FloatingSceneWindow>
-    </>
   );
 }

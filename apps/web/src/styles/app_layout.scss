@@ -74,32 +74,28 @@
   &__center {
     flex: 1;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     min-width: 0;
     overflow: hidden;
   }
 
   &__editor {
-    flex: 1;
-    min-height: 120px;
+    flex: 1 1 45%;
+    min-width: 280px;
     background: $editor-bg;
     overflow: auto;
     display: flex;
     flex-direction: column;
-    
-    // When canvas is present, editor takes 40% and canvas takes 60%
+
     &:not(:only-child) {
-      flex: 0 0 auto;
-      height: 40%;
-      max-height: 55%;
-      border-bottom: 1px solid $border;
+      border-right: 1px solid $border;
     }
   }
 
   &__canvas {
-    flex: 1;
-    min-height: 120px;
-    background: $surface-container-low;
+    flex: 1 1 55%;
+    min-width: 280px;
+    background: $bg;
     position: relative;
     overflow: hidden;
   }
