@@ -3,25 +3,44 @@
 .playback-controls {
   display: flex;
   align-items: center;
-  gap: $sp-md;
+  gap: 6px;
 
   button {
-    color: $on-surface-variant;
+    width: 34px;
+    height: 34px;
     display: flex;
     align-items: center;
-    &:hover:not(:disabled) {
-      color: $on-surface;
-    }
-    &:disabled {
-      opacity: 0.3;
-      cursor: default;
+    justify-content: center;
+    font-size: 13px;
+    color: $fg-dim;
+    background: transparent;
+    border: 1px solid $color-border;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: $transition;
+
+    &:hover:not(:disabled) { color: $fg; border-color: $fg-dim; }
+    &:disabled { opacity: 0.35; cursor: default; }
+
+    // Play/Pause is the 3rd control — primary, filled amber
+    &:nth-child(3) {
+      width: 40px;
+      height: 40px;
+      background: $accent;
+      border-color: $accent;
+      color: #0c0c0c;
+
+      &:hover:not(:disabled) { background: #ffb63f; color: #0c0c0c; }
+      &:disabled { opacity: 0.35; }
     }
   }
 
   &__counter {
     font-family: $font-code;
-    font-size: $size-code-sm;
-    color: $on-surface-variant;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: $fg-dim;
+    margin-left: 6px;
     white-space: nowrap;
   }
 }

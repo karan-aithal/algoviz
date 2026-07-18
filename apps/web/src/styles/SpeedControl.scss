@@ -3,17 +3,22 @@
 .speed-control {
   display: flex;
   align-items: center;
-  gap: $sp-sm;
+  gap: 6px;
+  font-family: $font-code;
+  font-size: 10px;
+  color: $fg-dim;
 
-  &__icon {
-    font-size: 14px;
-    color: $on-surface-variant;
-  }
+  select, input, button {
+    font-family: $font-code;
+    font-size: 11px;
+    color: $fg;
+    background: $bg-2;
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    padding: 2px 6px;
+    transition: $transition;
 
-  select {
-    background: transparent;
-    border: 1px solid $border;
-    font-size: $size-label-xs;
-    padding: 2px $sp-xs;
+    &:hover { border-color: $fg-dim; }
+    &:focus { outline: none; border-color: $accent; }
   }
 }
