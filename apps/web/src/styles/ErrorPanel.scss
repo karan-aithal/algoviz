@@ -11,7 +11,7 @@
     flex-direction: row;
     align-items: center;
     gap: $sp-sm;
-    color: #4ec9b0;
+    color: $green;
     padding: $sp-md $sp-lg;
     .material-symbols-outlined { font-size: 16px; }
   }
@@ -32,8 +32,8 @@
     font-size: $size-label-xs;
     font-family: $font-ui;
     .material-symbols-outlined { font-size: 14px; }
-    &--error   { color: #f44747; }
-    &--warning { color: #cca700; }
+    &--error   { color: $red; }
+    &--warning { color: $yellow; }
   }
 
   &__list {
@@ -48,18 +48,18 @@
     padding: 5px $sp-lg;
     border-bottom: 1px solid rgba($border, 0.5);
     cursor: pointer;
-    &:hover { background: $surface-container; }
+    &:hover { background: $bg-2; }
 
-    &--error   { border-left: 2px solid #f44747; }
-    &--warning { border-left: 2px solid #cca700; }
+    &--error   { border-left: 2px solid $red; }
+    &--warning { border-left: 2px solid $yellow; }
   }
 
   &__icon {
     font-size: 14px;
     flex-shrink: 0;
     margin-top: 1px;
-    &--error   { color: #f44747; }
-    &--warning { color: #cca700; }
+    &--error   { color: $red; }
+    &--warning { color: $yellow; }
   }
 
   &__message {
@@ -70,7 +70,9 @@
   }
 
   &__loc {
-    color: $on-surface-variant;
+    color: $accent;
+    text-decoration: underline;
+    text-underline-offset: 2px;
     white-space: nowrap;
     flex-shrink: 0;
     font-size: 11px;

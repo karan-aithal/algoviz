@@ -38,8 +38,9 @@
 }
 
 .timeline-panel__desc {
+  font-family: $font-code;
   font-size: 10px;
-  color: $on-surface-variant;
+  color: $fg-dim;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -57,7 +58,7 @@
     border: 2px solid $primary-container;
     color: $primary;
     font-weight: 700;
-    box-shadow: 0 0 10px rgba(0, 122, 204, 0.3);
+    box-shadow: 0 0 10px rgba($accent, 0.3);
   }
 
   .timeline-panel__desc {

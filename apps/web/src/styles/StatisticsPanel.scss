@@ -27,8 +27,8 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: $size-body-sm;
-  color: $on-surface-variant;
+  @include mono-label(10px);
+  color: $fg-dim;
 
   .material-symbols-outlined {
     font-size: 14px;
@@ -39,5 +39,6 @@
   font-family: $font-code;
   font-size: $size-code-md;
   font-weight: 700;
-  color: $primary;
+  color: $fg;
+  font-variant-numeric: tabular-nums;
 }
