@@ -123,49 +123,44 @@
     align-items: center;
     justify-content: center;
     padding: $sp-sm;
-    background: $surface-container;
-    border: 2px solid $border;
-    border-radius: 4px;
+    background: $bg-2;
+    border: 1px solid $color-border;
+    border-radius: $radius;
     min-height: 40px;
     font-family: $font-code;
     font-size: $size-body-sm;
-    color: $on-surface;
-    transition: all 0.15s ease;
+    color: $fg;
+    font-variant-numeric: tabular-nums;
+    transition: $transition;
     position: relative;
 
     &.scene-host__bar--compare {
-      background: #c8a900;
-      border-color: #e6c44c;
-      box-shadow: 0 0 8px rgba(230, 196, 76, 0.4);
-      color: #fff;
+      background: rgba(250, 200, 0, 0.15);
+      border-color: $yellow;
+      color: $yellow;
     }
 
     &.scene-host__bar--swap {
-      background: #c0392b;
-      border-color: #e74c3c;
-      box-shadow: 0 0 8px rgba(231, 76, 60, 0.4);
-      color: #fff;
-      transform: scale(1.05);
+      background: rgba(251, 44, 54, 0.15);
+      border-color: $red;
+      color: $red;
     }
 
     &.scene-host__bar--sorted {
-      background: #27ae60;
-      border-color: #2ecc71;
-      color: #fff;
+      background: rgba(0, 199, 88, 0.15);
+      border-color: $green;
+      color: $green;
     }
 
     &.scene-host__bar--active {
-      background: $tertiary;
-      border-color: $tertiary-fixed;
-      box-shadow: 0 0 12px rgba(230, 196, 76, 0.5);
-      color: #000;
-      transform: scale(1.05);
+      border-color: $accent;
+      box-shadow: 0 0 0 1px $accent;
     }
 
     &.scene-host__bar--error {
-      background: #8e1c1c;
-      border-color: #c0392b;
-      color: #fff;
+      background: rgba(251, 44, 54, 0.15);
+      border-color: $red;
+      color: $red;
     }
   }
 
@@ -182,12 +177,11 @@
     font-family: $font-code;
     font-size: 10px;
     font-weight: 700;
-    color: #fff;
-    background: $secondary;
+    color: $accent;
+    background: rgba($accent, 0.15);
     padding: 1px 4px;
     border-radius: 2px;
     white-space: nowrap;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   }
 
   &__array-value {
@@ -207,8 +201,8 @@
     justify-content: center;
     height: 24px;
     font-family: $font-code;
-    font-size: $size-label-xs;
-    color: $outline;
+    font-size: 9px;
+    color: $fg-dim;
     font-weight: 600;
   }
 
@@ -237,12 +231,12 @@
   &__pointer-label {
     font-family: $font-code;
     font-weight: 700;
-    color: $secondary;
-    background: rgba($secondary, 0.15);
+    color: $accent;
+    background: rgba($accent, 0.15);
     padding: 2px 4px;
     border-radius: 2px;
     white-space: nowrap;
-    font-size: $size-label-xs;
+    font-size: 10px;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -323,8 +317,8 @@
 
   &__matrix-row-idx {
     font-family: $font-code;
-    font-size: $size-label-xs;
-    color: $outline;
+    font-size: 9px;
+    color: $fg-dim;
     font-weight: 600;
     margin-bottom: 2px;
   }
@@ -343,8 +337,8 @@
       align-items: center;
       width: 32px;
       font-family: $font-code;
-      font-size: 10px;
-      color: $outline;
+      font-size: 9px;
+      color: $fg-dim;
     }
   }
 
@@ -489,39 +483,36 @@
   }
 
   &__bar--compare {
-    background: #c8a900;
-    border: 2px solid #e6c44c;
-    box-shadow: 0 0 10px rgba(230, 196, 76, 0.4);
+    background: rgba(250, 200, 0, 0.15);
+    border: 2px solid $yellow;
   }
 
   &__bar--swap {
-    background: #c0392b;
-    border: 2px solid #e74c3c;
-    box-shadow: 0 0 10px rgba(231, 76, 60, 0.4);
+    background: rgba(251, 44, 54, 0.15);
+    border: 2px solid $red;
     transform: scale(1.05);
     z-index: 1;
   }
 
   &__bar--sorted {
-    background: #27ae60;
-    border: 2px solid #2ecc71;
+    background: rgba(0, 199, 88, 0.15);
+    border: 2px solid $green;
   }
 
   &__bar--active {
-    background: $tertiary;
-    border: 2px solid $tertiary-fixed;
-    box-shadow: 0 0 15px rgba(230, 196, 76, 0.5);
+    border: 2px solid $accent;
+    box-shadow: 0 0 0 1px $accent;
     transform: scale(1.05);
     z-index: 1;
   }
 
   &__bar--error {
-    background: #8e1c1c;
-    border: 2px solid #c0392b;
+    background: rgba(251, 44, 54, 0.15);
+    border: 2px solid $red;
   }
 
-  &__index { font-size: $size-body-sm; font-weight: 700; color: $on-surface; }
-  &__index--active { color: $tertiary; }
+  &__index { font-size: 9px; font-weight: 700; color: $fg-dim; }
+  &__index--active { color: $accent; }
 
   // Variable pointer labels shown below the index number
   &__var-pointers {
@@ -534,10 +525,10 @@
 
   &__var-pointer {
     font-family: $font-code;
-    font-size: 11px;
-    color: $tertiary;
-    background: rgba($tertiary, 0.12);
-    border: 1px solid rgba($tertiary, 0.35);
+    font-size: 10px;
+    color: $accent;
+    background: rgba($accent, 0.15);
+    border: 1px solid rgba($accent, 0.35);
     padding: 1px 5px;
     white-space: nowrap;
   }
