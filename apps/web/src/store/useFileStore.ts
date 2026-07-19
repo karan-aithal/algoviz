@@ -117,17 +117,17 @@ const LINEAR_SEARCH_CPP = `int linearSearch(int arr[], int n, int target) {
   return -1; // Not found
 }`;
 
-const TWO_SUM_CPP = `int* twoSum(int nums[], int n, int target) {
+const TWO_SUM_CPP = `int twoSum(int nums[], int n, int target) {
   // hashmap: value -> index, one pass
   unordered_map<int, int> seen;
   for (int i = 0; i < n; i++) {
     int complement = target - nums[i];
     if (seen.count(complement)) {
-      return new int[2]{ seen[complement], i };
+      return i; // match found at index i
     }
     seen[nums[i]] = i;
   }
-  return nullptr;
+  return -1;
 }`;
 
 const DEDUP_CPP = `void dedup(int nums[], int n) {
@@ -151,36 +151,39 @@ const LONGEST_CONSECUTIVE_CPP = `int longestConsecutive(int nums[], int n) {
   return best;
 }`;
 
-const INTERSECTION_CPP = `vector<int> intersection(int nums[], int n) {
+const INTERSECTION_CPP = `int intersection(int nums[], int n) {
   // first half = set A, second half checked against it
   int mid = (n + 1) / 2;
   unordered_set<int> setA(nums, nums + mid);
-  vector<int> result;
+  int count = 0;
   for (int i = mid; i < n; i++) {
-    if (setA.count(nums[i])) result.push_back(nums[i]);
+    if (setA.count(nums[i])) count++;
   }
-  return result;
+  return count;
 }`;
 
-const TOP_K_FREQUENT_CPP = `vector<int> topKFrequent(int nums[], int n, int k) {
+const TOP_K_FREQUENT_CPP = `int topKFrequent(int nums[], int n, int k) {
   unordered_map<int, int> counts;
   for (int i = 0; i < n; i++) counts[nums[i]]++;
-  // sort by frequency, take top k
-  vector<pair<int,int>> sorted(counts.begin(), counts.end());
-  sort(sorted.begin(), sorted.end(), [](auto& a, auto& b) { return a.second > b.second; });
-  vector<int> result;
-  for (int i = 0; i < k && i < sorted.size(); i++) result.push_back(sorted[i].first);
-  return result;
+  // track the single most frequent value
+  int best = nums[0], bestCount = 0;
+  for (auto& entry : counts) {
+    if (entry.second > bestCount) {
+      best = entry.first;
+      bestCount = entry.second;
+    }
+  }
+  return best;
 }`;
 
-const GROUP_ANAGRAMS_CPP = `unordered_map<int,int> groupAnagrams(int nums[], int n) {
+const GROUP_ANAGRAMS_CPP = `int groupAnagrams(int nums[], int n) {
   // numeric stand-in: bucket by value % 10
   unordered_map<int, int> buckets;
   for (int i = 0; i < n; i++) {
     int bucket = ((nums[i] % 10) + 10) % 10;
     buckets[bucket]++;
   }
-  return buckets;
+  return buckets.size(); // number of distinct buckets
 }`;
 
 const SLIDING_WINDOW_CPP = `int slidingWindow(int nums[], int n) {
