@@ -23,6 +23,7 @@ export class SlidingWindow implements IAlgorithm {
     for (let right = 0; right < initial.length; right++) {
       ctx.setVar("right", right);
       while (inWindow.has(initial[right].value)) {
+        ctx.setVar("__captionKind", "shrink");
         ctx.emit(
           { type: "Compare", aId: initial[left].id, bId: initial[right].id },
           6,
@@ -38,6 +39,7 @@ export class SlidingWindow implements IAlgorithm {
       inWindow.add(initial[right].value);
       const windowLen = right - left + 1;
       if (windowLen > maxLen) { maxLen = windowLen; ctx.setVar("maxLen", maxLen); }
+      ctx.setVar("__captionKind", "expand");
       ctx.emit(
         { type: "Compare", aId: initial[left].id, bId: initial[right].id },
         11,

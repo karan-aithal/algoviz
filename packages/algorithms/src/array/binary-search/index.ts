@@ -24,6 +24,7 @@ export class BinarySearch implements IAlgorithm {
       const mid = (left + right) >> 1;
       const midVal = initial[mid].value;
       const outcome = midVal === target ? "hit" : midVal < target ? "go right" : "go left";
+      ctx.setVar("__captionKind", outcome === "hit" ? "hit" : "shrink");
       ctx.emit(
         { type: "Compare", aId: initial[left].id, bId: initial[right].id },
         7,

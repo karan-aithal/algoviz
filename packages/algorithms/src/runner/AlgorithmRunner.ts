@@ -13,6 +13,114 @@ import { DEFAULT_MAX_STEPS } from "@algoviz/shared";
 
 import type { RuntimeOperation } from "@algoviz/core/runtime/operations/RuntimeOperation";
 import type { StepAction } from "@algoviz/core/models/actions/StepAction";
+import type { VizHints, WidgetHint } from "@algoviz/core/models/VizHints";
+
+function num(v: unknown): number | undefined {
+  return typeof v === "number" ? v : undefined;
+}
+
+function buildViz(
+  algoName: string,
+  vars: Record<string, unknown>,
+  pointerLabels: readonly string[],
+): VizHints | undefined {
+  const roleMap: Record<string, "left" | "right" | "i" | "j" | "k" | "slow" | "fast" | "mid"> = {
+    left: "left", right: "right", mid: "mid", i: "i", j: "j", k: "k", slow: "slow", fast: "fast",
+  };
+  const pointerRoles: Record<string, typeof roleMap[string]> = {};
+  for (const label of pointerLabels) if (roleMap[label]) pointerRoles[label] = roleMap[label];
+  const captionKind = (vars.__captionKind as VizHints["captionKind"]) ?? undefined;
+  const has = (k: string) => vars[k] !== undefined;
+
+  switch (algoName) {
+    case "TwoSum": {
+      const widgets: WidgetHint[] = [{ target: "array", kind: "set" }];
+      return {
+        version: 1,
+        headerText: has("target") ? `nums · target = ${vars.target}` : undefined,
+        captionKind,
+        widgets,
+        pointerRoles,
+      };
+    }
+    case "Dedup": {
+      return { version: 1, captionKind, widgets: [{ target: "array", kind: "set" }], pointerRoles };
+    }
+    case "LongestConsecutive": {
+      return {
+        version: 1,
+        captionKind,
+        widgets: [{ target: "array", kind: "set" }],
+        aggregates: has("longest") ? { longest: vars.longest as number } : undefined,
+        pointerRoles,
+      };
+    }
+    case "Intersection": {
+      return {
+        version: 1,
+        captionKind,
+        widgets: [{ target: "array", kind: "set" }],
+        aggregates: has("intersectionCount") ? { intersection: vars.intersectionCount as number } : undefined,
+        pointerRoles,
+      };
+    }
+    case "TopKFrequent": {
+      return {
+        version: 1,
+        captionKind,
+        widgets: [{ target: "array", kind: "freqmap" }],
+        aggregates: has("topK") ? { "top k": vars.topK as string } : undefined,
+        pointerRoles,
+      };
+    }
+    case "GroupAnagrams": {
+      return {
+        version: 1,
+        captionKind,
+        widgets: [{ target: "array", kind: "freqmap" }],
+        aggregates: has("groups") ? { groups: vars.groups as number } : undefined,
+        pointerRoles,
+      };
+    }
+    case "SlidingWindow": {
+      const left = num(vars.left);
+      const right = num(vars.right);
+      return {
+        version: 1,
+        captionKind,
+        regions: left !== undefined && right !== undefined
+          ? [{ kind: "window", target: "array", fromIndex: left, toIndex: right, dimOutside: true }]
+          : undefined,
+        aggregates: has("maxLen") ? { "max len": vars.maxLen as number } : undefined,
+        pointerRoles,
+      };
+    }
+    case "BinarySearch": {
+      const left = num(vars.left);
+      const right = num(vars.right);
+      return {
+        version: 1,
+        headerText: has("target") ? `target = ${vars.target}` : undefined,
+        captionKind,
+        regions: left !== undefined && right !== undefined && left <= right
+          ? [{ kind: "window", target: "array", fromIndex: left, toIndex: right, dimOutside: true }]
+          : undefined,
+        aggregates: has("foundIndex") ? { "found at": vars.foundIndex as number } : undefined,
+        pointerRoles,
+      };
+    }
+    case "Kadane": {
+      return {
+        version: 1,
+        captionKind,
+        aggregates: has("maxSum") ? { "max sum": vars.maxSum as number } : undefined,
+        pointerRoles,
+      };
+    }
+    default:
+      return undefined;
+  }
+}
 
 function toStepAction(op: RuntimeOperation): StepAction {
   switch (op.type) {
@@ -90,6 +198,8 @@ export class AlgorithmRunner {
               : op.type;
         }
 
+        const viz = buildViz(algorithm.descriptor.name, currentVars, pointers.map((p) => p.label));
+        const { __captionKind, ...visibleVars } = currentVars;
         steps.push(
           stepBuilder.build({
             action: toStepAction(op),
@@ -98,8 +208,9 @@ export class AlgorithmRunner {
             lineRef: { line, frameId: frame?.frameId },
             pointers,
             highlight: actionHighlights(op.type, aId, bId),
-            variables: { ...currentVars },
+            variables: { ...visibleVars },
             message,
+            viz,
           })
         );
       },

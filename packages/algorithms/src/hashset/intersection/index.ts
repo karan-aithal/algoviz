@@ -35,6 +35,7 @@ export class Intersection implements IAlgorithm {
         10,
         { pointers: [{ label: "i", targetId: id }], message: `${value} found in both — intersection` }
       );
+      ctx.setVar("__captionKind", "hit");
       ctx.emit(
         { type: "Compare", aId, bId: id },
         10,

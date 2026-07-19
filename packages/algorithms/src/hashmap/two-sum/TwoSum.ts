@@ -24,6 +24,7 @@ export class TwoSum implements IAlgorithm {
       const complement = target - value;
       if (seen.has(complement)) {
         const otherId = seen.get(complement)!;
+        ctx.setVar("__captionKind", "hit");
         ctx.emit(
           { type: "Compare", aId: otherId, bId: id },
           8,
@@ -32,6 +33,7 @@ export class TwoSum implements IAlgorithm {
         ctx.setVar("found", true);
         break;
       }
+      ctx.setVar("__captionKind", "expand");
       ctx.emit(
         { type: "Insert", id, value: { key: String(value), value: i } },
         6,

@@ -7,6 +7,7 @@ import type { SourceLocation } from "../../models/SourceLocation";
 import type { Snapshot } from "../../models/snapshots/Snapshot";
 import type { IRuntimeCollection } from "../collections/IRuntimeCollection";
 import { StatisticsCollector } from "../statistics/StatisticsCollector";
+import type { VizHints } from "../../models/VizHints";
 
 let stepCounter = 0;
 function nextStepId(): Id {
@@ -23,6 +24,7 @@ export interface BuildStepInput {
   readonly message?: string;
   readonly isBreakpoint?: boolean;
   readonly variables?: Record<string, unknown>;
+  readonly viz?: VizHints;
 }
 
 export class StepBuilder {
@@ -38,6 +40,7 @@ export class StepBuilder {
       isBreakpoint: input.isBreakpoint ?? false,
       runningStats: input.stats.snapshot() as RunningStats,
       variables: input.variables,
+      viz: input.viz,
     };
   }
 
