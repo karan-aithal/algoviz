@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Entry } from "@algoviz/core/models/Entry";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ActivityBar } from "./components/layout/ActivityBar";
@@ -58,6 +58,23 @@ export function App() {
 
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const engineRef = useEngineBridge(steps);
+
+  // Global playback shortcuts: ← → step, space play/pause, r restart
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (steps.length === 0) return;
+      const t = e.target as HTMLElement;
+      if (t.closest("input, textarea, select, [contenteditable], .monaco-editor")) return;
+      switch (e.key) {
+        case "ArrowLeft":  e.preventDefault(); engineRef.prev(); break;
+        case "ArrowRight": e.preventDefault(); engineRef.next(); break;
+        case " ":          e.preventDefault(); engineRef.isPlaying ? engineRef.pause() : engineRef.play(); break;
+        case "r": case "R": e.preventDefault(); engineRef.restart(); break;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [steps.length, engineRef]);
 
   // ── Compile (parse + generate steps) ─────────────────────────────────────
 
