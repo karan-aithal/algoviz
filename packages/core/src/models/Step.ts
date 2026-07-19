@@ -9,6 +9,7 @@ import type { StepAction } from "./actions/StepAction";
 import type { Pointer } from "./Pointer";
 import type { Highlight } from "./Highlight";
 import type { SourceLocation } from "./SourceLocation";
+import type { VizHints } from "./VizHints";
 
 export interface RunningStats {
   readonly comparisons: number;
@@ -28,4 +29,5 @@ export interface Step {
   readonly isBreakpoint: boolean;
   readonly runningStats: RunningStats;
   readonly variables?: Record<string, unknown>;
+  readonly viz?: VizHints;
 }
