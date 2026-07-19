@@ -262,8 +262,13 @@
 
   &__array-chip-slot {
     display: flex;
-    justify-content: center;
-    gap: 2px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1px;
+    // Stack (never row) when 2+ pointers share an index — keeps slot width
+    // bounded by a single chip's width, so this grid's column track can
+    // never exceed the values/indices grids' shared minmax(40px, auto) track.
   }
 
   &__ptr-chip {
