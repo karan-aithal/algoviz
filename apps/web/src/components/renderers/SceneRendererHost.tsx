@@ -7,7 +7,7 @@ import "../../styles/SceneRendererHost.scss";
 // ── Types ──────────────────────────────────────────────────────────────────
 
 interface ArrayEntry  { id: string; value: number }
-interface HashMapPair { key: number; value: number }
+interface HashMapPair { key: number | string; value: number }
 
 const HIGHLIGHT_CLASS: Record<string, string> = {
   compare: "scene-host__bar--compare",
@@ -302,6 +302,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   type AnySnap = { type: string; entries: ArrayEntry[] };
   const snap    = (step?.dsSnapshot as unknown) as AnySnap | undefined;
   const entries = snap?.entries ?? [];
+  const primaryType = (step?.dsSnapshot as { type?: string } | undefined)?.type;
 
   const highlights = step?.highlight ?? [];
   const pointers   = step?.pointers ?? [];
@@ -324,6 +325,17 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   // maps/arrays claimed purely as another hint's needTarget render nowhere (folded into the FreqCards widget)
   const needTargetNames = new Set(hints.filter((h) => h.needTarget).map((h) => h.needTarget as string));
   const pointerRoles = (step?.viz?.pointerRoles ?? {}) as Record<string, string>;
+
+  // Primary-channel hints always target "array" by convention (see Task A4)
+  const primaryHint = hintFor("array");
+  const primaryMapPairs = primaryType === "hashmap"
+    ? (((step?.dsSnapshot as any)?.entries ?? []) as { id: string; value: { key: string; value: number } }[])
+        .map((e) => ({ key: e.value.key, value: e.value.value }))
+    : [];
+  const primarySetItems = primaryType === "hashset"
+    ? (((step?.dsSnapshot as any)?.entries ?? []) as { id: string; value: number }[])
+        .map((e) => ({ key: String(e.value), value: e.value }))
+    : [];
 
   // ── Infinite canvas pan/zoom state ──────────────────────────────────────
   const [pan,  setPan]  = useState({ x: 0, y: 0 });
@@ -359,7 +371,8 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const recenter  = () => { setPan({ x: 0, y: 0 }); setZoom(1); };
 
   // ── Render ──────────────────────────────────────────────────────────────
-  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrixParams.length > 0;
+  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrixParams.length > 0
+    || (primaryType === "hashmap" && primaryMapPairs.length > 0) || (primaryType === "hashset" && primarySetItems.length > 0);
 
   return (
     <div
@@ -415,7 +428,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
         )}
 
         {/* Primary array + param secondary arrays + named local arrays stacked vertically */}
-        {(entries.length > 0 || namedArrays.length > 0) && (
+        {(entries.length > 0 || namedArrays.length > 0 || primaryMapPairs.length > 0 || primarySetItems.length > 0) && (
           <div className="scene-host__arrays-column">
             {entries.length > 0 && (
               <ArrayWidget
@@ -429,6 +442,30 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                     (r.target === ((step as any)?.arrayName ?? "array") || r.target === "array")
                 )}
                 pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
+              />
+            )}
+            {primaryType === "hashmap" && primaryMapPairs.length > 0 && (
+              primaryHint?.kind === "freqmap" ? (
+                <FreqCardsWidget
+                  label={(step as any)?.arrayName as string || "map"}
+                  counts={primaryMapPairs.map((p) => ({ key: String(p.key), value: p.value }))}
+                />
+              ) : primaryHint?.kind === "set" ? (
+                <SetChipsWidget
+                  label={(step as any)?.arrayName as string || "map"}
+                  items={primaryMapPairs.map((p) => ({ key: String(p.key), value: p.value }))}
+                />
+              ) : (
+                <HashMapWidget
+                  label={(step as any)?.arrayName as string || "map"}
+                  pairs={primaryMapPairs}
+                />
+              )
+            )}
+            {primaryType === "hashset" && primarySetItems.length > 0 && (
+              <SetChipsWidget
+                label={(step as any)?.arrayName as string || "set"}
+                items={primarySetItems}
               />
             )}
             {allArrays && Object.entries(allArrays).map(([name, arr]) => (

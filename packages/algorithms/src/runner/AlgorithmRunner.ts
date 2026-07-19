@@ -48,7 +48,7 @@ export class AlgorithmRunner {
     const currentVars: Record<string, unknown> = {};
 
     const ctx: AlgorithmRunContext = {
-      emit: (op, line) => {
+      emit: (op, line, opts) => {
         const result = executor.execute(op);
         const frame = callStack.current();
         const aId = "aId" in op ? op.aId : undefined;
@@ -67,18 +67,28 @@ export class AlgorithmRunner {
           return;
         }
 
-        const pointers: Pointer[] = [];
-        if (aId) pointers.push({ label: "j", targetId: aId });
-        if (bId) pointers.push({ label: "j+1", targetId: bId });
+        let pointers: Pointer[];
+        if (opts?.pointers) {
+          pointers = [...opts.pointers];
+        } else {
+          pointers = [];
+          if (aId) pointers.push({ label: "j", targetId: aId });
+          if (bId) pointers.push({ label: "j+1", targetId: bId });
+        }
 
-        // Build a human-readable message from the collection's current entries
-        const entryMap = new Map(collection.entries().map((e) => [e.id, e.value]));
-        const aVal = aId != null ? entryMap.get(aId) : undefined;
-        const bVal = bId != null ? entryMap.get(bId) : undefined;
-        const message =
-          aVal != null && bVal != null
-            ? `${op.type} ${aVal}, ${bVal}`
-            : op.type;
+        let message: string;
+        if (opts?.message !== undefined) {
+          message = opts.message;
+        } else {
+          // Build a human-readable message from the collection's current entries
+          const entryMap = new Map(collection.entries().map((e) => [e.id, e.value]));
+          const aVal = aId != null ? entryMap.get(aId) : undefined;
+          const bVal = bId != null ? entryMap.get(bId) : undefined;
+          message =
+            aVal != null && bVal != null && typeof aVal !== "object" && typeof bVal !== "object"
+              ? `${op.type} ${aVal}, ${bVal}`
+              : op.type;
+        }
 
         steps.push(
           stepBuilder.build({
