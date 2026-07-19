@@ -178,14 +178,15 @@ export function collectFacts(
   const counterMaps = [...mapIncrementWrite].filter((m) => !mapOtherWrite.has(m));
 
   // readOnlyPreloopMaps: rule 3's "populated before the main loop from a
-  // param, then only read" case is a narrow two-map pattern. Cheapest
-  // reliable signal available without control-flow/data-flow analysis: a
-  // counterMap that is never written outside a RangeForStmt (the idiomatic
-  // `for (int x : nums) freq[x]++` preload) counts as preloop-built.
-  // ponytail: heuristic, not a full loop-order/data-flow analysis — good
-  // enough for the documented two-map freq/need pattern; upgrade to real
-  // statement-order tracking if false positives show up on real code.
-  const preloopWriteMaps = new Set<string>();
+  // param, then only read" case is a narrow two-map pattern. A map only
+  // qualifies when it's touched at exactly one *top-level* statement of the
+  // function body, that statement is a `for (x : param) map[x]++` over one
+  // of the function's own params, nothing touches the map earlier, and some
+  // other counterMap starts later (order: preload, then count).
+  // ponytail: still a syntactic heuristic (no real data-flow/CFG), just
+  // scoped to top-level statement order instead of "anywhere in the
+  // function" — upgrade to real statement-order tracking across nested
+  // blocks if false positives show up on real code.
   const collectIncrements = (e: Expr, into: Set<string>): void => {
     if ((e.kind === "PostfixExpr" || e.kind === "UnaryExpr") && e.op === "++" && e.operand.kind === "IndexExpr") {
       const t = e.operand;
@@ -198,23 +199,50 @@ export function collectFacts(
     else if (st.kind === "IfStmt") {
       collectIncrementsInStmt(st.consequent, into);
       if (st.alternate) collectIncrementsInStmt(st.alternate, into);
+    } else if (
+      st.kind === "ForStmt" ||
+      st.kind === "WhileStmt" ||
+      st.kind === "DoWhileStmt" ||
+      st.kind === "RangeForStmt"
+    ) {
+      collectIncrementsInStmt(st.body, into);
     }
   };
-  const findPreloops = (s: Stmt): void => {
-    if (s.kind === "RangeForStmt") {
-      collectIncrementsInStmt(s.body, preloopWriteMaps);
-    }
-    if (s.kind === "BlockStmt") s.body.forEach(findPreloops);
-    else if (s.kind === "IfStmt") {
-      findPreloops(s.consequent);
-      if (s.alternate) findPreloops(s.alternate);
-    } else if (s.kind === "ForStmt" || s.kind === "WhileStmt" || s.kind === "DoWhileStmt" || s.kind === "RangeForStmt") {
-      findPreloops(s.body);
-    }
-  };
-  for (const fn of program.functions) findPreloops(fn.body);
 
-  const readOnlyPreloopMaps = counterMaps.filter((m) => preloopWriteMaps.has(m));
+  const readOnlyPreloopMaps: string[] = [];
+  for (const fn of program.functions) {
+    const paramNames = new Set(fn.params.map((p) => p.name).filter((n): n is string => !!n));
+    const topLevel: Stmt[] = fn.body.kind === "BlockStmt" ? fn.body.body : [fn.body];
+
+    const firstTouchIndex = new Map<string, number>(); // first top-level stmt (any read/write) touching a map
+    const preloadCandidateIndex = new Map<string, number>(); // top-level RangeForStmt-over-param preload site
+    const ambiguousPreloadMaps = new Set<string>(); // qualifies as preload candidate at >1 top-level site
+
+    topLevel.forEach((st, idx) => {
+      const touched = new Set<string>();
+      collectIncrementsInStmt(st, touched); // increments are enough to mark "touched" for ordering
+      for (const m of touched) if (!firstTouchIndex.has(m)) firstTouchIndex.set(m, idx);
+
+      if (st.kind === "RangeForStmt" && st.container.kind === "Identifier" && paramNames.has(st.container.name)) {
+        const incrementsHere = new Set<string>();
+        collectIncrementsInStmt(st.body, incrementsHere);
+        for (const m of incrementsHere) {
+          if (preloadCandidateIndex.has(m)) ambiguousPreloadMaps.add(m);
+          else preloadCandidateIndex.set(m, idx);
+        }
+      }
+    });
+
+    for (const [map, preloadIdx] of preloadCandidateIndex) {
+      if (ambiguousPreloadMaps.has(map)) continue; // multiple top-level sites, ambiguous
+      if (!counterMaps.includes(map)) continue;
+      if (firstTouchIndex.get(map) !== preloadIdx) continue; // something touches it earlier/elsewhere
+      const hasLaterCounter = [...firstTouchIndex].some(
+        ([other, idx]) => other !== map && counterMaps.includes(other) && idx > preloadIdx
+      );
+      if (hasLaterCounter) readOnlyPreloopMaps.push(map);
+    }
+  }
 
   const matrixParams = [...matrixParamNames].map((name) => {
     const rows = matrixOverrides?.[name];

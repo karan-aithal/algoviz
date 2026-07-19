@@ -1,5 +1,7 @@
 import { parseAnnotations } from "../AnnotationParser";
-import { buildProfile } from "../HeuristicProfiler";
+import { buildProfile, collectFacts } from "../HeuristicProfiler";
+import { Lexer } from "../../lexer/Lexer";
+import { CppParser } from "../../parser/CppParser";
 
 // annotation parsing
 const a = parseAnnotations(`// @viz window left right\n// @viz freq counts need=needMap\n// @viz off`);
@@ -27,4 +29,30 @@ const q = buildProfile(
   {}
 );
 console.assert(q.window === undefined, "ambiguous window suppressed");
+
+// readOnlyPreloopMaps: preload-shaped RangeForStmt positioned AFTER the main
+// counting loop (not before) must NOT be classified as preloop — order
+// matters, not just "incremented inside some RangeForStmt somewhere".
+const preloopSrc = `
+int solve(vector<int>& nums, vector<int>& other) {
+  map<int,int> counts;
+  map<int,int> need;
+  for (int i = 0; i < nums.size(); i++) {
+    counts[nums[i]]++;
+  }
+  for (int x : other) {
+    need[x]++;
+  }
+  return 0;
+}
+`;
+const preloopProgram = new CppParser(new Lexer(preloopSrc).tokenize()).parse();
+const preloopFacts = collectFacts(preloopProgram);
+console.assert(preloopFacts.readOnlyPreloopMaps.length === 0, "trailing range-for not misread as preload");
+const r = buildProfile(preloopFacts, {});
+console.assert(
+  r.freqMaps.every((f) => f.need === undefined),
+  "no needTarget pairing when preload-shaped loop comes after the counting loop"
+);
+
 console.log("profile.check OK");
