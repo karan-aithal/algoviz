@@ -678,3 +678,60 @@
   }
 }
 
+.scene-host__progress {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: rgba(245, 166, 35, 0.12);
+  z-index: 6;
+  .scene-host__progress-fill {
+    height: 100%;
+    background: $accent;
+    transition: width 120ms linear;
+  }
+}
+
+.scene-host__caption {
+  position: absolute;
+  top: 10px; left: 50%;
+  transform: translateX(-50%);
+  max-width: min(92%, 640px);
+  padding: 6px 12px;
+  background: $bg-1;
+  border: 1px solid $color-border;
+  border-left-width: 3px;
+  border-radius: $radius;
+  font-family: $font-code;
+  font-size: 11px;
+  color: $fg;
+  z-index: 6;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &--expand { border-left-color: #00a5ef; }
+  &--shrink { border-left-color: $yellow; }
+  &--hit    { border-left-color: $green; }
+  &--miss, &--error { border-left-color: $red; }
+  &--info   { border-left-color: $border-strong; }
+}
+
+.scene-host__aggregates {
+  position: absolute;
+  bottom: 10px; left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 16px;
+  z-index: 6;
+  pointer-events: none;
+  .scene-host__aggregate {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-family: $font-code;
+  }
+  .scene-host__aggregate-label { font-size: 10px; color: $fg-dim; }
+  .scene-host__aggregate-value { font-size: 13px; color: $fg; font-variant-numeric: tabular-nums; }
+}
+

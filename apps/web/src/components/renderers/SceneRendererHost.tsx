@@ -346,6 +346,23 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
         <div className="scene-host__zoom-indicator">{Math.round(zoom * 100)}%</div>
       )}
 
+      {/* Step progress strip */}
+      {steps.length > 1 && (
+        <div className="scene-host__progress">
+          <div
+            className="scene-host__progress-fill"
+            style={{ width: `${(currentIndex / (steps.length - 1)) * 100}%` }}
+          />
+        </div>
+      )}
+
+      {/* Operation caption */}
+      {step?.message && (
+        <div className={`scene-host__caption scene-host__caption--${step.viz?.captionKind ?? "info"}`}>
+          {step.message}
+        </div>
+      )}
+
       {/* Infinite canvas */}
       <div
         className="scene-host__canvas"
@@ -434,6 +451,17 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
             {/* Only show the final return value, not all intermediate outputs */}
             <span className="scene-host__output-line">{outputLines[outputLines.length - 1]}</span>
           </div>
+        </div>
+      )}
+
+      {step?.viz?.aggregates && Object.keys(step.viz.aggregates).length > 0 && (
+        <div className="scene-host__aggregates">
+          {Object.entries(step.viz.aggregates).map(([k, v]) => (
+            <span key={k} className="scene-host__aggregate">
+              <span className="scene-host__aggregate-label">{k}</span>
+              <span className="scene-host__aggregate-value">{String(v)}</span>
+            </span>
+          ))}
         </div>
       )}
     </div>

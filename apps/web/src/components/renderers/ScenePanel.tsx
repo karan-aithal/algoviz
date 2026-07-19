@@ -13,6 +13,7 @@ export function ScenePanel({
     <div className="scene-panel">
       <div className="scene-panel__header">
         <span className="scene-panel__title">Visual</span>
+        <span className="scene-panel__kbd">← → space r</span>
       </div>
       <div className="scene-panel__content">
         <SceneRendererHost outputLines={outputLines} />

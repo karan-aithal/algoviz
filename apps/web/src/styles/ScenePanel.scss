@@ -21,6 +21,14 @@
     color: $fg-dim;
   }
 
+  &__kbd {
+    margin-left: auto;
+    font-family: $font-code;
+    font-size: 10px;
+    color: $fg-dim;
+    letter-spacing: 0.08em;
+  }
+
   &__content {
     flex: 1;
     min-height: 0;
