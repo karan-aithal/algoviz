@@ -315,7 +315,7 @@ export class CppCompilerService {
         entryIds    = input.map((e) => e.id);
       }
 
-      const result = interp.interpret(program, inputValues, entryIds, inputOverrides, matrixOverrides);
+      const result = interp.interpret(program, inputValues, entryIds, inputOverrides, matrixOverrides, source);
 
       if (!result.ok || result.ops.length === 0) {
         return {
@@ -467,6 +467,7 @@ export class CppCompilerService {
         highlight,
         message:   op.message,
         variables: op.variables,
+        viz:       op.viz,
       });
       // Store the array name in step metadata for UI display
       (step as any).arrayName = result.primaryArray;

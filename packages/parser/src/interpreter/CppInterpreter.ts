@@ -8,6 +8,11 @@ import { intVal, boolVal, strVal, VOID, toNumber, toBool } from "./Value";
 import type { MatrixRef } from "./Value";
 import { Environment } from "./Environment";
 import { Heap } from "./HeapArray";
+import type { VizHints, WidgetHint } from "@algoviz/core/models/VizHints";
+import type { VizProfile } from "../viz/VizProfile";
+import { emptyProfile } from "../viz/VizProfile";
+import { parseAnnotations } from "../viz/AnnotationParser";
+import { collectFacts, buildProfile } from "../viz/HeuristicProfiler";
 
 // ── Framework-agnostic output ──────────────────────────────────────────────────
 
@@ -22,6 +27,7 @@ export interface InterpretedOp {
   message:   string;
   variables: Record<string, unknown>;
   callStack: string[];
+  viz?:      VizHints;
 }
 
 export interface CallTreeNode {
@@ -96,9 +102,17 @@ export class CppInterpreter {
   /** Parameter matrices (vector<vector<T>>& params) tracked for snapshots */
   private matrixParamRefs: Map<string, MatrixRef> = new Map();
 
+  // ── Rich-viz hints (Plan B): built ONCE per run, stamped per step ──────────
+  /** Static viz profile for the current run (heuristics + @viz annotations). */
+  private vizProfile: VizProfile = emptyProfile();
+  /** Static widget list derived from vizProfile — same reference every step. */
+  private vizWidgets: WidgetHint[] = [];
+  /** True when vizProfile has nothing to show (no window/widgets/aggregates, not off). */
+  private vizEmpty = true;
+
   // ── Entry point ──────────────────────────────────────────────────────────────
 
-  interpret(program: Program, inputValues: number[], entryIds: string[], cinOverrides?: Record<string, number[]>, matrixOverrides?: Record<string, number[][]>): InterpretResult {
+  interpret(program: Program, inputValues: number[], entryIds: string[], cinOverrides?: Record<string, number[]>, matrixOverrides?: Record<string, number[][]>, source?: string): InterpretResult {
     this.ops      = [];
     this.opCount  = 0;
     this.frames   = [];
@@ -118,6 +132,23 @@ export class CppInterpreter {
     }
     this.functionRegistry.clear();
     for (const fn of program.functions) this.functionRegistry.set(fn.name, fn);
+
+    // Build the viz profile ONCE for this run (annotations + AST heuristics).
+    // Per-step stamping (pushOp) only recomputes the dynamic bits (window
+    // indices from live env values, aggregate current values) — O(pairs).
+    const annotations = source ? parseAnnotations(source) : {};
+    const facts = collectFacts(program, matrixOverrides);
+    this.vizProfile = buildProfile(facts, annotations);
+    this.vizWidgets = [
+      ...this.vizProfile.freqMaps.map((f): WidgetHint => ({ target: f.map, kind: "freqmap", needTarget: f.need })),
+      ...this.vizProfile.sets.map((s): WidgetHint => ({ target: s, kind: "set" })),
+      ...this.vizProfile.charts.map((c): WidgetHint => ({ target: c, kind: "chart" })),
+      ...this.vizProfile.boards.map((b): WidgetHint => ({ target: b.name, kind: "board", boxSize: b.boxSize })),
+    ];
+    this.vizEmpty = !this.vizProfile.off
+      && !this.vizProfile.window
+      && this.vizWidgets.length === 0
+      && this.vizProfile.aggregates.length === 0;
 
     let detectedInputs = this.extractDetectedInputs(program);
 
@@ -1187,6 +1218,47 @@ export class CppInterpreter {
     this.ops.push({
       kind, line: line ?? this.currentLine, arrayId: aid, indices, values: vals,
       message, variables: vars, callStack: [...this.frames],
+      viz: this.buildVizForStep(),
     });
+  }
+
+  /** Per-step viz hints: static widgets/pointerRoles reused as-is, only window
+   *  indices and aggregate values are recomputed from the live env — O(pairs). */
+  private buildVizForStep(): VizHints | undefined {
+    if (this.vizProfile.off || this.vizEmpty) return undefined;
+
+    let regions: VizHints["regions"];
+    const win = this.vizProfile.window;
+    if (win) {
+      const leftVal = this.env.get(win.left);
+      const rightVal = this.env.get(win.right);
+      if (leftVal?.type === "int" && rightVal?.type === "int" && leftVal.v <= rightVal.v) {
+        const target = this.primaryArray;
+        if (target) {
+          regions = [{ kind: "window", target, fromIndex: leftVal.v, toIndex: rightVal.v, dimOutside: true }];
+        }
+      }
+    }
+
+    let aggregates: Record<string, string | number> | undefined;
+    if (this.vizProfile.aggregates.length > 0) {
+      const agg: Record<string, string | number> = {};
+      for (const name of this.vizProfile.aggregates) {
+        const v = this.env.get(name);
+        if (v?.type === "int") agg[name] = v.v;
+        else if (v?.type === "bool") agg[name] = v.v ? 1 : 0;
+      }
+      if (Object.keys(agg).length > 0) aggregates = agg;
+    }
+
+    return {
+      version: 1,
+      regions,
+      aggregates,
+      pointerRoles: Object.keys(this.vizProfile.pointerRoles).length > 0
+        ? (this.vizProfile.pointerRoles as VizHints["pointerRoles"])
+        : undefined,
+      widgets: this.vizWidgets.length > 0 ? this.vizWidgets : undefined,
+    };
   }
 }
