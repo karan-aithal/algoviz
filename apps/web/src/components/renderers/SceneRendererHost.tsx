@@ -15,31 +15,76 @@ const HIGHLIGHT_CLASS: Record<string, string> = {
   error:   "scene-host__bar--error",
 };
 
+const ROLE_CLASS: Record<string, string> = {
+  left: "scene-host__ptr-chip--blue",
+  slow: "scene-host__ptr-chip--blue",
+  right: "scene-host__ptr-chip--sky",
+  fast: "scene-host__ptr-chip--sky",
+  i: "scene-host__ptr-chip--accent",
+  j: "scene-host__ptr-chip--accent",
+  k: "scene-host__ptr-chip--accent",
+  mid: "scene-host__ptr-chip--accent",
+};
+
 // ── Array renderer ─────────────────────────────────────────────────────────
 
 function ArrayWidget({
-  label, entries, highlights, pointers = [],
+  label, entries, highlights, pointers = [], headerText, region, pointerRoles = {},
 }: {
   label: string;
   entries: ArrayEntry[];
   highlights: { targetId: string; kind: string }[];
   pointers?: { label: string; targetId: string }[];
+  headerText?: string;
+  region?: { fromIndex: number; toIndex: number; dimOutside: boolean };
+  pointerRoles?: Record<string, string>;
 }) {
+  const from = region ? Math.max(0, Math.min(region.fromIndex, entries.length - 1)) : -1;
+  const to   = region ? Math.max(0, Math.min(region.toIndex,   entries.length - 1)) : -1;
+  const hasPointers = pointers.length > 0;
   return (
     <div className="scene-host__array-widget">
-      <div className="scene-host__array-label">{label.toUpperCase()}</div>
+      <div className="scene-host__array-label">
+        {headerText ?? label.toUpperCase()}
+      </div>
       <div className="scene-host__array-grid">
         {entries.length === 0 ? (
           <div className="scene-host__array-empty">empty</div>
         ) : (
           <>
+            {/* Pointer chips row — stable slot above values */}
+            {hasPointers && (
+              <div className="scene-host__array-chips">
+                {entries.map((entry) => {
+                  const ptrs = pointers.filter((p) => p.targetId === entry.id);
+                  return (
+                    <div key={`${entry.id}-chip`} className="scene-host__array-chip-slot">
+                      {ptrs.map((ptr) => (
+                        <span
+                          key={ptr.label}
+                          className={`scene-host__ptr-chip ${ROLE_CLASS[pointerRoles[ptr.label] ?? ""] ?? "scene-host__ptr-chip--accent"}`}
+                        >
+                          {ptr.label}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {/* Values row */}
-            <div className="scene-host__array-values">
-              {entries.map((entry) => {
+            <div className={`scene-host__array-values${region ? " scene-host__array-values--windowed" : ""}`}>
+              {entries.map((entry, idx) => {
                 const highlight = highlights.find((h) => h.targetId === entry.id);
                 const hClass = highlight ? (HIGHLIGHT_CLASS[highlight.kind] ?? "") : "";
+                const inWindow = region ? idx >= from && idx <= to : true;
+                const winClass = region
+                  ? inWindow
+                    ? " scene-host__array-cell--in-window"
+                    : region.dimOutside ? " scene-host__array-cell--dimmed" : ""
+                  : "";
                 return (
-                  <div key={entry.id} className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}`}>
+                  <div key={entry.id} className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}${winClass}`}>
                     <span className="scene-host__array-value">{entry.value}</span>
                   </div>
                 );
@@ -48,26 +93,9 @@ function ArrayWidget({
             {/* Indices row */}
             <div className="scene-host__array-indices">
               {entries.map((_, idx) => (
-                <div key={idx} className="scene-host__array-index">
-                  <span>{idx}</span>
-                </div>
+                <div key={idx} className="scene-host__array-index"><span>{idx}</span></div>
               ))}
             </div>
-            {/* Pointers row - below indices */}
-            {pointers.length > 0 && (
-              <div className="scene-host__array-pointers">
-                {entries.map((entry) => {
-                  const ptrs = pointers.filter((p) => p.targetId === entry.id);
-                  return (
-                    <div key={`${entry.id}-ptr`} className="scene-host__array-pointer">
-                      {ptrs.map((ptr, idx) => (
-                        <span key={idx} className="scene-host__pointer-label">{ptr.label}</span>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </>
         )}
       </div>
@@ -386,10 +414,24 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                 entries={entries}
                 highlights={highlights as { targetId: string; kind: string }[]}
                 pointers={pointers as { label: string; targetId: string }[]}
+                headerText={step?.viz?.headerText}
+                region={step?.viz?.regions?.find(
+                  (r) => r.kind === "window" &&
+                    (r.target === ((step as any)?.arrayName ?? "array") || r.target === "array")
+                )}
+                pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
               />
             )}
             {allArrays && Object.entries(allArrays).map(([name, arr]) => (
-              <ArrayWidget key={name} label={name} entries={arr} highlights={[]} pointers={[]} />
+              <ArrayWidget
+                key={name}
+                label={name}
+                entries={arr}
+                highlights={[]}
+                pointers={[]}
+                region={step?.viz?.regions?.find((r) => r.kind === "window" && r.target === name)}
+                pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
+              />
             ))}
             {namedArrays.map(({ name, values }) => (
               <ArrayWidget
@@ -398,6 +440,8 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                 entries={values.map((v, i) => ({ id: `${name}_${i}`, value: v }))}
                 highlights={[]}
                 pointers={[]}
+                region={step?.viz?.regions?.find((r) => r.kind === "window" && r.target === name)}
+                pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
               />
             ))}
           </div>
