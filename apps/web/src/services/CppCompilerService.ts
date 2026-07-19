@@ -6,6 +6,15 @@ import { InsertionSort } from "@algoviz/algorithms/array/insertion-sort/Insertio
 import { QuickSort } from "@algoviz/algorithms/array/quick-sort/QuickSortAlgorithm";
 import { MergeSort } from "@algoviz/algorithms/array/merge-sort/MergeSortAlgorithm";
 import { LinearSearch } from "@algoviz/algorithms/array/linear-search/LinearSearchAlgorithm";
+import { TwoSum } from "@algoviz/algorithms/hashmap/two-sum/TwoSum";
+import { Dedup } from "@algoviz/algorithms/hashset/dedup/Dedup";
+import { LongestConsecutive } from "@algoviz/algorithms/hashset/longest-consecutive";
+import { Intersection } from "@algoviz/algorithms/hashset/intersection";
+import { TopKFrequent } from "@algoviz/algorithms/hashmap/top-k-frequent";
+import { GroupAnagrams } from "@algoviz/algorithms/hashmap/group-anagrams";
+import { SlidingWindow } from "@algoviz/algorithms/array/sliding-window";
+import { BinarySearch } from "@algoviz/algorithms/array/binary-search";
+import { Kadane } from "@algoviz/algorithms/array/kadane";
 import { AlgorithmRunner } from "@algoviz/algorithms/runner/AlgorithmRunner";
 import { Lexer } from "@algoviz/parser";
 import { CppParser } from "@algoviz/parser";
@@ -78,6 +87,51 @@ const PATTERNS: AlgorithmPattern[] = [
     names: ["linearSearch", "linear_search", "LinearSearch"],
     factory: () => new LinearSearch(),
     cppLineMap: { compare: 3, swap: 3 },
+  },
+  {
+    names: ["twoSum", "two_sum", "TwoSum"],
+    factory: () => new TwoSum(),
+    cppLineMap: { compare: 8, swap: 8 },
+  },
+  {
+    names: ["dedup", "deduplicate", "Dedup"],
+    factory: () => new Dedup(),
+    cppLineMap: { compare: 4, swap: 4 },
+  },
+  {
+    names: ["longestConsecutive", "longest_consecutive", "LongestConsecutive"],
+    factory: () => new LongestConsecutive(),
+    cppLineMap: { compare: 10, swap: 10 },
+  },
+  {
+    names: ["intersection", "Intersection"],
+    factory: () => new Intersection(),
+    cppLineMap: { compare: 10, swap: 10 },
+  },
+  {
+    names: ["topKFrequent", "top_k_frequent", "TopKFrequent"],
+    factory: () => new TopKFrequent(),
+    cppLineMap: { compare: 6, swap: 6 },
+  },
+  {
+    names: ["groupAnagrams", "group_anagrams", "GroupAnagrams"],
+    factory: () => new GroupAnagrams(),
+    cppLineMap: { compare: 6, swap: 6 },
+  },
+  {
+    names: ["slidingWindow", "sliding_window", "SlidingWindow"],
+    factory: () => new SlidingWindow(),
+    cppLineMap: { compare: 6, swap: 11 },
+  },
+  {
+    names: ["binarySearch", "binary_search", "BinarySearch"],
+    factory: () => new BinarySearch(),
+    cppLineMap: { compare: 7, swap: 7 },
+  },
+  {
+    names: ["kadane", "maxSubArray", "Kadane"],
+    factory: () => new Kadane(),
+    cppLineMap: { compare: 8, swap: 8 },
   },
 ];
 
