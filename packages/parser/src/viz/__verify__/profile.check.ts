@@ -55,4 +55,31 @@ console.assert(
   "no needTarget pairing when preload-shaped loop comes after the counting loop"
 );
 
+// readOnlyPreloopMaps: a map preload-shaped via `for (x : param) map[x]++`
+// but ALSO re-incremented later in a separate top-level statement must NOT
+// be classified as preloop — "nothing touches it earlier" isn't enough,
+// nothing may touch it anywhere else either (total increment-site count
+// must be exactly 1).
+const reincrementSrc = `
+int solve(vector<int>& nums, vector<int>& other) {
+  map<int,int> a;
+  map<int,int> b;
+  for (int x : nums) { a[x]++; }
+  for (int i = 0; i < other.size(); i++) { b[other[i]]++; }
+  for (int i = 0; i < nums.size(); i++) { a[nums[i]]++; }
+  return 0;
+}
+`;
+const reincrementProgram = new CppParser(new Lexer(reincrementSrc).tokenize()).parse();
+const reincrementFacts = collectFacts(reincrementProgram);
+console.assert(
+  reincrementFacts.readOnlyPreloopMaps.length === 0,
+  "map re-incremented later is not misread as read-only preload"
+);
+const s = buildProfile(reincrementFacts, {});
+console.assert(
+  s.freqMaps.every((f) => f.need === undefined),
+  "no needTarget pairing when the preload map is re-incremented after its preload site"
+);
+
 console.log("profile.check OK");

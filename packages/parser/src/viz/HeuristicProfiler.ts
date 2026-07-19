@@ -214,14 +214,19 @@ export function collectFacts(
     const paramNames = new Set(fn.params.map((p) => p.name).filter((n): n is string => !!n));
     const topLevel: Stmt[] = fn.body.kind === "BlockStmt" ? fn.body.body : [fn.body];
 
-    const firstTouchIndex = new Map<string, number>(); // first top-level stmt (any read/write) touching a map
+    const firstTouchIndex = new Map<string, number>(); // first top-level stmt touching a map (for "later counter" ordering)
+    const touchIndices = new Map<string, Set<number>>(); // ALL top-level stmt indices that increment a map
     const preloadCandidateIndex = new Map<string, number>(); // top-level RangeForStmt-over-param preload site
     const ambiguousPreloadMaps = new Set<string>(); // qualifies as preload candidate at >1 top-level site
 
     topLevel.forEach((st, idx) => {
       const touched = new Set<string>();
       collectIncrementsInStmt(st, touched); // increments are enough to mark "touched" for ordering
-      for (const m of touched) if (!firstTouchIndex.has(m)) firstTouchIndex.set(m, idx);
+      for (const m of touched) {
+        if (!firstTouchIndex.has(m)) firstTouchIndex.set(m, idx);
+        if (!touchIndices.has(m)) touchIndices.set(m, new Set());
+        touchIndices.get(m)!.add(idx);
+      }
 
       if (st.kind === "RangeForStmt" && st.container.kind === "Identifier" && paramNames.has(st.container.name)) {
         const incrementsHere = new Set<string>();
@@ -236,7 +241,8 @@ export function collectFacts(
     for (const [map, preloadIdx] of preloadCandidateIndex) {
       if (ambiguousPreloadMaps.has(map)) continue; // multiple top-level sites, ambiguous
       if (!counterMaps.includes(map)) continue;
-      if (firstTouchIndex.get(map) !== preloadIdx) continue; // something touches it earlier/elsewhere
+      const sites = touchIndices.get(map);
+      if (!sites || sites.size !== 1 || !sites.has(preloadIdx)) continue; // touched at >1 site, or the one site isn't the preload
       const hasLaterCounter = [...firstTouchIndex].some(
         ([other, idx]) => other !== map && counterMaps.includes(other) && idx > preloadIdx
       );
