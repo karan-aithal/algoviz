@@ -1,5 +1,7 @@
 import { useRef, useState, useCallback } from "react";
 import { usePlaybackStore } from "../../store/usePlaybackStore";
+import type { WidgetHint } from "@algoviz/core/models/VizHints";
+import { FreqCardsWidget, SetChipsWidget, DequeWidget, TraceWidget, ChartWidget, BoardWidget } from "./VizWidgets";
 import "../../styles/SceneRendererHost.scss";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -316,6 +318,13 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const matrix2D     = (variables.__matrix2D__     ?? []) as Array<{ name: string; rows: number[][] }>;
   const matrixParams = (variables.__matrixParams__ ?? []) as Array<{ name: string; rows: number[][] }>;
 
+  // ── Rich viz widget hint resolution (Task A5) ───────────────────────────
+  const hints = (step?.viz?.widgets ?? []) as WidgetHint[];
+  const hintFor = (name: string) => hints.find((h) => h.target === name);
+  // maps/arrays claimed purely as another hint's needTarget render nowhere (folded into the FreqCards widget)
+  const needTargetNames = new Set(hints.filter((h) => h.needTarget).map((h) => h.needTarget as string));
+  const pointerRoles = (step?.viz?.pointerRoles ?? {}) as Record<string, string>;
+
   // ── Infinite canvas pan/zoom state ──────────────────────────────────────
   const [pan,  setPan]  = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
@@ -433,17 +442,44 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                 pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
               />
             ))}
-            {namedArrays.map(({ name, values }) => (
-              <ArrayWidget
-                key={name}
-                label={name}
-                entries={values.map((v, i) => ({ id: `${name}_${i}`, value: v }))}
-                highlights={[]}
-                pointers={[]}
-                region={step?.viz?.regions?.find((r) => r.kind === "window" && r.target === name)}
-                pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
-              />
-            ))}
+            {namedArrays.map(({ name, values }) => {
+              const hint = hintFor(name);
+              if (hint?.kind === "chart") {
+                const chartPointers = (pointers as { label: string; targetId: string }[])
+                  .filter((p) => p.targetId.startsWith(`${name}_`))
+                  .map((p) => {
+                    const m = /_(\d+)$/.exec(p.targetId);
+                    return m ? { label: p.label, index: Number(m[1]) } : null;
+                  })
+                  .filter((p): p is { label: string; index: number } => p !== null);
+                return (
+                  <ChartWidget
+                    key={name}
+                    label={name}
+                    values={values}
+                    pointers={chartPointers}
+                    pointerRoles={pointerRoles}
+                    overlays={hint.overlays ? [...hint.overlays] : undefined}
+                  />
+                );
+              }
+              if (hint?.kind === "deque") {
+                return (
+                  <DequeWidget key={name} label={name} items={values.map((v) => ({ value: v }))} />
+                );
+              }
+              return (
+                <ArrayWidget
+                  key={name}
+                  label={name}
+                  entries={values.map((v, i) => ({ id: `${name}_${i}`, value: v }))}
+                  highlights={[]}
+                  pointers={[]}
+                  region={step?.viz?.regions?.find((r) => r.kind === "window" && r.target === name)}
+                  pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
+                />
+              );
+            })}
           </div>
         )}
 
@@ -453,19 +489,45 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
         )}
 
         {/* Parameter 2D matrix widgets (vector<vector<int>>& params) */}
-        {matrixParams.map(({ name, rows }) => (
-          <MatrixWidget
-            key={name}
-            label={name}
-            rows={rows}
-            highlights={highlights as { targetId: string; kind: string }[]}
-          />
-        ))}
+        {matrixParams.map(({ name, rows }) => {
+          const hint = hintFor(name);
+          if (hint?.kind === "board") {
+            return (
+              <BoardWidget
+                key={name}
+                label={name}
+                rows={rows}
+                boxSize={hint.boxSize}
+                highlights={highlights as { targetId: string; kind: string }[]}
+              />
+            );
+          }
+          return (
+            <MatrixWidget
+              key={name}
+              label={name}
+              rows={rows}
+              highlights={highlights as { targetId: string; kind: string }[]}
+            />
+          );
+        })}
 
         {/* 2D matrix widgets (e.g. vector<vector<int>> result via push_back) */}
-        {matrix2D.map(({ name, rows }) => (
-          <MatrixWidget key={name} label={name} rows={rows} />
-        ))}
+        {matrix2D.map(({ name, rows }) => {
+          const hint = hintFor(name);
+          if (hint?.kind === "board") {
+            return (
+              <BoardWidget
+                key={name}
+                label={name}
+                rows={rows}
+                boxSize={hint.boxSize}
+                highlights={highlights as { targetId: string; kind: string }[]}
+              />
+            );
+          }
+          return <MatrixWidget key={name} label={name} rows={rows} />;
+        })}
 
         {/* Variables as cards */}
         {Object.keys(variables).length > 0 && (
@@ -482,9 +544,41 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
         )}
 
         {/* Hashmaps */}
-        {Object.entries(hashmapData).map(([name, pairs]) => (
-          <HashMapWidget key={name} label={name} pairs={pairs} />
-        ))}
+        {Object.entries(hashmapData).map(([name, pairs]) => {
+          const hint = hintFor(name);
+          if (hint?.kind === "freqmap") {
+            const needPairs = hint.needTarget ? hashmapData[hint.needTarget] : undefined;
+            const need = needPairs
+              ? Object.fromEntries(needPairs.map((p) => [String(p.key), p.value]))
+              : undefined;
+            return (
+              <FreqCardsWidget
+                key={name}
+                label={name}
+                counts={pairs.map((p) => ({ key: String(p.key), value: p.value }))}
+                need={need}
+              />
+            );
+          }
+          if (hint?.kind === "set") {
+            return (
+              <SetChipsWidget
+                key={name}
+                label={name}
+                items={pairs.map((p) => ({ key: String(p.key), value: p.value }))}
+              />
+            );
+          }
+          if (needTargetNames.has(name)) return null; // consumed as another hint's needTarget
+          return <HashMapWidget key={name} label={name} pairs={pairs} />;
+        })}
+
+        {/* Trace widgets — render inline items directly from hints, independent of data channels */}
+        {hints
+          .filter((h) => h.kind === "trace")
+          .map((h) => (
+            <TraceWidget key={h.target} label={h.target} items={h.items ? [...h.items] : []} />
+          ))}
       </div>
 
       {/* Output panel — fixed to bottom of scene host, outside the canvas */}
