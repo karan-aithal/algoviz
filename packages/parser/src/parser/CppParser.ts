@@ -3,10 +3,14 @@ import type {
   Program, FuncDecl, Param, TypeSpec,
   Stmt, VarDeclStmt, VarDeclarator, ExprStmt, BlockStmt,
   IfStmt, ForStmt, RangeForStmt, WhileStmt, DoWhileStmt, ReturnStmt, BreakStmt, ContinueStmt,
-  Expr, NumLiteral, BoolLiteral, NullLiteral, Identifier,
+  Expr, NumLiteral, BoolLiteral, NullLiteral, CharLiteral, Identifier,
   BinaryExpr, BinaryOp, PostfixExpr, AssignExpr, AssignOp,
   IndexExpr, CallExpr, MemberExpr, TernaryExpr, InitListExpr, LambdaExpr,
 } from "../ast/ASTNode";
+
+function charLitCode(raw: string): number {
+  return raw.charCodeAt(0) || 0;
+}
 
 const TYPE_KEYWORDS: TokenKind[] = [
   "KW_INT", "KW_BOOL", "KW_VOID", "KW_AUTO", "KW_FLOAT",
@@ -197,7 +201,7 @@ export class CppParser {
     this.match("KW_SIGNED");
 
     let base: TypeSpec["base"] = "int";
-    let isVector = false, isMap = false, isMatrix = false;
+    let isVector = false, isMap = false, isMatrix = false, isString = false;
     let typeName: string | undefined;
     switch (this.peek().kind) {
       case "KW_INT":    this.advance(); base = "int"; break;
@@ -234,6 +238,7 @@ export class CppParser {
           }
           isVector = ["vector", "list", "deque", "array"].includes(typeName);
           isMap = ["unordered_map", "map", "unordered_set", "set"].includes(typeName);
+          isString = typeName === "string";
           if (this.check("LT")) {
             // Peek inside <...> to detect vector<vector<...>> = 2D matrix
             const innerTok = this.peek(1); // token immediately after <
@@ -253,7 +258,7 @@ export class CppParser {
     if (this.match("AMP"))   isRef = true;
     if (this.match("KW_CONST")) isConst = true;
 
-    return { base, isConst, isPointer, isRef, isVector, isMatrix, isMap, typeName };
+    return { base, isConst, isPointer, isRef, isVector, isMatrix, isMap, isString, typeName };
   }
 
   // ── Function declaration ──────────────────────────────────────────────────────
@@ -597,6 +602,7 @@ export class CppParser {
     if (tok.kind === "KW_FALSE") { this.advance(); return { kind: "BoolLiteral", value: false, line } as BoolLiteral; }
     if (tok.kind === "KW_NULL" || tok.kind === "KW_NULLPTR") { this.advance(); return { kind: "NullLiteral", line } as NullLiteral; }
     if (tok.kind === "STRING_LIT") { this.advance(); return { kind: "StringLiteral", value: tok.value, line }; }
+    if (tok.kind === "CHAR_LIT") { this.advance(); return { kind: "CharLiteral", value: charLitCode(tok.value), line } as CharLiteral; }
 
     if (tok.kind === "IDENT") {
       this.advance();

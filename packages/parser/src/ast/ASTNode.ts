@@ -10,6 +10,7 @@ export type TypeSpec = {
   isVector?: boolean;    // std::vector<T>
   isMatrix?: boolean;    // std::vector<std::vector<T>> (2D matrix)
   isMap?: boolean;       // std::unordered_map / std::map / std::set
+  isString?: boolean;    // std::string
   typeName?: string;     // user-defined type name (e.g. "Solution")
 };
 
@@ -20,6 +21,7 @@ export type Expr =
   | BoolLiteral
   | NullLiteral
   | StringLiteral
+  | CharLiteral
   | Identifier
   | BinaryExpr
   | UnaryExpr
@@ -36,6 +38,7 @@ export interface NumLiteral    { kind: "NumLiteral";    value: number; line: num
 export interface BoolLiteral   { kind: "BoolLiteral";   value: boolean; line: number; }
 export interface NullLiteral   { kind: "NullLiteral";   line: number; }
 export interface StringLiteral { kind: "StringLiteral"; value: string; line: number; }
+export interface CharLiteral   { kind: "CharLiteral";   value: number; line: number; } // char code
 export interface Identifier    { kind: "Identifier";    name: string; line: number; }
 
 export type BinaryOp =

@@ -88,6 +88,45 @@ function MatrixInputField({ di, committedRows, onMatrixOverrideChange }: MatrixF
   );
 }
 
+// ── String input field ────────────────────────────────────────────────────────
+
+interface StringFieldProps {
+  di: DetectedInput;
+  committed: string;
+  onStringOverrideChange?(name: string, text: string): void;
+}
+
+function StringInputField({ di, committed, onStringOverrideChange }: StringFieldProps) {
+  const [text, setText] = useState<string>(committed);
+  const prevCommitted = useRef(committed);
+
+  useEffect(() => {
+    if (prevCommitted.current !== committed) {
+      prevCommitted.current = committed;
+      if (committed !== text) setText(committed);
+    }
+  }, [committed, text]);
+
+  return (
+    <div className="topbar-actions__detected-input" title={`String: ${di.name}`}>
+      <span className="topbar-actions__detected-label">
+        <span className="material-symbols-outlined topbar-actions__array-icon">text_fields</span>
+        {di.name}
+      </span>
+      <input
+        className={`topbar-actions__array-field${text.trim() === "" ? " topbar-actions__array-field--empty" : ""}`}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          onStringOverrideChange?.(di.name, e.target.value);
+        }}
+        placeholder='e.g. "anagram"'
+        spellCheck={false}
+      />
+    </div>
+  );
+}
+
 // ── Per-field component with local text state ─────────────────────────────────
 // Decouples the raw typed text from the committed numeric array so that
 // intermediate keystrokes (trailing comma, spaces) don't snap the field back.
@@ -176,11 +215,14 @@ interface TopBarActionsProps {
   onDebug?(): void;
   isCompiled?: boolean;
   compileStatus?: "idle" | "ok" | "error";
+  hasArrayInput?: boolean;
   detectedInputs?: DetectedInput[];
   inputOverrides?: Record<string, number[]>;
   matrixOverrides?: Record<string, number[][]>;
+  stringOverrides?: Record<string, string>;
   onOverrideChange?(name: string, values: number[]): void;
   onMatrixOverrideChange?(name: string, rows: number[][]): void;
+  onStringOverrideChange?(name: string, text: string): void;
 }
 
 export function TopBarActions({
@@ -191,50 +233,66 @@ export function TopBarActions({
   onDebug,
   isCompiled = false,
   compileStatus = "idle",
+  hasArrayInput = true,
   detectedInputs = [],
   inputOverrides = {},
   matrixOverrides = {},
+  stringOverrides = {},
   onOverrideChange,
   onMatrixOverrideChange,
+  onStringOverrideChange,
 }: TopBarActionsProps) {
   const hasDetected = detectedInputs.length > 0;
 
   return (
     <div className="topbar-actions">
-      {/* Input fields — shown once detected inputs are available, or after a successful compile */}
+      {/* Input fields — shown once detected inputs are available, or after a successful compile.
+          The main array field and any detected params (secondary arrays, matrices, scalars like
+          target/k) are independent inputs and render side by side, not as alternatives — hiding
+          the array field whenever any other param was detected left the primary array uneditable. */}
       {(isCompiled || hasDetected) && (
-        hasDetected ? (
-          <div className="topbar-actions__detected-inputs">
-            {detectedInputs.map((di) =>
-              di.kind === "matrix" ? (
-                <MatrixInputField
-                  key={di.name}
-                  di={di}
-                  committedRows={matrixOverrides[di.name] ?? di.rows ?? []}
-                  onMatrixOverrideChange={onMatrixOverrideChange}
-                />
-              ) : (
-                <DetectedInputField
-                  key={di.name}
-                  di={di}
-                  committed={inputOverrides[di.name] ?? di.values}
-                  onOverrideChange={onOverrideChange}
-                />
-              )
-            )}
-          </div>
-        ) : (
-          <div className="topbar-actions__array-input" title="Input array (comma-separated integers)">
-            <span className="material-symbols-outlined topbar-actions__array-icon">data_array</span>
-            <input
-              className="topbar-actions__array-field"
-              value={inputArrayRaw}
-              onChange={(e) => onInputArrayChange?.(e.target.value)}
-              placeholder="4, 2, 7, 1"
-              spellCheck={false}
-            />
-          </div>
-        )
+        <>
+          {hasArrayInput && (
+            <div className="topbar-actions__array-input" title="Input array (comma-separated integers)">
+              <span className="material-symbols-outlined topbar-actions__array-icon">data_array</span>
+              <input
+                className="topbar-actions__array-field"
+                value={inputArrayRaw}
+                onChange={(e) => onInputArrayChange?.(e.target.value)}
+                placeholder="4, 2, 7, 1"
+                spellCheck={false}
+              />
+            </div>
+          )}
+          {hasDetected && (
+            <div className="topbar-actions__detected-inputs">
+              {detectedInputs.map((di) =>
+                di.kind === "matrix" ? (
+                  <MatrixInputField
+                    key={di.name}
+                    di={di}
+                    committedRows={matrixOverrides[di.name] ?? di.rows ?? []}
+                    onMatrixOverrideChange={onMatrixOverrideChange}
+                  />
+                ) : di.kind === "string" ? (
+                  <StringInputField
+                    key={di.name}
+                    di={di}
+                    committed={stringOverrides[di.name] ?? di.text ?? ""}
+                    onStringOverrideChange={onStringOverrideChange}
+                  />
+                ) : (
+                  <DetectedInputField
+                    key={di.name}
+                    di={di}
+                    committed={inputOverrides[di.name] ?? di.values}
+                    onOverrideChange={onOverrideChange}
+                  />
+                )
+              )}
+            </div>
+          )}
+        </>
       )}
 
       <div className="topbar-actions__divider" />
