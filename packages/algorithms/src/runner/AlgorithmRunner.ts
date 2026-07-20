@@ -40,6 +40,7 @@ function buildViz(
         headerText: has("target") ? `nums · target = ${vars.target}` : undefined,
         captionKind,
         widgets,
+        aggregates: has("pair") ? { pair: vars.pair as string } : undefined,
         pointerRoles,
       };
     }
@@ -109,6 +110,18 @@ function buildViz(
         pointerRoles,
       };
     }
+    case "LinearSearch": {
+      const found = num(vars.found);
+      return {
+        version: 1,
+        headerText: has("target") ? `target = ${vars.target}` : undefined,
+        captionKind,
+        aggregates: found !== undefined
+          ? { "found at": found >= 0 ? found : "not found" }
+          : undefined,
+        pointerRoles,
+      };
+    }
     case "Kadane": {
       return {
         version: 1,
@@ -142,7 +155,7 @@ function actionHighlights(opType: string, aId?: string, bId?: string): Highlight
 }
  
 export class AlgorithmRunner {
-  run(algorithm: IAlgorithm, initial: Entry<number>[]): readonly Step[] {
+  run(algorithm: IAlgorithm, initial: Entry<number>[], params?: Readonly<Record<string, number>>): readonly Step[] {
     const dsType = algorithm.descriptor.supportedDS;
     const seed = dsType === "array" ? initial : [];
     const collection = new RuntimeFactory().create(dsType, seed);
@@ -219,7 +232,42 @@ export class AlgorithmRunner {
       setVar: (name: string, value: unknown) => { currentVars[name] = value; },
     };
 
-    algorithm.run(initial, ctx);
+    algorithm.run(initial, ctx, params);
+
+    // Final step: once the algorithm has produced all its real steps, add one
+    // more that summarizes the result — either the algorithm's tracked
+    // aggregates (max len, found at, ...) or, when there are none, the
+    // collection's final contents (e.g. the sorted array).
+    if (steps.length > 0) {
+      const finalViz = buildViz(algorithm.descriptor.name, currentVars, []);
+      const aggregateEntries = Object.entries(finalViz?.aggregates ?? {});
+      const entries = collection.entries();
+      const formatValue = (v: unknown): string =>
+        typeof v === "number" ? String(v)
+        : v && typeof v === "object" && "key" in v && "value" in v
+          ? `${(v as { key: unknown }).key}:${(v as { value: unknown }).value}`
+          : String(v);
+      const message = aggregateEntries.length > 0
+        ? `Result — ${aggregateEntries.map(([k, v]) => `${k}: ${v}`).join(", ")}`
+        : `Result: [${entries.map((e) => formatValue(e.value)).join(", ")}]`;
+      const fallbackId = entries[0]?.id ?? "n0";
+      const frame = callStack.current();
+      const { __captionKind, ...visibleVars } = currentVars;
+      steps.push(
+        stepBuilder.build({
+          action: { type: "Compare", a: fallbackId, b: fallbackId },
+          collection,
+          stats,
+          lineRef: { line: steps[steps.length - 1].lineRef.line, frameId: frame?.frameId },
+          pointers: [],
+          highlight: [],
+          message,
+          variables: { ...visibleVars },
+          viz: { version: 1, captionKind: "hit" },
+        })
+      );
+    }
+
     return steps;
   }
 }

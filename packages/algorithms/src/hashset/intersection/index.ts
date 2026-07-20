@@ -18,16 +18,20 @@ export class Intersection implements IAlgorithm {
     const mid = Math.ceil(initial.length / 2);
     const setA = initial.slice(0, mid);
     const setB = initial.slice(mid);
+    ctx.setVar("mid", mid);
 
     const idForValue = new Map<number, string>();
     for (const { id, value } of setA) {
+      ctx.setVar("value", value);
       if (idForValue.has(value)) continue;
       ctx.emit({ type: "Insert", id, value }, 6, { message: `Insert ${value} from A` });
       idForValue.set(value, id);
     }
 
     let count = 0;
+    ctx.setVar("intersectionCount", count);
     for (const { id, value } of setB) {
+      ctx.setVar("value", value);
       const aId = idForValue.get(value);
       if (aId === undefined) continue; // not in A — nothing to visualize without inserting
       ctx.emit(
@@ -42,8 +46,8 @@ export class Intersection implements IAlgorithm {
         { pointers: [{ label: "i", targetId: id }], message: `Confirm ${value} in A and B` }
       );
       count += 1;
+      ctx.setVar("intersectionCount", count);
     }
-    ctx.setVar("intersectionCount", count);
     ctx.popFrame();
   }
 }

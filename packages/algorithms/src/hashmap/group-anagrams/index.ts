@@ -20,6 +20,9 @@ export class GroupAnagrams implements IAlgorithm {
       const bucket = ((value % 10) + 10) % 10; // normalize negative values
       const next = (counts.get(bucket) ?? 0) + 1;
       counts.set(bucket, next);
+      ctx.setVar("value", value);
+      ctx.setVar("bucket", bucket);
+      ctx.setVar("groups", counts.size);
       const bucketId = `bucket_${bucket}`;
       ctx.emit(
         { type: "Insert", id: bucketId, value: { key: String(bucket), value: next } },

@@ -18,10 +18,15 @@ export class Kadane implements IAlgorithm {
     let maxSum = currentSum;
     let start = 0;
     ctx.setVar("maxSum", maxSum);
+    ctx.setVar("currentSum", currentSum);
+    ctx.setVar("start", start);
 
     for (let i = 1; i < initial.length; i++) {
       if (currentSum < 0) { currentSum = initial[i].value; start = i; }
       else { currentSum += initial[i].value; }
+      ctx.setVar("i", i);
+      ctx.setVar("currentSum", currentSum);
+      ctx.setVar("start", start);
       ctx.emit(
         { type: "Compare", aId: initial[start].id, bId: initial[i].id },
         8,

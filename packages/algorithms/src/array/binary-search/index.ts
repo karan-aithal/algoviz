@@ -12,10 +12,12 @@ export class BinarySearch implements IAlgorithm {
     supportsRecursion: false,
   };
 
-  run(initial: Entry<number>[], ctx: AlgorithmRunContext): void {
+  run(initial: Entry<number>[], ctx: AlgorithmRunContext, params?: Readonly<Record<string, number>>): void {
     if (initial.length === 0) return;
     ctx.pushFrame("binarySearch");
-    const target = initial[Math.floor(initial.length / 2)].value;
+    // Deterministic default: guarantees a hit. A user-supplied target overrides
+    // this (may not find a match — that's expected, mirrors real binary search).
+    const target = params?.target ?? initial[Math.floor(initial.length / 2)].value;
     ctx.setVar("target", target);
 
     let left = 0;
@@ -24,6 +26,13 @@ export class BinarySearch implements IAlgorithm {
       const mid = (left + right) >> 1;
       const midVal = initial[mid].value;
       const outcome = midVal === target ? "hit" : midVal < target ? "go right" : "go left";
+      ctx.setVar("left", left);
+      ctx.setVar("right", right);
+      ctx.setVar("mid", mid);
+      ctx.setVar("midVal", midVal);
+      ctx.setVar("outcome", outcome);
+      // Set before emit (not after) so a hit's own step actually carries foundIndex.
+      if (midVal === target) ctx.setVar("foundIndex", mid);
       ctx.setVar("__captionKind", outcome === "hit" ? "hit" : "shrink");
       ctx.emit(
         { type: "Compare", aId: initial[left].id, bId: initial[right].id },
@@ -37,7 +46,7 @@ export class BinarySearch implements IAlgorithm {
           message: `mid=${midVal} target=${target}: ${outcome}`,
         }
       );
-      if (midVal === target) { ctx.setVar("foundIndex", mid); break; }
+      if (midVal === target) break;
       if (midVal < target) left = mid + 1; else right = mid - 1;
     }
     ctx.popFrame();

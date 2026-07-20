@@ -17,6 +17,8 @@ export interface AlgorithmRunContext {
  
 export interface IAlgorithm {
   readonly descriptor: IAlgorithmDescriptor;
-  run(initial: Entry<number>[], ctx: AlgorithmRunContext): void;
+  // params: user-editable scalar inputs (e.g. target for two-sum, k for top-k-frequent).
+  // Algorithms that need one fall back to a deterministic self-derived default when omitted.
+  run(initial: Entry<number>[], ctx: AlgorithmRunContext, params?: Readonly<Record<string, number>>): void;
 }
  

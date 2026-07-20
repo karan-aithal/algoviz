@@ -15,17 +15,22 @@ export class LongestConsecutive implements IAlgorithm {
     ctx.pushFrame("longestConsecutive");
     const idForValue = new Map<number, string>();
     for (const { id, value } of initial) {
+      ctx.setVar("value", value);
       if (idForValue.has(value)) continue; // dedup by value first
       ctx.emit({ type: "Insert", id, value }, 5, { message: `Insert ${value}` });
       idForValue.set(value, id);
     }
 
     let best = 0;
+    ctx.setVar("longest", best);
     for (const [value, id] of idForValue) {
+      ctx.setVar("value", value);
       if (idForValue.has(value - 1)) continue; // not a chain start
       let length = 1;
       let currentId = id;
       let currentValue = value;
+      ctx.setVar("length", length);
+      ctx.setVar("currentValue", currentValue);
       while (idForValue.has(currentValue + 1)) {
         const nextId = idForValue.get(currentValue + 1)!;
         ctx.emit(
@@ -36,6 +41,8 @@ export class LongestConsecutive implements IAlgorithm {
         currentId = nextId;
         currentValue += 1;
         length += 1;
+        ctx.setVar("length", length);
+        ctx.setVar("currentValue", currentValue);
       }
       if (length > best) { best = length; ctx.setVar("longest", best); }
     }

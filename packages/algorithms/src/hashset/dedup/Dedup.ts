@@ -15,6 +15,7 @@ export class Dedup implements IAlgorithm {
     ctx.pushFrame("dedup");
     const firstIdForValue = new Map<number, string>();
     for (const { id, value } of initial) {
+      ctx.setVar("value", value);
       const existingId = firstIdForValue.get(value);
       if (existingId !== undefined) {
         ctx.emit(

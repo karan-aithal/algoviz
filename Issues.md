@@ -1,3 +1,45 @@
+1. pressing comile after changing selected file doesnt change the required input type, required for current file
+
+2. clicking on errors in error tab needs to highlight to the line and file , where the error is present
+
+3. code containing comma operator when initializing, multiple variables of the same type , throws an error, 
+
+4. matrix input [[1,2,3],[4,5,6],[7,8,9]] , is treated as an array. any suggestion on how matrix can be inputted 
+
+
+5. when adding input and clicking on compile for two sum , check if it will occur for any other files, including custom upload files as well
+
+
+6. exapnd and dropdown arrows explorer , dont work as expected
+, new file and new folder in explorer have the same icon , fix it
+================== 
+7. keep built- in algos dropdown closed instead of open 
+
+8. Allow adjusting the editor , explorer, and visualizer panels , width , similar to codediveUI, including the design it has 
+
+9. Concept , time space, variables panel and call stack panels on the right most same as codediveUI , merginng with existing fucntionality if it exists.
+
+10. if required, move inputs to below code editor , similar to code dive ui
+
+11. Fix floating playback bar sue styles similar to coddive ui class--flex items-center gap-4 select-none
+
+
+
+react-dom_client.js?v=41b76a7c:3539 Uncaught Error: Objects are not valid as a React child (found: object with keys {key, value}). If you meant to render a collection of children, use an array instead.
+<span>		
+(anonymous)	@	SceneRendererHost.tsx:90
+ArrayWidget	@	SceneRendererHost.tsx:79
+<ArrayWidget>		
+(anonymous)	@	SceneRendererHost.tsx:434
+<SceneRendererHost>		
+(anonymous)	@	ScenePanel.tsx:19
+<ScenePanel>		
+(anonymous)	@	App.tsx:197
+<App>		
+(anonymous)	@	main.tsx:8
+
+6. 
+
 // C++ program for the above approach
 
 #include <bits/stdc++.h>

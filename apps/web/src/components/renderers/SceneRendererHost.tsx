@@ -298,11 +298,14 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
 
   // Code overlay removed — will be separate floating window later
 
-  // Extract array entries from dsSnapshot
+  // Extract array entries from dsSnapshot. Gated to primaryType === "array" —
+  // hashmap/hashset primary snapshots also have an `entries` array, but their
+  // entry.value shape (a {key,value} object, or a plain number meant for a
+  // set widget) is not an ArrayEntry and must not flow into ArrayWidget.
   type AnySnap = { type: string; entries: ArrayEntry[] };
   const snap    = (step?.dsSnapshot as unknown) as AnySnap | undefined;
-  const entries = snap?.entries ?? [];
   const primaryType = (step?.dsSnapshot as { type?: string } | undefined)?.type;
+  const entries = primaryType === "array" ? (snap?.entries ?? []) : [];
 
   const highlights = step?.highlight ?? [];
   const pointers   = step?.pointers ?? [];
