@@ -6,17 +6,28 @@ export interface VirtualFile {
   name: string;
   content: string;
   isBuiltIn: boolean;
+  folderId?: string | null;
+}
+
+export interface VirtualFolder {
+  id: string;
+  name: string;
 }
 
 interface FileStoreState {
   files: VirtualFile[];
+  folders: VirtualFolder[];
   activeFileId: string | null;
 
   openFile(id: string): void;
-  createFile(name: string, content?: string): string; // returns new id
+  createFile(name: string, content?: string, folderId?: string | null): string; // returns new id
+  createFolder(name: string): string; // returns new id
   updateFile(id: string, content: string): void;
   deleteFile(id: string): void;
   renameFile(id: string, newName: string): void;
+  renameFolder(id: string, newName: string): void;
+  deleteFolder(id: string): void; // moves contained files to root, no data loss
+  moveFile(id: string, folderId: string | null): void;
 }
 
 // ── Built-in C++ source templates ────────────────────────────────────────────
@@ -117,17 +128,17 @@ const LINEAR_SEARCH_CPP = `int linearSearch(int arr[], int n, int target) {
   return -1; // Not found
 }`;
 
-const TWO_SUM_CPP = `int twoSum(int nums[], int n, int target) {
+const TWO_SUM_CPP = `vector<int> twoSum(int nums[], int n, int target) {
   // hashmap: value -> index, one pass
   unordered_map<int, int> seen;
   for (int i = 0; i < n; i++) {
     int complement = target - nums[i];
     if (seen.count(complement)) {
-      return i; // match found at index i
+      return {seen[complement], i}; // indices of the matching pair
     }
     seen[nums[i]] = i;
   }
-  return -1;
+  return {};
 }`;
 
 const DEDUP_CPP = `void dedup(int nums[], int n) {
@@ -151,39 +162,38 @@ const LONGEST_CONSECUTIVE_CPP = `int longestConsecutive(int nums[], int n) {
   return best;
 }`;
 
-const INTERSECTION_CPP = `int intersection(int nums[], int n) {
+const INTERSECTION_CPP = `vector<int> intersection(int nums[], int n) {
   // first half = set A, second half checked against it
   int mid = (n + 1) / 2;
   unordered_set<int> setA(nums, nums + mid);
-  int count = 0;
+  vector<int> result;
   for (int i = mid; i < n; i++) {
-    if (setA.count(nums[i])) count++;
+    if (setA.count(nums[i])) result.push_back(nums[i]);
   }
-  return count;
+  return result;
 }`;
 
-const TOP_K_FREQUENT_CPP = `int topKFrequent(int nums[], int n, int k) {
+const TOP_K_FREQUENT_CPP = `vector<int> topKFrequent(int nums[], int n, int k) {
   unordered_map<int, int> counts;
   for (int i = 0; i < n; i++) counts[nums[i]]++;
-  // track the single most frequent value
-  int best = nums[0], bestCount = 0;
-  for (auto& entry : counts) {
-    if (entry.second > bestCount) {
-      best = entry.first;
-      bestCount = entry.second;
-    }
-  }
-  return best;
+  // sort by frequency, take top k
+  vector<pair<int,int>> sorted(counts.begin(), counts.end());
+  sort(sorted.begin(), sorted.end(), [](auto& a, auto& b) { return a.second > b.second; });
+  vector<int> result;
+  for (int i = 0; i < k && i < (int)sorted.size(); i++) result.push_back(sorted[i].first);
+  return result;
 }`;
 
-const GROUP_ANAGRAMS_CPP = `int groupAnagrams(int nums[], int n) {
+const GROUP_ANAGRAMS_CPP = `vector<vector<int>> groupAnagrams(int nums[], int n) {
   // numeric stand-in: bucket by value % 10
-  unordered_map<int, int> buckets;
+  unordered_map<int, vector<int>> buckets;
   for (int i = 0; i < n; i++) {
     int bucket = ((nums[i] % 10) + 10) % 10;
-    buckets[bucket]++;
+    buckets[bucket].push_back(nums[i]);
   }
-  return buckets.size(); // number of distinct buckets
+  vector<vector<int>> groups;
+  for (auto& entry : buckets) groups.push_back(entry.second);
+  return groups; // one group per bucket
 }`;
 
 const SLIDING_WINDOW_CPP = `int slidingWindow(int nums[], int n) {
@@ -245,19 +255,27 @@ const BUILT_IN_FILES: VirtualFile[] = [
 // ── Store ─────────────────────────────────────────────────────────────────────
 
 let userFileCounter = 1;
+let userFolderCounter = 1;
 
 export const useFileStore = create<FileStoreState>()(
   persist(
     (set, _get) => ({
       files: BUILT_IN_FILES,
+      folders: [],
       activeFileId: "builtin-bubble",
 
       openFile: (id) => set({ activeFileId: id }),
 
-      createFile: (name, content = "") => {
+      createFile: (name, content = "", folderId = null) => {
         const id = `user-${Date.now()}-${userFileCounter++}`;
-        set((s) => ({ files: [...s.files, { id, name, content, isBuiltIn: false }] }));
+        set((s) => ({ files: [...s.files, { id, name, content, isBuiltIn: false, folderId }] }));
         set({ activeFileId: id });
+        return id;
+      },
+
+      createFolder: (name) => {
+        const id = `folder-${Date.now()}-${userFolderCounter++}`;
+        set((s) => ({ folders: [...s.folders, { id, name }] }));
         return id;
       },
 
@@ -278,12 +296,29 @@ export const useFileStore = create<FileStoreState>()(
         set((s) => ({
           files: s.files.map((f) => (f.id === id ? { ...f, name: newName } : f)),
         })),
+
+      renameFolder: (id, newName) =>
+        set((s) => ({
+          folders: s.folders.map((fo) => (fo.id === id ? { ...fo, name: newName } : fo)),
+        })),
+
+      deleteFolder: (id) =>
+        set((s) => ({
+          folders: s.folders.filter((fo) => fo.id !== id),
+          files: s.files.map((f) => (f.folderId === id ? { ...f, folderId: null } : f)),
+        })),
+
+      moveFile: (id, folderId) =>
+        set((s) => ({
+          files: s.files.map((f) => (f.id === id ? { ...f, folderId } : f)),
+        })),
     }),
     {
       name: "algoviz-files",
       // Only persist user-created files (built-ins are always regenerated)
       partialize: (s) => ({
         files: s.files.filter((f) => !f.isBuiltIn),
+        folders: s.folders,
         activeFileId: s.activeFileId,
       }),
       merge: (persisted: unknown, current) => {
@@ -294,6 +329,7 @@ export const useFileStore = create<FileStoreState>()(
             ...BUILT_IN_FILES,
             ...((p.files as VirtualFile[]) ?? []),
           ],
+          folders: (p.folders as VirtualFolder[]) ?? [],
           activeFileId: p.activeFileId ?? "builtin-bubble",
         };
       },

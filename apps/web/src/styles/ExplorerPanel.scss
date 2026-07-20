@@ -48,6 +48,12 @@
       background: rgba(245, 166, 35, 0.08);
       color: $accent;
     }
+
+    &--drop-target {
+      background: rgba(245, 166, 35, 0.16);
+      outline: 1px dashed $accent;
+      outline-offset: -1px;
+    }
   }
 
   &__folder-icon {
@@ -74,12 +80,29 @@
     display: flex;
     gap: 2px;
     margin-left: auto;
-    opacity: 0;
-    transition: opacity 0.15s;
   }
-  &__header:hover &__header-actions { opacity: 1; }
 
   &__icon-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: $radius;
+    cursor: pointer;
+    color: $fg-dim;
+    &:hover { background: $bg-2; color: $fg; }
+    .material-symbols-outlined { font-size: 20px; }
+  }
+
+  &__row-actions {
+    display: flex;
+    gap: 1px;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  &__row-btn {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -89,29 +112,7 @@
     cursor: pointer;
     color: $fg-dim;
     &:hover { background: $bg-2; color: $fg; }
-    .material-symbols-outlined { font-size: 16px; }
-  }
-
-  &__row-actions {
-    display: flex;
-    gap: 1px;
-    opacity: 0;
-    margin-left: auto;
-    flex-shrink: 0;
-  }
-  &__row:hover &__row-actions { opacity: 1; }
-
-  &__row-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    border-radius: $radius;
-    cursor: pointer;
-    color: $fg-dim;
-    &:hover { background: $bg-2; color: $fg; }
-    .material-symbols-outlined { font-size: 14px; }
+    .material-symbols-outlined { font-size: 18px; }
   }
 
   &__rename-input {
