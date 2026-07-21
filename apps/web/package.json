@@ -13,8 +13,6 @@
     "@algoviz/algorithms": "workspace:*",
     "@algoviz/core": "workspace:*",
     "@algoviz/parser": "workspace:*",
-    "@algoviz/renderer": "workspace:*",
-    "@algoviz/scene": "workspace:*",
     "@algoviz/shared": "workspace:*",
     "@monaco-editor/react": "^4.7.0",
     "react": "^19.2.7",

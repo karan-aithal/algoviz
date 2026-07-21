@@ -229,12 +229,6 @@ importers:
       '@algoviz/parser':
         specifier: workspace:*
         version: link:../../packages/parser
-      '@algoviz/renderer':
-        specifier: workspace:*
-        version: link:../../packages/renderer
-      '@algoviz/scene':
-        specifier: workspace:*
-        version: link:../../packages/scene
       '@algoviz/shared':
         specifier: workspace:*
         version: link:../../packages/shared
