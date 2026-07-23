@@ -35,8 +35,8 @@ export class Environment {
     const vars: Record<string, unknown> = {};
     for (const scope of this.scopes) {
       for (const [name, val] of scope) {
-        if (val.type === "int" || val.type === "bool") {
-          vars[name] = val.type === "int" ? val.v : val.v;
+        if (val.type === "int" || val.type === "bool" || val.type === "str") {
+          vars[name] = val.v;
         }
       }
     }

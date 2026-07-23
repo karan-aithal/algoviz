@@ -64,11 +64,34 @@
   }
 
   &__explorer {
-    width: $sidebar-width;
     flex-shrink: 0;
     background: $sidebar-bg;
     border-right: 1px solid $border;
     overflow-y: auto;
+  }
+
+  &__divider {
+    flex-shrink: 0;
+    width: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: col-resize;
+    user-select: none;
+    z-index: 10;
+  }
+
+  &__divider-bar {
+    width: 3px;
+    height: 40px;
+    border-radius: 999px;
+    background: $border;
+    transition: background-color 150ms ease;
+  }
+
+  &__divider:hover &__divider-bar,
+  &__divider:active &__divider-bar {
+    background: rgba($accent, 0.6);
   }
 
   &__center {
@@ -80,22 +103,31 @@
   }
 
   &__editor {
-    flex: 1 1 45%;
+    flex: 1;
     min-width: 280px;
+    min-height: 0;
     background: $editor-bg;
     overflow: auto;
     display: flex;
     flex-direction: column;
+    gap: $sp-md;
+    padding: $sp-md;
+  }
 
-    &:not(:only-child) {
-      border-right: 1px solid $border;
-    }
+  &__editor-card {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: $surface-container-low;
+    border: 1px solid $border;
+    border-radius: $radius;
   }
 
   &__canvas {
-    flex: 1 1 55%;
+    flex: 1;
     min-width: 280px;
     background: $bg;
+    border-left: 1px solid $border;
     position: relative;
     overflow: hidden;
   }

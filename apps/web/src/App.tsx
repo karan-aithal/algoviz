@@ -74,6 +74,7 @@ export function App() {
     setInputOverrides({});
     setMatrixOverrides({});
     setStringOverrides({});
+    setInputArrayRaw("");
     setHasArrayInput(true);
     setIsCompiled(false);
     setCompileStatus("idle");

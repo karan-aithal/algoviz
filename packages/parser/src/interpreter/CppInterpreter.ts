@@ -94,6 +94,8 @@ export class CppInterpreter {
 
   /** cin/input overrides: varName → values to inject on cin >> varName */
   private cinOverrides = new Map<string, number[]>();
+  /** cin/input overrides for std::string vars: varName → text to inject on cin >> varName */
+  private cinStringOverrides = new Map<string, string>();
   /** Lines captured from cout << ... statements and function return values */
   private outputLines: string[] = [];
   /** Call tree nodes for recursion tree visualisation */
@@ -133,6 +135,12 @@ export class CppInterpreter {
     if (cinOverrides) {
       for (const [name, vals] of Object.entries(cinOverrides)) {
         this.cinOverrides.set(name, vals);
+      }
+    }
+    this.cinStringOverrides.clear();
+    if (stringOverrides) {
+      for (const [name, text] of Object.entries(stringOverrides)) {
+        this.cinStringOverrides.set(name, text);
       }
     }
     this.functionRegistry.clear();
@@ -366,14 +374,17 @@ export class CppInterpreter {
     const mainFn = program.functions.find(f => f.name === "main");
     if (!mainFn) return [];
 
-    // Pass 1: collect all variable declarations (name → isVector flag)
+    // Pass 1: collect all variable declarations (name → isVector/isString flag)
     const vectorVars = new Set<string>();
+    const stringVars = new Set<string>();
     const scalarVars = new Map<string, number>();      // name → value if initialised
     const arrayVars  = new Map<string, number[]>();    // name → values if initialised
+    const stringInitVars = new Map<string, string>();  // name → text if initialised
 
     for (const s of mainFn.body.body) {
       if (s.kind !== "VarDeclStmt") continue;
       const isVec = s.typeSpec?.isVector ?? false;
+      const isStr = s.typeSpec?.isString ?? false;
       for (const d of s.declarators) {
         try {
           if (Array.isArray(d.init) && d.init.length > 0) {
@@ -385,6 +396,11 @@ export class CppInterpreter {
           } else if (isVec) {
             // uninitialized vector — may be populated via cin
             vectorVars.add(d.name);
+          } else if (isStr && d.init && !Array.isArray(d.init) && d.init.kind === "StringLiteral") {
+            stringInitVars.set(d.name, d.init.value);
+          } else if (isStr) {
+            // uninitialized string — may be populated via cin
+            stringVars.add(d.name);
           } else if (d.init && !Array.isArray(d.init) && d.init.kind === "NumLiteral") {
             scalarVars.set(d.name, d.init.value);
           } else if (d.init && !Array.isArray(d.init)) {
@@ -422,12 +438,21 @@ export class CppInterpreter {
     for (const [name, val] of scalarVars) {
       if (!added.has(name)) { inputs.push({ name, kind: "scalar", values: [val] }); added.add(name); }
     }
+    // Initialised strings
+    for (const [name, text] of stringInitVars) {
+      if (!added.has(name)) { inputs.push({ name, kind: "string", values: [], text }); added.add(name); }
+    }
     // cin-injected variables (in order they appear in cin >> chain)
     for (const name of cinVarOrder) {
       if (added.has(name)) continue;
-      // Determine kind: vector var → array, otherwise scalar
-      const kind = vectorVars.has(name) ? "array" : "scalar";
-      inputs.push({ name, kind, values: [] });  // empty values → user must fill in
+      // Determine kind: vector var → array, string var → string, otherwise scalar
+      if (vectorVars.has(name)) {
+        inputs.push({ name, kind: "array", values: [] });
+      } else if (stringVars.has(name)) {
+        inputs.push({ name, kind: "string", values: [], text: "" });
+      } else {
+        inputs.push({ name, kind: "scalar", values: [] });  // empty values → user must fill in
+      }
       added.add(name);
     }
 
@@ -847,12 +872,24 @@ export class CppInterpreter {
       const varName = target.kind === "Identifier" ? target.name : null;
       if (!varName) continue;
 
+      // Check if the variable is an array or std::string in the environment
+      let isArrayVar = false;
+      let isStringVar = false;
+      try {
+        const v = this.env.get(varName);
+        isArrayVar = v?.type === "array";
+        isStringVar = v?.type === "str";
+      } catch { /* not yet defined */ }
+
+      if (isStringVar) {
+        const text = this.cinStringOverrides.get(varName) ?? "";
+        this.env.set(varName, strVal(text));
+        this.pushOp("write", [], `cin >> ${varName} = "${text}"`, root.line);
+        continue;
+      }
+
       const override = this.cinOverrides.get(varName);
       if (override !== undefined) {
-        // Check if the variable is an array/vector in the environment
-        let isArrayVar = false;
-        try { const v = this.env.get(varName); isArrayVar = v?.type === "array"; } catch { /* not yet defined */ }
-
         if (isArrayVar || override.length > 1) {
           // Inject as heap array (vector/array variable or multi-value override)
           const vals = override.length > 0 ? override : [0];

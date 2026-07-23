@@ -149,6 +149,23 @@ function MatrixWidget({
   );
 }
 
+function StringWidget({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="scene-host__string-widget">
+      <span className="scene-host__string-label">{label.toUpperCase()}</span>
+      <div className="scene-host__string-chars">
+        {text.length === 0 ? (
+          <span className="scene-host__array-empty">empty</span>
+        ) : (
+          [...text].map((ch, i) => (
+            <div key={i} className="scene-host__string-char">{ch}</div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
 function HashMapWidget({ label, pairs }: { label: string; pairs: HashMapPair[] }) {
   return (
     <div className="scene-host__widget scene-host__widget--map">
@@ -574,12 +591,16 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
           <div className="scene-host__variables-container">
             {Object.entries(variables)
               .filter(([key]) => !key.startsWith("__")) // Hide internal variables
-              .map(([key, value]) => (
-                <div key={key} className="scene-host__variable-card">
-                  <div className="scene-host__variable-label">{key.toUpperCase()}</div>
-                  <div className="scene-host__variable-value">{String(value)}</div>
-                </div>
-              ))}
+              .map(([key, value]) =>
+                typeof value === "string" ? (
+                  <StringWidget key={key} label={key} text={value} />
+                ) : (
+                  <div key={key} className="scene-host__variable-card">
+                    <div className="scene-host__variable-label">{key.toUpperCase()}</div>
+                    <div className="scene-host__variable-value">{String(value)}</div>
+                  </div>
+                )
+              )}
           </div>
         )}
 
