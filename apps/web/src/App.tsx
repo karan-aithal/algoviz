@@ -3,7 +3,7 @@ import type { Entry } from "@algoviz/core/models/Entry";
 import { AppLayout } from "./components/layout/AppLayout";
 import { ActivityBar } from "./components/layout/ActivityBar";
 import { ExplorerPanel } from "./components/layout/ExplorerPanel";
-import { InspectorPanel } from "./components/layout/InspectorPanel";
+import { RightSidebar } from "./components/layout/RightSidebar";
 import { TopBarSelectors } from "./components/layout/TopBarSelectors";
 import { TopBarActions } from "./components/layout/TopBarActions";
 import { BottomDock } from "./components/layout/BottomDock";
@@ -14,7 +14,6 @@ import { CodeEditor } from "./components/panels/CodeEditor";
 import { ErrorPanel } from "./components/panels/ErrorPanel";
 import { StatisticsPanel } from "./components/panels/StatisticsPanel";
 import { TimelinePanel } from "./components/panels/TimelinePanel";
-import { VariablesPanel } from "./components/panels/VariablesPanel";
 import { ScenePanel } from "./components/renderers/ScenePanel";
 import { usePlaybackStore } from "./store/usePlaybackStore";
 import { useFileStore } from "./store/useFileStore";
@@ -253,11 +252,10 @@ export function App() {
             <SpeedControl engineRef={engineRef} />
           </ScenePanel>
         }
-        inspector={<InspectorPanel />}
+        inspector={<RightSidebar />}
         bottomDock={
           <BottomDock
             timeline={<TimelinePanel engineRef={engineRef} />}
-            variables={<VariablesPanel />}
             statistics={<StatisticsPanel />}
             liveStats={<StatisticsPanel />}
             errors={<ErrorPanel errors={compileErrors} onJumpToLine={jumpToLine} />}

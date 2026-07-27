@@ -375,51 +375,115 @@
   &__matrix-widget {
     display: flex;
     flex-direction: column;
-    gap: $sp-sm;
-    padding: $sp-md;
+    gap: $sp-md;
+    // Roomy, equal padding on all four sides so the grid sits centred in the card
+    padding: $sp-lg * 1.5;
     background: $surface-container-low;
     border: 1px solid $border;
     border-radius: 8px;
     min-width: 120px;
+    // The canvas is a flex row capped by the panel width, so widgets shrink by
+    // default and clip the grid. The canvas pans — let it overflow instead.
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
   }
 
-  &__matrix-rows {
-    display: flex;
-    flex-direction: column;
-    gap: $sp-xs;
-  }
-
-  &__matrix-row {
-    display: flex;
-    flex-direction: column;
+  &__matrix-grid {
+    display: grid;
     gap: 2px;
+    width: max-content;
   }
 
-  &__matrix-row-idx {
+  &__matrix-corner { width: 100%; }
+
+  &__matrix-idx {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
     font-family: $font-code;
     font-size: 9px;
     color: $fg-dim;
-    font-weight: 600;
-    margin-bottom: 2px;
-  }
+    transition: $transition;
 
-  &__matrix-cells {
-    display: flex;
-    gap: $sp-xs;
-  }
-
-  &__matrix-col-indices {
-    display: flex;
-    gap: $sp-xs;
-    > div {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      width: 32px;
-      font-family: $font-code;
-      font-size: 9px;
-      color: $fg-dim;
+    &--lit {
+      color: $accent;
+      font-weight: 700;
     }
+  }
+
+  &__matrix-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--matrix-cell);
+    background: $bg-2;
+    border: 1px solid $color-border;
+    border-radius: 3px;
+    font-family: $font-code;
+    font-size: $size-body-sm;
+    color: $fg;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    transition: $transition;
+
+    // Set-Matrix-Zeroes crosshair: the struck row/column of the active cell
+    &--cross {
+      background: rgba($accent, 0.09);
+      border-color: rgba($accent, 0.3);
+    }
+
+    // Spiral trail: cells already walked keep a faint tint
+    &--trail {
+      background: rgba(0, 199, 88, 0.1);
+      border-color: rgba(0, 199, 88, 0.28);
+    }
+
+    // Spiral walls: everything the shrinking boundary has excluded
+    &--outside {
+      opacity: 0.3;
+    }
+
+    &--wall-top    { border-top-color:    $yellow; border-top-width:    2px; }
+    &--wall-bottom { border-bottom-color: $yellow; border-bottom-width: 2px; }
+    &--wall-left   { border-left-color:   $yellow; border-left-width:   2px; }
+    &--wall-right  { border-right-color:  $yellow; border-right-width:  2px; }
+
+    &.scene-host__bar--compare {
+      background: rgba(250, 200, 0, 0.15);
+      border-color: $yellow;
+      color: $yellow;
+    }
+
+    &.scene-host__bar--swap,
+    &.scene-host__bar--error {
+      background: rgba(251, 44, 54, 0.15);
+      border-color: $red;
+      color: $red;
+    }
+
+    &.scene-host__bar--sorted {
+      background: rgba(0, 199, 88, 0.15);
+      border-color: $green;
+      color: $green;
+    }
+
+    &.scene-host__bar--active {
+      border-color: $accent;
+      box-shadow: 0 0 0 1px $accent;
+    }
+  }
+
+  &__matrix-order {
+    position: absolute;
+    top: 1px;
+    right: 2px;
+    font-size: 8px;
+    line-height: 1;
+    color: $fg-dim;
+    opacity: 0.75;
   }
 
   // ── Arrays column (primary + secondary arrays stacked vertically) ─────────

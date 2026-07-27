@@ -1,5 +1,10 @@
 import type { RuntimeValue } from "./Value";
 
+/** Expands a non-scalar value (array, matrix, map, ...) into plain display data.
+ *  Returns undefined to omit the variable. The interpreter owns this because
+ *  only it can reach the heap/hashmap storage the refs point into. */
+export type ValueResolver = (val: RuntimeValue) => unknown;
+
 export class Environment {
   private scopes: Map<string, RuntimeValue>[] = [new Map()];
 
@@ -30,13 +35,29 @@ export class Environment {
     return false;
   }
 
-  /** Collect all scalar (non-array) variables for the Variables panel */
-  snapshot(): Record<string, unknown> {
+  /** Collect all variables for the Variables panel. Scalars always; arrays,
+   *  matrices and maps only when a `resolve` is supplied to expand them. */
+  snapshot(resolve?: ValueResolver): Record<string, unknown> {
+    return this.snapshotRange(0, this.scopes.length, resolve);
+  }
+
+  /** Number of scopes currently on the stack (base scope + each push()). */
+  scopeDepth(): number {
+    return this.scopes.length;
+  }
+
+  /** Variables from scopes [start, end) — used to isolate a single call
+   *  frame's own locals (its param scope plus any nested block scopes) from
+   *  the frames above/below it, which stay on the stack while it's suspended. */
+  snapshotRange(start: number, end: number, resolve?: ValueResolver): Record<string, unknown> {
     const vars: Record<string, unknown> = {};
-    for (const scope of this.scopes) {
-      for (const [name, val] of scope) {
+    for (let i = Math.max(0, start); i < Math.min(end, this.scopes.length); i++) {
+      for (const [name, val] of this.scopes[i]) {
         if (val.type === "int" || val.type === "bool" || val.type === "str") {
           vars[name] = val.v;
+        } else if (resolve) {
+          const expanded = resolve(val);
+          if (expanded !== undefined) vars[name] = expanded;
         }
       }
     }

@@ -18,6 +18,12 @@ export interface RunningStats {
   readonly deletes: number;
 }
 
+export interface CallStackFrame {
+  readonly functionName: string;
+  readonly line: number;
+  readonly variables: Record<string, unknown>;
+}
+
 export interface Step {
   readonly stepId: Id;
   readonly lineRef: SourceLocation;
@@ -29,5 +35,6 @@ export interface Step {
   readonly isBreakpoint: boolean;
   readonly runningStats: RunningStats;
   readonly variables?: Record<string, unknown>;
+  readonly callStack?: readonly CallStackFrame[];
   readonly viz?: VizHints;
 }

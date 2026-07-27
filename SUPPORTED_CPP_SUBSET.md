@@ -42,6 +42,27 @@ heuristics (in priority order, first match wins per construct):
 All hints are optional — code that matches nothing renders exactly as it did
 before this feature existed.
 
+### 2D matrix overlays
+
+Every `vector<vector<T>>` — parameter or local — renders as a square grid with
+index gutters on the top and left edges. The grid is never scrolled or clipped —
+it always renders whole, and cells shrink (40px → 20px) as the column count
+grows so wide tables stay manageable; a grid wider than the panel is reached by
+panning or zooming the canvas. Three overlays stack on top of it, all driven by
+the live values in the current step (no annotation):
+
+- **Crosshair** — the row and column of the active cell get a faint wash, and
+  their index labels light up (Set Matrix Zeroes).
+- **Boundary walls** — when the step has a live quad of scalars named
+  `top`/`bottom`/`left`/`right` (also `t`/`b`/`l`/`r`,
+  `rowStart`/`rowEnd`/`colStart`/`colEnd`, `startRow`/`endRow`/`startCol`/`endCol`,
+  `rowBegin`/`rowEnd`/`colBegin`/`colEnd`, `up`/`down`/`left`/`right`) whose
+  values land inside the matrix, those four lines are drawn as thick edges and
+  everything outside them dims (Spiral Matrix).
+- **Visit trail** — visited cells keep a tint and a corner number giving the
+  order they were first touched. Suppressed when cells are revisited much more
+  than once on average, so dp fills stay unnumbered.
+
 ### Worked example: sliding window
 
 ```cpp

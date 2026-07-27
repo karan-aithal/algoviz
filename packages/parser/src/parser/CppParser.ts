@@ -18,6 +18,12 @@ const TYPE_KEYWORDS: TokenKind[] = [
   "KW_UNSIGNED", "KW_SIGNED",
 ];
 
+/** Storage-class / qualifier words the lexer emits as plain IDENTs */
+const DECL_MODIFIERS = ["static", "inline", "constexpr", "mutable", "virtual", "explicit"];
+
+/** Container types whose `T<...>(args)` temporaries are treated as constructor calls */
+const CONTAINER_CTORS = ["vector", "list", "deque", "array"];
+
 export class ParseError extends Error {
   readonly line: number;
   constructor(message: string, line: number) {
@@ -54,6 +60,8 @@ export class CppParser {
   /** True when the next tokens look like a qualified/template type starting with IDENT */
   private isIdentTypeStart(): boolean {
     if (this.peek().kind !== "IDENT") return false;
+    // static/constexpr/... prefix a declaration
+    if (DECL_MODIFIERS.includes(this.peek().value)) return true;
     const next = this.peek(1).kind;
     // std::vector, std::unordered_map etc.
     if (next === "SCOPE") return true;
@@ -83,8 +91,8 @@ export class CppParser {
     }
   }
 
-  /** Parse a class/struct body and return all public methods as FuncDecls */
-  private parseClassBody(): FuncDecl[] {
+  /** Parse a class/struct body: methods are returned, data members appended to `fields` */
+  private parseClassBody(fields: VarDeclStmt[]): FuncDecl[] {
     this.expect("LBRACE");
     const methods: FuncDecl[] = [];
     while (!this.check("RBRACE") && !this.isAtEnd()) {
@@ -99,6 +107,7 @@ export class CppParser {
         try {
           const decl = this.parseFuncOrGlobalVar();
           if (decl.kind === "FuncDecl") methods.push(decl as FuncDecl);
+          else fields.push(decl as VarDeclStmt);
         } catch {
           this.pos = saved;
           this.skipToRecovery();
@@ -135,7 +144,7 @@ export class CppParser {
           if (this.check("COLON")) {
             while (!this.isAtEnd() && !this.check("LBRACE")) this.advance();
           }
-          const classMethods = this.parseClassBody();
+          const classMethods = this.parseClassBody(globals);
           functions.push(...classMethods);
           this.match("SEMI"); continue;
         }
@@ -196,6 +205,11 @@ export class CppParser {
   private parseTypeSpec(): TypeSpec {
     let isConst = false;
     if (this.match("KW_CONST")) isConst = true;
+    // Skip static/inline/constexpr/... (lexed as IDENT), const may follow either side
+    while (this.peek().kind === "IDENT" && DECL_MODIFIERS.includes(this.peek().value)) {
+      this.advance();
+      if (this.match("KW_CONST")) isConst = true;
+    }
     // Skip unsigned/signed modifiers
     this.match("KW_UNSIGNED");
     this.match("KW_SIGNED");
@@ -610,8 +624,17 @@ export class CppParser {
       if (this.check("SCOPE")) {
         this.advance();
         const member = this.check("IDENT") ? this.advance().value : "";
+        // std::vector<int>(n, v) — drop template args so parsePostfix sees vector(n, v)
+        if (this.check("LT") && CONTAINER_CTORS.includes(member)) {
+          this.skipTemplateArgs();
+          return { kind: "Identifier", name: member, line } as Identifier;
+        }
         const obj: Identifier = { kind: "Identifier", name: tok.value, line };
         return { kind: "MemberExpr", object: obj, member, op: ".", line } as MemberExpr;
+      }
+      // vector<int>(n, v) temporary — same, without the std:: prefix
+      if (this.check("LT") && CONTAINER_CTORS.includes(tok.value)) {
+        this.skipTemplateArgs();
       }
       return { kind: "Identifier", name: tok.value, line } as Identifier;
     }

@@ -9,6 +9,7 @@ import type { MatrixRef } from "./Value";
 import { Environment } from "./Environment";
 import { Heap } from "./HeapArray";
 import type { VizHints, WidgetHint } from "@algoviz/core/models/VizHints";
+import type { CallStackFrame } from "@algoviz/core/models/Step";
 import type { VizProfile } from "../viz/VizProfile";
 import { emptyProfile } from "../viz/VizProfile";
 import { parseAnnotations } from "../viz/AnnotationParser";
@@ -26,7 +27,7 @@ export interface InterpretedOp {
   values:    number[];
   message:   string;
   variables: Record<string, unknown>;
-  callStack: string[];
+  callStack: CallStackFrame[];
   viz?:      VizHints;
 }
 
@@ -85,10 +86,16 @@ export class CppInterpreter {
   private primaryArray: string | null = null;
   private currentLine = 0;
   private frames: string[] = [];
+  /** Env scope-stack index where each frame's own locals begin (parallel to `frames`). */
+  private frameScopeStart: number[] = [];
+  /** Line each frame is currently at/suspended at (parallel to `frames`). */
+  private frameLine: number[] = [];
   private callDepth = 0;
   private functionRegistry = new Map<string, FuncDecl>();
   private pendingTmpName: string | null = null;
   private pendingTmpSrc:  { heapId: string; index: number; origValue: number; origEntryId: string } | null = null;
+  /** Current range-for element so body ops (empty indices) keep the cell highlighted. */
+  private rangeForCtx: { heapId: string; index: number } | null = null;
   /** HashMap storage: mapId → Map<key, value> */
   private hashmaps = new Map<string, Map<number, number>>();
 
@@ -106,8 +113,10 @@ export class CppInterpreter {
   private namedArrays:   Set<string>    = new Set();
   /** 2D matrix arrays: heapId → rows captured via push_back(arrayValue) */
   private matrix2D:      Map<string, number[][]> = new Map();
-  /** Parameter matrices (vector<vector<T>>& params) tracked for snapshots */
-  private matrixParamRefs: Map<string, MatrixRef> = new Map();
+  /** Counter for anonymous vector<T>(n, v) temporaries */
+  private tmpVecSeq = 0;
+  /** Every live matrix (params and locals) — snapshotted into each step */
+  private matrixRefs: Map<string, MatrixRef> = new Map();
 
   // ── Rich-viz hints (Plan B): built ONCE per run, stamped per step ──────────
   /** Static viz profile for the current run (heuristics + @viz annotations). */
@@ -130,7 +139,7 @@ export class CppInterpreter {
     this.callPathIds   = [];
     this.namedArrays.clear();
     this.matrix2D.clear();
-    this.matrixParamRefs.clear();
+    this.matrixRefs.clear();
     this.cinOverrides.clear();
     if (cinOverrides) {
       for (const [name, vals] of Object.entries(cinOverrides)) {
@@ -197,20 +206,27 @@ export class CppInterpreter {
 
     this.env = new Environment();
     this.env.push();
+    // Globals and class data members (e.g. `static const int MOD = 1e9 + 7;`) —
+    // defined before params so a param of the same name still wins.
+    for (const g of program.globals) {
+      try { this.execVarDecl(g); } catch { /* unsupported global initializer — skip */ }
+    }
     if (arrayParam?.name) this.env.define(arrayParam.name, { type: "array", heapId });
 
-    if (arrayParam?.name) {
-      // Classic (T[] arr, int n) pattern — first non-array param is the size
-      const sizeParam = scalarParams[0];
-      if (sizeParam?.name) this.env.define(sizeParam.name, intVal(inputValues.length));
-    } else {
-      // Scalar params: resolve each from cinOverrides, then inputValues positionally, then 0
-      scalarParams.forEach((p, i) => {
-        const override = this.cinOverrides.get(p.name!);
-        const val = override?.[0] ?? inputValues[i] ?? 0;
-        this.env.define(p.name!, intVal(val));
-      });
-    }
+    // Bind each scalar param to its argument value, resolved by NAME from the UI
+    // overrides — a scalar is just a function argument (k, target, ...), never
+    // silently reinterpreted as "the array size".
+    //   1. named override  (cinOverrides[name])         — the value the user typed
+    //   2. positional       (inputValues[i])            — scalar-only funcs (no array param)
+    //   3. array length      — legacy (T arr[], int n): a lone unset scalar beside an
+    //                          array defaults to the length so classic size params still work
+    const legacySizeFallback = !!arrayParam && scalarParams.length === 1;
+    scalarParams.forEach((p, i) => {
+      const override   = this.cinOverrides.get(p.name!)?.[0];
+      const positional = arrayParam ? undefined : inputValues[i];
+      const fallback   = legacySizeFallback ? inputValues.length : 0;
+      this.env.define(p.name!, intVal(override ?? positional ?? fallback));
+    });
 
     // Initialize std::string params from stringOverrides (UI text fields)
     for (const p of stringParams) {
@@ -236,12 +252,14 @@ export class CppInterpreter {
       }
       const matRef: MatrixRef = { type: "matrix", matrixId: p.name!, rowHeapIds };
       this.env.define(p.name!, matRef);
-      this.matrixParamRefs.set(p.name!, matRef);
+      this.matrixRefs.set(p.name!, matRef);
     }
 
     if (mainFn.name === "main") this.initMain(mainFn, heapId, inputValues, safeIds);
 
     this.frames = [mainFn.name];
+    this.frameScopeStart = [this.env.scopeDepth() - 1];
+    this.frameLine = [0];
     let returnValue: RuntimeValue | undefined;
     try {
       this.execBlock(mainFn.body.body);
@@ -251,14 +269,11 @@ export class CppInterpreter {
         this.pushOp("error", [], `Error: ${e instanceof Error ? e.message : String(e)}`);
       }
     } finally {
-      this.frames = [];
+      // Keep the entry frame so the final "Result" step still shows a call stack
+      // (its scope is popped, so it correctly reports no locals). `frames` is
+      // reset per run at the top of interpret().
       this.env.pop();
     }
-    // Final step: once the function body has finished, show what it returned.
-    if (returnValue && returnValue.type !== "void" && this.ops.length > 0) {
-      this.pushOp("return", [], `Result: ${this.runtimeValueToString(returnValue)}`, mainFn.body.line);
-    }
-
     const finalPrimary = (() => {
       if (this.primaryArray) return this.primaryArray;
       // Scalar-only function: auto-detect primaryArray as the most-operated heap array
@@ -279,6 +294,23 @@ export class CppInterpreter {
     const arr = this.heap.has(finalPrimary) ? this.heap.get(finalPrimary)
               : this.heap.has(heapId)       ? this.heap.get(heapId)
               : null;
+
+    // Hitting MAX_STEPS aborts execution mid-run, so the trace (and any "Result")
+    // would otherwise end silently on an arbitrary step. Say so instead.
+    if (this.opCount >= MAX_STEPS) {
+      this.opCount = 0; // let the note and the final step through the pushOp cap
+      this.pushOp("error", [], `Stopped after ${MAX_STEPS} steps — result incomplete. Shrink the input or loop bounds.`, mainFn.body.line);
+    }
+
+    // Final step for EVERY run: value-returning fn shows the return value; a void /
+    // fell-off-the-end fn (in-place rotate, sort, ...) shows the final array state.
+    if (this.ops.length > 0) {
+      if (returnValue && returnValue.type !== "void") {
+        this.pushOp("return", [], `Result: ${this.runtimeValueToString(returnValue)}`, mainFn.body.line);
+      } else if (arr) {
+        this.pushOp("return", [], `Result: [${arr.values.join(", ")}]`, mainFn.body.line, finalPrimary);
+      }
+    }
 
     // Build initialArray from the snapshot taken BEFORE execution.
     // Using the post-execution heap would show the final (e.g. sorted) state as the start.
@@ -372,6 +404,8 @@ export class CppInterpreter {
   /** Extract user-editable inputs from main()'s initial declarations */
   private extractDetectedInputs(program: Program): DetectedInput[] {
     const mainFn = program.functions.find(f => f.name === "main");
+    // Headless entry (no main): params are surfaced as inputs after execution
+    // (see the paramInputs block in interpret), which knows the primary array.
     if (!mainFn) return [];
 
     // Pass 1: collect all variable declarations (name → isVector/isString flag)
@@ -524,6 +558,21 @@ export class CppInterpreter {
         const vals = new Array(Math.max(0, size)).fill(0) as number[];
         this.heap.allocate(d.name, vals, vals.map((_, i) => `n${i}`));
         this.env.define(d.name, { type: "array", heapId: d.name });
+      } else if (stmt.typeSpec?.isMatrix && d.ctorArgs && d.ctorArgs.length >= 1) {
+        // vector<vector<int>> dp(rows, vector<int>(cols, fill))
+        const rowCount = Math.max(0, toNumber(this.evalExpr(d.ctorArgs[0])));
+        const proto    = d.ctorArgs.length >= 2 ? this.evalExpr(d.ctorArgs[1]) : undefined;
+        const protoVals = proto?.type === "array" && this.heap.has(proto.heapId)
+          ? this.heap.get(proto.heapId).values : [];
+        const rowHeapIds: string[] = [];
+        for (let r = 0; r < rowCount; r++) {
+          const id = `${d.name}_row${r}`;
+          rowHeapIds.push(id);
+          this.heap.allocate(id, [...protoVals], protoVals.map((_, c) => `${d.name}_${r}_${c}`));
+        }
+        const matRef: MatrixRef = { type: "matrix", matrixId: d.name, rowHeapIds };
+        this.env.define(d.name, matRef);
+        this.matrixRefs.set(d.name, matRef);
       } else if (stmt.typeSpec?.isVector) {
         // std::vector<int> v  or  std::vector<int> v = {1,2,3} via InitListExpr
         // or  std::vector<int> v(count, fillVal) via constructor args
@@ -599,7 +648,7 @@ export class CppInterpreter {
     this.env.push();
     // In matrix-only functions (no 1D primary array), skip the placeholder loop-check op.
     // Matrix cell compare/write ops generated during body execution carry the highlights.
-    const skipLoopCheckOp = this.primaryArray === null && this.matrixParamRefs.size > 0;
+    const skipLoopCheckOp = this.primaryArray === null && this.matrixRefs.size > 0;
     try {
       if (stmt.init) this.execStmt(stmt.init);
       while (true) {
@@ -626,6 +675,26 @@ export class CppInterpreter {
   private execRangeFor(stmt: RangeForStmt): void {
     // Evaluate the container expression to get its heapId
     const containerVal = this.evalExpr(stmt.container);
+    // for (auto& row : matrix) — bind the element to each row's array ref
+    if (containerVal.type === "matrix") {
+      this.env.push();
+      try {
+        for (const rowId of containerVal.rowHeapIds) {
+          this.env.push();
+          try {
+            this.env.define(stmt.elemName, { type: "array", heapId: rowId });
+            this.execStmt(stmt.body);
+          } catch (e) {
+            this.env.pop();
+            if (e instanceof BreakSignal)    break;
+            if (e instanceof ContinueSignal) continue;
+            throw e;
+          }
+          this.env.pop();
+        }
+      } finally { this.env.pop(); }
+      return;
+    }
     if (containerVal.type !== "array") return; // not a known array — skip silently
     const heapId = containerVal.heapId;
     if (!this.heap.has(heapId)) return;
@@ -633,8 +702,10 @@ export class CppInterpreter {
     const len = arr.values.length;
 
     this.env.push();
+    const prevCtx = this.rangeForCtx;
     try {
       for (let i = 0; i < len; i++) {
+        this.rangeForCtx = { heapId, index: i };
         this.pushOp("compare", [i], `range-for ${stmt.elemName}=${arr.values[i]}`, stmt.line, heapId);
         this.env.push();
         try {
@@ -648,11 +719,11 @@ export class CppInterpreter {
         }
         this.env.pop();
       }
-    } finally { this.env.pop(); }
+    } finally { this.rangeForCtx = prevCtx; this.env.pop(); }
   }
 
   private execWhile(stmt: WhileStmt): void {
-    const skipLoopCheckOp = this.primaryArray === null && this.matrixParamRefs.size > 0;
+    const skipLoopCheckOp = this.primaryArray === null && this.matrixRefs.size > 0;
     while (true) {
       // Push a header op so the while-line is highlighted each iteration
       const opsBefore = this.ops.length;
@@ -983,8 +1054,15 @@ export class CppInterpreter {
   private evalCall(expr: CallExpr): RuntimeValue {
     const callee = expr.callee;
 
+    // std::free_fn(...) parses as MemberExpr(object=std); route to free-function dispatch below,
+    // not the method branch (which would eval `std` as a container and return VOID).
+    const isStdNs = callee.kind === "MemberExpr"
+      && callee.object.kind === "Identifier"
+      && callee.object.name === "std"
+      && this.env.get("std") === undefined;
+
     // Method call: obj.method(args) or obj->method(args)
-    if (callee.kind === "MemberExpr") {
+    if (callee.kind === "MemberExpr" && !isStdNs) {
       const objVal  = this.evalExpr(callee.object);
       const method  = callee.member;
 
@@ -1046,6 +1124,8 @@ export class CppInterpreter {
         switch (method) {
           case "size": case "length": return intVal(this.heap.has(hid) ? this.heap.size(hid) : 0);
           case "empty": return boolVal(!this.heap.has(hid) || this.heap.size(hid) === 0);
+          case "begin": return intVal(0);
+          case "end":   return intVal(this.heap.has(hid) ? this.heap.size(hid) : 0);
           case "push_back": case "emplace_back": {
             if (expr.args.length > 0) {
               const argVal = this.evalExpr(expr.args[0]);
@@ -1136,6 +1216,15 @@ export class CppInterpreter {
     }
 
     const name = this.calleeName(callee);
+    // vector<T>(count, fill) temporary — parser strips the template args
+    if (name === "vector" || name === "std::vector") {
+      const count   = expr.args.length >= 1 ? Math.max(0, toNumber(this.evalExpr(expr.args[0]))) : 0;
+      const fillVal = expr.args.length >= 2 ? toNumber(this.evalExpr(expr.args[1])) : 0;
+      const tmpId   = `__vec${this.tmpVecSeq++}`;
+      const vals    = new Array(count).fill(fillVal) as number[];
+      this.heap.allocate(tmpId, vals, vals.map((_, i) => `${tmpId}_${i}`));
+      return { type: "array", heapId: tmpId };
+    }
     if (name === "swap" || name === "std::swap") {
       if (expr.args.length >= 2) {
         const ai = this.getArrayIndex(expr.args[0]);
@@ -1151,6 +1240,21 @@ export class CppInterpreter {
         const vb = this.evalExpr(expr.args[1]);
         this.setLValue(expr.args[0], vb);
         this.setLValue(expr.args[1], va);
+      }
+      return VOID;
+    }
+    if (name === "reverse" || name === "std::reverse") {
+      // std::reverse(first, last): iterators eval to indices, last is exclusive
+      const hid = this.findArrayHeapId(expr.args[0]) ?? this.findArrayHeapId(expr.args[1]);
+      if (hid && this.heap.has(hid)) {
+        let lo = toNumber(this.evalExpr(expr.args[0]));
+        let hi = toNumber(this.evalExpr(expr.args[1])) - 1;
+        while (lo < hi) {
+          this.heap.swap(hid, lo, hi);
+          const a = this.heap.get(hid);
+          this.pushOp("swap", [lo, hi], `Reverse: swap ${a.values[lo]}, ${a.values[hi]}`, expr.line, hid);
+          lo++; hi--;
+        }
       }
       return VOID;
     }
@@ -1173,6 +1277,18 @@ export class CppInterpreter {
     if (name === "isupper")  return boolVal(/[A-Z]/.test(String.fromCharCode(toNumber(this.evalExpr(expr.args[0])))));
     if (name.includes("printf") || name.includes("cout") || name.includes("endl") || name.includes("cout")) return VOID;
     return this.callUser(name, expr.args, expr.line);
+  }
+
+  /** Finds the array heapId referenced anywhere inside an iterator expression (nums.begin(), nums.end()+k, ...). */
+  private findArrayHeapId(e: Expr | undefined): string | undefined {
+    if (!e) return undefined;
+    try { const v = this.evalExpr(e); if (v.type === "array") return v.heapId; } catch { /* keep descending */ }
+    const anyE = e as any;
+    for (const key of ["object", "callee", "left", "right"]) {
+      const r = this.findArrayHeapId(anyE[key]);
+      if (r) return r;
+    }
+    return undefined;
   }
 
   /** Rebinds a string-typed variable after an in-place mutation (push_back, append, ...). */
@@ -1299,10 +1415,13 @@ export class CppInterpreter {
     this.callPathIds.push(nodeId);
 
     this.callDepth++;
+    if (this.frameLine.length > 0) this.frameLine[this.frameLine.length - 1] = line; // freeze caller's line at the call site
     this.frames.push(name);
-    this.pushOp("call", [], `call ${name}(${argStr})`, line);
     this.env.push();
+    this.frameScopeStart.push(this.env.scopeDepth() - 1);
+    this.frameLine.push(line);
     fn.params.forEach((p, i) => { if (p.name) this.env.define(p.name, argVals[i] ?? intVal(0)); });
+    this.pushOp("call", [], `call ${name}(${argStr})`, line);
 
     let result: RuntimeValue = VOID;
     try { this.execBlock(fn.body.body); }
@@ -1312,6 +1431,8 @@ export class CppInterpreter {
     } finally {
       this.env.pop();
       this.frames.pop();
+      this.frameScopeStart.pop();
+      this.frameLine.pop();
       this.callDepth--;
       treeNode.done     = true;
       treeNode.returnVal = toNumber(result);
@@ -1331,6 +1452,23 @@ export class CppInterpreter {
     return { heapId: arr.heapId, index: idx };
   }
 
+  /** Expand a non-scalar runtime value into plain display data for the
+   *  Variables / Call Stack panels. Refs only name heap/hashmap slots, so
+   *  they have to be dereferenced here where that storage lives. */
+  private displayValue = (val: RuntimeValue): unknown => {
+    switch (val.type) {
+      case "char":   return String.fromCharCode(val.v);
+      case "array":  return this.heap.has(val.heapId) ? [...this.heap.get(val.heapId).values] : undefined;
+      case "matrix": return val.rowHeapIds.map((hid) => (this.heap.has(hid) ? [...this.heap.get(hid).values] : []));
+      case "map": {
+        const m = this.hashmaps.get(val.mapId);
+        return m ? Array.from(m.entries()).map(([key, value]) => ({ key, value })) : undefined;
+      }
+      case "pointer": return `→[${val.index}]`;
+      default:        return undefined; // void — nothing to show
+    }
+  };
+
   private calleeName(callee: Expr): string {
     if (callee.kind === "Identifier") return callee.name;
     if (callee.kind === "MemberExpr") {
@@ -1346,17 +1484,29 @@ export class CppInterpreter {
   private pushOp(kind: OpKind, indices: number[], message: string, line?: number, heapId?: string): void {
     if (this.opCount >= MAX_STEPS) return;
     this.opCount++;
+    // Inside a range-for body, ops with no indices keep the current element lit.
+    if (indices.length === 0 && this.rangeForCtx) {
+      indices = [this.rangeForCtx.index];
+      heapId = heapId ?? this.rangeForCtx.heapId;
+    }
     const aid = heapId ?? this.primaryArray ?? "_arr";
     let vals: number[] = [];
     if (this.heap.has(aid)) {
       try { vals = indices.map((i) => this.heap.getElement(aid, i).value); } catch { /* ok */ }
     }
+    const resolvedLine = line ?? this.currentLine;
+    if (this.frameLine.length > 0) this.frameLine[this.frameLine.length - 1] = resolvedLine;
+    const callStack: CallStackFrame[] = this.frames.map((functionName, i) => {
+      const start = this.frameScopeStart[i] ?? 0;
+      const end = i + 1 < this.frameScopeStart.length ? this.frameScopeStart[i + 1] : this.env.scopeDepth();
+      return { functionName, line: this.frameLine[i] ?? resolvedLine, variables: this.env.snapshotRange(start, end, this.displayValue) };
+    });
     // Snapshot all hashmap states so the renderer can visualize them
     const hashmapSnapshot: Record<string, Array<{ key: number; value: number }>> = {};
     for (const [name, map] of this.hashmaps) {
       hashmapSnapshot[name] = Array.from(map.entries()).map(([key, value]) => ({ key, value }));
     }
-    const vars: Record<string, unknown> = { ...this.env.snapshot(), __hashmaps__: hashmapSnapshot };
+    const vars: Record<string, unknown> = { ...this.env.snapshot(this.displayValue), __hashmaps__: hashmapSnapshot };
     if (this.callTreeNodes.length > 0) {
       vars.__callTree__ = this.callTreeNodes.map(n => ({
         id: n.id, label: n.label, parentId: n.parentId,
@@ -1393,19 +1543,19 @@ export class CppInterpreter {
       }));
     }
     // Parameter matrix snapshots (vector<vector<int>>& param matrices)
-    if (this.matrixParamRefs.size > 0) {
-      const matrixParamSnaps: Array<{ name: string; rows: number[][] }> = [];
-      for (const [name, matRef] of this.matrixParamRefs) {
+    if (this.matrixRefs.size > 0) {
+      const matrixSnaps: Array<{ name: string; rows: number[][] }> = [];
+      for (const [name, matRef] of this.matrixRefs) {
         const rows = matRef.rowHeapIds.map(hid =>
           this.heap.has(hid) ? [...this.heap.get(hid).values] : []
         );
-        matrixParamSnaps.push({ name, rows });
+        matrixSnaps.push({ name, rows });
       }
-      vars.__matrixParams__ = matrixParamSnaps;
+      vars.__matrices__ = matrixSnaps;
     }
     this.ops.push({
-      kind, line: line ?? this.currentLine, arrayId: aid, indices, values: vals,
-      message, variables: vars, callStack: [...this.frames],
+      kind, line: resolvedLine, arrayId: aid, indices, values: vals,
+      message, variables: vars, callStack,
       viz: this.buildVizForStep(),
     });
   }

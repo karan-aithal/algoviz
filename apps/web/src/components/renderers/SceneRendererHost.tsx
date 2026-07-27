@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback } from "react";
+import { Fragment, useRef, useState, useCallback, useMemo } from "react";
 import { usePlaybackStore } from "../../store/usePlaybackStore";
 import type { WidgetHint } from "@algoviz/core/models/VizHints";
 import { FreqCardsWidget, SetChipsWidget, DequeWidget, TraceWidget, ChartWidget, BoardWidget } from "./VizWidgets";
@@ -27,6 +27,8 @@ const ROLE_CLASS: Record<string, string> = {
   k: "scene-host__ptr-chip--accent",
   mid: "scene-host__ptr-chip--accent",
 };
+
+const isIndexLabel = (label: string) => /^\[\d+\]$/.test(label);
 
 // ── Array renderer ─────────────────────────────────────────────────────────
 
@@ -61,12 +63,17 @@ function ArrayWidget({
                   const ptrs = pointers.filter((p) => p.targetId === entry.id);
                   return (
                     <div key={`${entry.id}-chip`} className="scene-host__array-chip-slot">
-                      {ptrs.map((ptr) => (
+                      {ptrs
+                        // Index chips ([n]) render last so they sit at the bottom of the
+                        // stack, always on the same level whether or not i/j chips exist.
+                        .slice()
+                        .sort((a, b) => (isIndexLabel(a.label) ? 1 : 0) - (isIndexLabel(b.label) ? 1 : 0))
+                        .map((ptr) => (
                         <span
                           key={ptr.label}
                           className={`scene-host__ptr-chip ${ROLE_CLASS[pointerRoles[ptr.label] ?? ""] ?? "scene-host__ptr-chip--accent"}`}
                         >
-                          {ptr.label}
+                          {ptr.label.replace(/^\[(\d+)\]$/, "$1")}
                         </span>
                       ))}
                     </div>
@@ -107,44 +114,130 @@ function ArrayWidget({
 
 // ── HashMap renderer ──────────────────────────────────────────────────────
 
+/** Boundary vars a spiral/shrinking-walls traversal keeps, in the orders people write them */
+const WALL_QUADS: [string, string, string, string][] = [
+  ["top", "bottom", "left", "right"],
+  ["t", "b", "l", "r"],
+  ["rowStart", "rowEnd", "colStart", "colEnd"],
+  ["startRow", "endRow", "startCol", "endCol"],
+  ["rowBegin", "rowEnd", "colBegin", "colEnd"],
+  ["up", "down", "left", "right"],
+];
+
+interface Walls { top: number; bottom: number; left: number; right: number }
+
+/** Finds a live boundary quad in the step's scalars. Returns null when the code has none. */
+function detectWalls(variables: Record<string, unknown>): Walls | null {
+  for (const [t, b, l, r] of WALL_QUADS) {
+    const vals = [variables[t], variables[b], variables[l], variables[r]];
+    if (vals.every((v) => typeof v === "number")) {
+      const [top, bottom, left, right] = vals as number[];
+      return { top, bottom, left, right };
+    }
+  }
+  return null;
+}
+
+/** Cells shrink as the grid widens so a wide dp table still fits before scrolling */
+function cellSize(cols: number): number {
+  if (cols > 40) return 20;
+  if (cols > 20) return 26;
+  if (cols > 12) return 32;
+  return 40;
+}
+
 function MatrixWidget({
-  label, rows, highlights = [],
+  label, rows, highlights = [], walls = null, trail = null,
 }: {
   label: string;
   rows: number[][];
   highlights?: { targetId: string; kind: string }[];
+  walls?: Walls | null;
+  trail?: Map<string, number> | null;
 }) {
+  const cols = rows.reduce((m, row) => Math.max(m, row.length), 0);
+  const size = cellSize(cols);
+
+  // `left`/`right` are also sliding-window pointer names — only trust a quad that
+  // actually lands inside this matrix.
+  const inBounds = walls
+    && walls.top >= 0 && walls.bottom < rows.length && walls.top <= walls.bottom + 1
+    && walls.left >= 0 && walls.right < cols && walls.left <= walls.right + 1;
+  const bounds = inBounds ? walls : null;
+
+  // Crosshair: the row and column of every highlighted cell get a faint wash
+  const litRows = new Set<number>();
+  const litCols = new Set<number>();
+  for (const h of highlights) {
+    const m = h.targetId.match(/^(.+)_(\d+)_(\d+)$/);
+    if (m && m[1] === label) { litRows.add(+m[2]); litCols.add(+m[3]); }
+  }
+
+  const cssVars = { "--matrix-cell": `${size}px` } as React.CSSProperties;
+
   return (
     <div className="scene-host__matrix-widget">
       <div className="scene-host__array-label">{label.toUpperCase()}</div>
-      <div className="scene-host__matrix-rows">
-        {rows.length === 0 ? (
-          <div className="scene-host__array-empty">empty</div>
-        ) : (
-          rows.map((row, r) => (
-            <div key={r} className="scene-host__matrix-row">
-              <span className="scene-host__matrix-row-idx">[{r}]</span>
-              <div className="scene-host__matrix-cells">
-                {row.map((v, c) => {
+      {rows.length === 0 ? (
+        <div className="scene-host__array-empty">empty</div>
+      ) : (
+        <div
+          className="scene-host__matrix-grid"
+          style={{
+            ...cssVars,
+            // Index gutters are one cell wide/tall, so an n×n matrix renders square
+            gridTemplateColumns: `repeat(${cols + 1}, var(--matrix-cell))`,
+            gridTemplateRows: `repeat(${rows.length + 1}, var(--matrix-cell))`,
+          }}
+        >
+            {/* Column index header */}
+            <div className="scene-host__matrix-corner" />
+            {Array.from({ length: cols }, (_, c) => (
+              <div
+                key={`ch${c}`}
+                className={`scene-host__matrix-idx${litCols.has(c) ? " scene-host__matrix-idx--lit" : ""}`}
+              >
+                {c}
+              </div>
+            ))}
+
+            {rows.map((row, r) => (
+              <Fragment key={`r${r}`}>
+                <div
+                  className={`scene-host__matrix-idx${litRows.has(r) ? " scene-host__matrix-idx--lit" : ""}`}
+                >
+                  {r}
+                </div>
+                {Array.from({ length: cols }, (_, c) => {
                   const entryId = `${label}_${r}_${c}`;
-                  const hl = highlights.find(h => h.targetId === entryId);
-                  const hClass = hl ? (HIGHLIGHT_CLASS[hl.kind] ?? "scene-host__bar--active") : "";
+                  const hl = highlights.find((h) => h.targetId === entryId);
+                  const order = trail?.get(entryId);
+                  const cls = ["scene-host__matrix-cell"];
+                  if (hl) cls.push(HIGHLIGHT_CLASS[hl.kind] ?? "scene-host__bar--active");
+                  else if (litRows.has(r) || litCols.has(c)) cls.push("scene-host__matrix-cell--cross");
+                  if (order !== undefined && !hl) cls.push("scene-host__matrix-cell--trail");
+                  if (bounds) {
+                    const insideRows = r >= bounds.top && r <= bounds.bottom;
+                    const insideCols = c >= bounds.left && c <= bounds.right;
+                    if (!insideRows || !insideCols) cls.push("scene-host__matrix-cell--outside");
+                    if (insideCols && r === bounds.top)    cls.push("scene-host__matrix-cell--wall-top");
+                    if (insideCols && r === bounds.bottom) cls.push("scene-host__matrix-cell--wall-bottom");
+                    if (insideRows && c === bounds.left)   cls.push("scene-host__matrix-cell--wall-left");
+                    if (insideRows && c === bounds.right)  cls.push("scene-host__matrix-cell--wall-right");
+                  }
                   return (
-                    <div key={c} className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}`}>
-                      <span className="scene-host__array-value">{v}</span>
+                    <div key={`c${c}`} className={cls.join(" ")}>
+                      <span className="scene-host__array-value">{row[c] ?? ""}</span>
+                      {order !== undefined && (
+                        <span className="scene-host__matrix-order">{order}</span>
+                      )}
                     </div>
                   );
                 })}
-              </div>
-              <div className="scene-host__matrix-col-indices">
-                {row.map((_, c) => (
-                  <div key={c} className="scene-host__array-index"><span>{c}</span></div>
-                ))}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+              </Fragment>
+            ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -337,7 +430,30 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const callPath    = (variables.__callPath__ ?? []) as string[];
   const namedArrays  = (variables.__namedArrays__  ?? []) as Array<{ name: string; values: number[] }>;
   const matrix2D     = (variables.__matrix2D__     ?? []) as Array<{ name: string; rows: number[][] }>;
-  const matrixParams = (variables.__matrixParams__ ?? []) as Array<{ name: string; rows: number[][] }>;
+  const matrices = (variables.__matrices__ ?? []) as Array<{ name: string; rows: number[][] }>;
+
+  // Matrix overlays are driven by the live values in the step, not by annotations.
+  const matrixWalls = detectWalls(variables as Record<string, unknown>);
+
+  // Visit-order trail: cell ids in the order they were first touched up to this step.
+  // A dp table rewrites the same cells many times over, so the numbering would be
+  // meaningless noise there — only near-single-visit traversals keep the trail.
+  const matrixNames = [...matrices, ...matrix2D].map((m) => m.name).join(",");
+  const matrixTrail = useMemo(() => {
+    const names = matrixNames ? matrixNames.split(",") : [];
+    if (names.length === 0) return null;
+    const order = new Map<string, number>();
+    let visits = 0;
+    for (let i = 0; i <= currentIndex && i < steps.length; i++) {
+      for (const h of steps[i]?.highlight ?? []) {
+        const m = h.targetId.match(/^(.+)_(\d+)_(\d+)$/);
+        if (!m || !names.includes(m[1])) continue;
+        visits++;
+        if (!order.has(h.targetId)) order.set(h.targetId, order.size + 1);
+      }
+    }
+    return visits > order.size * 1.5 ? null : order;
+  }, [steps, currentIndex, matrixNames]);
 
   // ── Rich viz widget hint resolution (Task A5) ───────────────────────────
   const hints = (step?.viz?.widgets ?? []) as WidgetHint[];
@@ -391,7 +507,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const recenter  = () => { setPan({ x: 0, y: 0 }); setZoom(1); };
 
   // ── Render ──────────────────────────────────────────────────────────────
-  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrixParams.length > 0
+  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrices.length > 0
     || (primaryType === "hashmap" && primaryMapPairs.length > 0) || (primaryType === "hashset" && primarySetItems.length > 0);
 
   return (
@@ -545,8 +661,8 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
           <RecursionTreeWidget nodes={callTree} activePath={callPath} />
         )}
 
-        {/* Parameter 2D matrix widgets (vector<vector<int>>& params) */}
-        {matrixParams.map(({ name, rows }) => {
+        {/* 2D matrix widgets (vector<vector<int>> params and locals) */}
+        {matrices.map(({ name, rows }) => {
           const hint = hintFor(name);
           if (hint?.kind === "board") {
             return (
@@ -565,6 +681,8 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
               label={name}
               rows={rows}
               highlights={highlights as { targetId: string; kind: string }[]}
+              walls={matrixWalls}
+              trail={matrixTrail}
             />
           );
         })}
@@ -583,7 +701,16 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
               />
             );
           }
-          return <MatrixWidget key={name} label={name} rows={rows} />;
+          return (
+            <MatrixWidget
+              key={name}
+              label={name}
+              rows={rows}
+              highlights={highlights as { targetId: string; kind: string }[]}
+              walls={matrixWalls}
+              trail={matrixTrail}
+            />
+          );
         })}
 
         {/* Variables as cards */}

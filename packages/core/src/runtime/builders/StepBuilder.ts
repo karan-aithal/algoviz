@@ -1,5 +1,5 @@
 import type { Id } from "@algoviz/shared";
-import type { Step, RunningStats } from "../../models/Step";
+import type { Step, RunningStats, CallStackFrame } from "../../models/Step";
 import type { StepAction } from "../../models/actions/StepAction";
 import type { Pointer } from "../../models/Pointer";
 import type { Highlight } from "../../models/Highlight";
@@ -24,6 +24,7 @@ export interface BuildStepInput {
   readonly message?: string;
   readonly isBreakpoint?: boolean;
   readonly variables?: Record<string, unknown>;
+  readonly callStack?: readonly CallStackFrame[];
   readonly viz?: VizHints;
 }
 
@@ -40,6 +41,7 @@ export class StepBuilder {
       isBreakpoint: input.isBreakpoint ?? false,
       runningStats: input.stats.snapshot() as RunningStats,
       variables: input.variables,
+      callStack: input.callStack,
       viz: input.viz,
     };
   }

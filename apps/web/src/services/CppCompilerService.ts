@@ -329,28 +329,11 @@ export class CppCompilerService {
 
       const interp = new CppInterpreter();
 
-      // Determine input values — prefer overrides over UI input
-      let inputValues: number[];
-      let entryIds: string[];
-      if (inputOverrides) {
-        const arrOverride    = Object.entries(inputOverrides).find(([, v]) => v.length > 1);
-        const scalarOverride = Object.entries(inputOverrides).find(([, v]) => v.length === 1);
-        if (arrOverride) {
-          inputValues = arrOverride[1];
-          entryIds    = inputValues.map((_, i) => `n${i}`);
-        } else if (scalarOverride) {
-          // Scalar-only function (e.g. generate(int numRows)) — pass the scalar value
-          // as inputValues[0] so the interpreter can use it as a positional fallback
-          inputValues = scalarOverride[1];
-          entryIds    = inputValues.map((_, i) => `n${i}`);
-        } else {
-          inputValues = input.map((e) => e.value);
-          entryIds    = input.map((e) => e.id);
-        }
-      } else {
-        inputValues = input.map((e) => e.value);
-        entryIds    = input.map((e) => e.id);
-      }
+      // Primary array is always the main array field; scalars and secondary arrays
+      // reach the interpreter by name via inputOverrides (bound to their params there).
+      // No guessing which override "is" the array from its length.
+      const inputValues = input.map((e) => e.value);
+      const entryIds    = input.map((e) => e.id);
 
       const result = interp.interpret(program, inputValues, entryIds, inputOverrides, matrixOverrides, source, stringOverrides);
 
@@ -505,6 +488,7 @@ export class CppCompilerService {
         highlight,
         message:   op.message,
         variables: op.variables,
+        callStack: op.callStack,
         viz:       op.viz,
       });
       // Store the array name in step metadata for UI display

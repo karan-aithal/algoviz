@@ -1,0 +1,102 @@
+@use "./variables" as *;
+
+.variables-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: $bg-1;
+  border: 1px solid $color-border;
+  border-radius: $radius;
+  overflow: hidden;
+
+  &__header {
+    @include mono-label(10px);
+    flex-shrink: 0;
+    padding: $sp-sm $sp-md;
+    color: $fg-dim;
+    border-bottom: 1px solid $color-border;
+  }
+
+  &__grid {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: $sp-xs;
+    padding: $sp-sm;
+  }
+
+  &__tile {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: $bg-2;
+    border-radius: $radius;
+    padding: $sp-xs $sp-sm;
+    flex: 1 1 auto;
+    min-width: 52px;
+    max-width: 140px;
+  }
+
+  &__tile--array {
+    width: 100%;
+    max-width: none;
+  }
+
+  &__tile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $sp-xs;
+  }
+
+  &__name {
+    font-family: $font-code;
+    font-size: $size-code-sm;
+    color: $fg-dim;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__type {
+    font-size: 9px;
+    color: $fg-dim;
+    flex-shrink: 0;
+  }
+
+  &__value {
+    font-family: $font-code;
+    font-size: $size-code-sm;
+    color: $fg;
+  }
+
+  &__sparkline {
+    overflow: visible;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  &__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-top: 2px;
+  }
+
+  &__chip {
+    background: $bg;
+    color: $fg;
+    font-family: $font-code;
+    font-size: 10px;
+    padding: 1px 4px;
+    border-radius: $radius;
+  }
+
+  &__empty {
+    padding: $sp-md;
+    color: $fg-dim;
+    font-size: $size-body-sm;
+  }
+}

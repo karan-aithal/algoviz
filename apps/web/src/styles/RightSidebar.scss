@@ -1,0 +1,40 @@
+@use "./variables" as *;
+
+.right-sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: $sp-sm;
+  padding: $sp-sm;
+  background: $bg;
+
+  &__section {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  &__divider {
+    flex-shrink: 0;
+    height: 6px;
+    margin: -2px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: row-resize;
+    z-index: 1;
+  }
+
+  &__divider-bar {
+    width: 32px;
+    height: 3px;
+    border-radius: 2px;
+    background: $border;
+    transition: $transition;
+  }
+
+  &__divider:hover &__divider-bar,
+  &__divider:active &__divider-bar {
+    background: $accent;
+  }
+}

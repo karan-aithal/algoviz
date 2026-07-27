@@ -17,13 +17,24 @@
 
 8. Allow adjusting the editor , explorer, and visualizer panels , width , similar to codediveUI, including the design it has 
 
-9. Concept , time space, variables panel and call stack panels on the right most same as codediveUI , merginng with existing fucntionality if it exists.
+9. Concept , time space, variables panel and call stack panels on the right most same as codediveUI , merging with existing fucntionality if it exists.
 
 10. if required, move inputs to below code editor , similar to code dive ui
 
 11. Fix floating playback bar sue styles similar to coddive ui class--flex items-center gap-4 select-none
 
 12. Code dive ui  
+
+13. Anotate, open notepad, grid dots in visual screen 
+
+14. Add Account feature and save worksapce for a particular account 
+
+15. Speed up , caching , server client rendering, lazy loading, 
+
+16. Search, Settings, 
+
+
+Try to create a main for accepting inputs automatically based on params , and call function with these 
 
 react-dom_client.js?v=41b76a7c:3539 Uncaught Error: Objects are not valid as a React child (found: object with keys {key, value}). If you meant to render a collection of children, use an array instead.
 <span>		

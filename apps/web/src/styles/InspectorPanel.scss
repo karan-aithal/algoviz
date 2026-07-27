@@ -46,13 +46,6 @@
     margin: 0;
   }
 
-  &__card {
-    background: $bg-2;
-    border: 1px solid $color-border;
-    border-radius: $radius;
-    padding: $sp-md;
-  }
-
   &__card-title {
     @include mono-label(11px);
     color: $fg-dim;
@@ -66,29 +59,36 @@
     }
   }
 
-  &__row {
+  &__complexity {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    font-size: 12px;
-    padding: 4px 0;
+    gap: $sp-md;
+    padding: $sp-sm $sp-md;
     border-radius: $radius;
-    color: $fg-dim;
-    &:hover { background: $bg-2; }
+    border: 1px solid $color-border;
+    background: $bg-2;
   }
 
-  &__badge {
+  &__complexity-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__complexity-label {
+    @include mono-label(10px);
+    color: $fg-dim;
+  }
+
+  &__complexity-value {
     font-family: $font-code;
     font-size: $size-code-sm;
-    padding: 2px 6px;
+    color: $fg;
   }
-  &__badge--good {
-    color: $secondary;
-    background: #00390a;
-  }
-  &__badge--bad {
-    color: $error;
-    background: #4a0005;
+
+  &__complexity-dot {
+    color: $fg-dim;
+    font-size: 10px;
   }
 
   &__divider {

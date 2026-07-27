@@ -1,5 +1,5 @@
 import type { Entry } from "@algoviz/core/models/Entry";
-import type { Step } from "@algoviz/core/models/Step";
+import type { Step, CallStackFrame } from "@algoviz/core/models/Step";
 import { RuntimeFactory } from "@algoviz/core/runtime/factory/RuntimeFactory";
 import { StatisticsCollector } from "@algoviz/core/runtime/statistics/StatisticsCollector";
 import { ExecutionGuard } from "@algoviz/core/runtime/executor/ExecutionGuard";
@@ -167,6 +167,13 @@ export class AlgorithmRunner {
  
     const steps: Step[] = [];
     const currentVars: Record<string, unknown> = {};
+    // Frozen line + locals for each frame, keyed by frameId — updated for the
+    // active (top) frame on every emit, so a suspended caller keeps showing
+    // the state it was in at the moment it called into a nested frame.
+    const frameState = new Map<string, { line: number; variables: Record<string, unknown> }>();
+    // Algorithms pop their frames before run() returns, so the trailing summary
+    // step would otherwise report an empty stack. Reuse the last real one.
+    let lastFrames: readonly CallStackFrame[] = [];
 
     const ctx: AlgorithmRunContext = {
       emit: (op, line, opts) => {
@@ -213,6 +220,12 @@ export class AlgorithmRunner {
 
         const viz = buildViz(algorithm.descriptor.name, currentVars, pointers.map((p) => p.label));
         const { __captionKind, ...visibleVars } = currentVars;
+        if (frame) frameState.set(frame.frameId, { line, variables: { ...visibleVars } });
+        const callStackFrames: CallStackFrame[] = callStack.snapshot().map((f) => {
+          const state = frameState.get(f.frameId);
+          return { functionName: f.functionName, line: state?.line ?? line, variables: state?.variables ?? {} };
+        });
+        if (callStackFrames.length > 0) lastFrames = callStackFrames;
         steps.push(
           stepBuilder.build({
             action: toStepAction(op),
@@ -222,6 +235,7 @@ export class AlgorithmRunner {
             pointers,
             highlight: actionHighlights(op.type, aId, bId),
             variables: { ...visibleVars },
+            callStack: callStackFrames,
             message,
             viz,
           })
@@ -263,6 +277,7 @@ export class AlgorithmRunner {
           highlight: [],
           message,
           variables: { ...visibleVars },
+          callStack: lastFrames,
           viz: { version: 1, captionKind: "hit" },
         })
       );
