@@ -3,44 +3,67 @@
 .playback-controls {
   display: flex;
   align-items: center;
-  gap: 6px;
-
-  button {
-    width: 34px;
-    height: 34px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 13px;
-    color: $fg-dim;
-    background: transparent;
-    border: 1px solid $color-border;
-    border-radius: 50%;
-    cursor: pointer;
-    transition: $transition;
-
-    &:hover:not(:disabled) { color: $fg; border-color: $fg-dim; }
-    &:disabled { opacity: 0.35; cursor: default; }
-
-    // Play/Pause is the 3rd control — primary, filled amber
-    &:nth-child(3) {
-      width: 40px;
-      height: 40px;
-      background: $accent;
-      border-color: $accent;
-      color: #0c0c0c;
-
-      &:hover:not(:disabled) { background: #ffb63f; color: #0c0c0c; }
-      &:disabled { opacity: 0.35; }
-    }
-  }
+  gap: $sp-md;
 
   &__counter {
     font-family: $font-code;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     color: $fg-dim;
-    margin-left: 6px;
     white-space: nowrap;
+    // Fixed width so the bar doesn't shift as the step count grows (codedive w-16)
+    min-width: 56px;
+    text-align: right;
+  }
+
+  &__buttons {
+    display: flex;
+    align-items: center;
+    gap: $sp-xs;
+  }
+
+  button {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    line-height: 1;
+    color: $fg;
+    background: transparent;
+    border: 1px solid $color-border;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: $transition;
+
+    &:hover:not(:disabled) { border-color: $fg; }
+
+    &:disabled {
+      opacity: 0.3;
+      cursor: default;
+      pointer-events: none;
+    }
+  }
+
+  // Prev/Next — neutral fill on hover, so the amber play stays the primary
+  &__step {
+    &:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: $fg;
+      color: $fg;
+    }
+  }
+
+  // Play/Pause — outlined amber, fills on hover (codedive primary pattern)
+  &__play {
+    border-color: $accent;
+    color: $accent;
+
+    &:hover:not(:disabled) {
+      background: $accent;
+      border-color: $accent;
+      color: $bg;
+    }
   }
 }

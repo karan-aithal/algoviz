@@ -7,17 +7,20 @@
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: $sp-sm;
-  padding: 6px 10px;
+  gap: $sp-lg; // codedive groups controls with gap-4, no separators between them
+  padding: 6px 14px;
   border: 1px solid $color-border;
   border-radius: 999px;
   background: rgba(20, 20, 20, 0.85);
   backdrop-filter: blur(8px);
+  user-select: none;
   z-index: 5;
 
   &__divider {
     width: 1px;
-    height: 20px;
+    height: 18px;
     background: $color-border;
+    // gap-4 already separates the groups — the rule is only a faint anchor
+    opacity: 0.6;
   }
 }
