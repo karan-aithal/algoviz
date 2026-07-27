@@ -106,7 +106,7 @@ export function ExplorerPanel() {
     const active = id === activeFileId;
     if (renamingId === id) {
       return (
-        <div className={`explorer-panel__row${active ? " explorer-panel__row--active" : ""}`}>
+        <div key={id} className={`explorer-panel__row${active ? " explorer-panel__row--active" : ""}`}>
           <span className="material-symbols-outlined explorer-panel__file-icon">description</span>
           <input
             className="explorer-panel__rename-input"
@@ -126,6 +126,7 @@ export function ExplorerPanel() {
 
     return (
       <div
+        key={id}
         className={`explorer-panel__row${active ? " explorer-panel__row--active" : ""}`}
         draggable={!isBuiltIn}
         onDragStart={(e) => e.dataTransfer.setData("text/plain", id)}
@@ -198,9 +199,7 @@ export function ExplorerPanel() {
           </div>
           {!collapsed["built-in"] && (
           <div className="explorer-panel__indent">
-            {builtIn.map((f) => (
-              <FileRow key={f.id} id={f.id} name={f.name} isBuiltIn={f.isBuiltIn} />
-            ))}
+            {builtIn.map((f) => FileRow({ id: f.id, name: f.name, isBuiltIn: f.isBuiltIn }))}
           </div>
           )}
 
@@ -292,9 +291,7 @@ export function ExplorerPanel() {
                       <div className="explorer-panel__indent">
                         {files
                           .filter((f) => f.folderId === folder.id)
-                          .map((f) => (
-                            <FileRow key={f.id} id={f.id} name={f.name} isBuiltIn={f.isBuiltIn} />
-                          ))}
+                          .map((f) => FileRow({ id: f.id, name: f.name, isBuiltIn: f.isBuiltIn }))}
                       </div>
                     )}
                   </div>
@@ -317,9 +314,7 @@ export function ExplorerPanel() {
                     />
                   </div>
                 )}
-                {userFiles.map((f) => (
-                  <FileRow key={f.id} id={f.id} name={f.name} isBuiltIn={f.isBuiltIn} />
-                ))}
+                {userFiles.map((f) => FileRow({ id: f.id, name: f.name, isBuiltIn: f.isBuiltIn }))}
               </div>
               )}
             </>
