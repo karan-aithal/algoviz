@@ -6,7 +6,10 @@
   height: 100%;
   position: relative;
   overflow: hidden;
-  background: $editor-bg;
+  background-color: $editor-bg;
+  // codedive dot grid — sits under every widget the host renders
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
   cursor: grab;
   user-select: none;
 

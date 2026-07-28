@@ -114,6 +114,27 @@
     padding: $sp-md;
   }
 
+  &__editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  &__editor-header-label {
+    @include mono-label(11px);
+    color: $fg-dim;
+  }
+
+  &__editor-header-file {
+    font-family: $font-code;
+    font-size: 10px;
+    color: $fg-dim;
+    border: 1px solid rgba($color-border, 0.5);
+    border-radius: $radius;
+    padding: 1px 6px;
+  }
+
   &__editor-card {
     flex: 1;
     min-height: 0;

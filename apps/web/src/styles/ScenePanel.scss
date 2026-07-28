@@ -30,6 +30,7 @@
   }
 
   &__content {
+    position: relative; // anchors the annotate/notepad overlay
     flex: 1;
     min-height: 0;
     overflow: auto;

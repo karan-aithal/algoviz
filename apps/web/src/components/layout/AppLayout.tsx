@@ -2,7 +2,20 @@
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import { useResizable } from "../../hooks/useResizable";
+import { useFileStore } from "../../store/useFileStore";
 import "../../styles/app_layout.scss";
+
+function EditorHeader() {
+  const files = useFileStore((s) => s.files);
+  const activeFileId = useFileStore((s) => s.activeFileId);
+  const active = files.find((f) => f.id === activeFileId) ?? files[0];
+  return (
+    <div className="app-layout__editor-header">
+      <span className="app-layout__editor-header-label">Code</span>
+      {active && <span className="app-layout__editor-header-file">{active.name}</span>}
+    </div>
+  );
+}
 
 function Divider({ onPointerDown }: { onPointerDown: (e: React.PointerEvent) => void }) {
   return (
@@ -65,6 +78,7 @@ export function AppLayout({
             className="app-layout__editor"
             style={canvas ? (editorDragged ? { width: editor_.value, flex: "0 0 auto" } : { flex: "1 1 45%" }) : undefined}
           >
+            <EditorHeader />
             <div className="app-layout__editor-card">{editor}</div>
           </div>
           {canvas && (

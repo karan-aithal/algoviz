@@ -1,0 +1,109 @@
+@use "./variables" as *;
+
+.viz-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none; // children opt back in
+
+  &__canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  &__tools {
+    position: absolute;
+    top: $sp-sm;
+    left: $sp-sm;
+    display: flex;
+    align-items: center;
+    gap: $sp-xs;
+    pointer-events: auto;
+    opacity: 0;
+    transition: $transition;
+  }
+
+  &__tool {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    background: rgba(12, 12, 12, 0.8);
+    backdrop-filter: blur(4px);
+    color: $fg-dim;
+    cursor: pointer;
+    transition: $transition;
+
+    svg { width: 14px; height: 14px; }
+
+    &:hover { color: $fg; border-color: $fg-dim; }
+
+    &--active {
+      color: $accent;
+      border-color: $accent;
+    }
+  }
+
+  &__notepad {
+    position: absolute;
+    top: 44px;
+    left: $sp-sm;
+    width: 240px;
+    height: 200px;
+    display: flex;
+    flex-direction: column;
+    pointer-events: auto;
+    background: rgba(20, 20, 20, 0.95);
+    backdrop-filter: blur(6px);
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    overflow: hidden;
+  }
+
+  &__notepad-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 $sp-sm;
+    height: 26px;
+    border-bottom: 1px solid $color-border;
+    @include mono-label(10px);
+    color: $fg-dim;
+
+    button {
+      background: none;
+      border: none;
+      color: $fg-dim;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      &:hover { color: $fg; }
+    }
+  }
+
+  &__notepad-body {
+    flex: 1;
+    resize: none;
+    border: none;
+    outline: none;
+    padding: $sp-sm;
+    background: transparent;
+    color: $fg;
+    font-family: $font-code;
+    font-size: 12px;
+    line-height: 1.6;
+
+    &::placeholder { color: $fg-dim; }
+  }
+}
+
+// Tools reveal on hover of the visualizer, like codedive's group/viz.
+.scene-panel:hover .viz-overlay__tools,
+.viz-overlay__tools:focus-within {
+  opacity: 1;
+}

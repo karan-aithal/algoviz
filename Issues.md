@@ -33,6 +33,8 @@
 
 16. Search, Settings, 
 
+Ouput all AskUserQuestion, with options and selected option
+
 
 Try to create a main for accepting inputs automatically based on params , and call function with these 
 

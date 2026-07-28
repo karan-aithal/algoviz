@@ -1,5 +1,6 @@
 import { SceneRendererHost } from "./SceneRendererHost";
 import { FloatingPlaybackBar } from "../controls/FloatingPlaybackBar";
+import { VizOverlay } from "./VizOverlay";
 import "../../styles/ScenePanel.scss";
 
 export function ScenePanel({
@@ -17,6 +18,7 @@ export function ScenePanel({
       </div>
       <div className="scene-panel__content">
         <SceneRendererHost outputLines={outputLines} />
+        <VizOverlay />
       </div>
       {children && <FloatingPlaybackBar>{children}</FloatingPlaybackBar>}
     </div>
