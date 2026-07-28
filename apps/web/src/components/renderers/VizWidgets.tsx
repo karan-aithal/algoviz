@@ -179,11 +179,12 @@ const BOARD_HL: Record<string, string> = {
   error: "viz-board__cell--error",
 };
 
-export function BoardWidget({ label, rows, boxSize, highlights }: {
+export function BoardWidget({ label, rows, boxSize, highlights, stepIndex }: {
   label: string;
   rows: number[][];
   boxSize?: number;
   highlights: { targetId: string; kind: string }[];
+  stepIndex: number;
 }) {
   if (rows.length === 0) return null;
   const cols = rows[0]?.length ?? 0;
@@ -201,6 +202,7 @@ export function BoardWidget({ label, rows, boxSize, highlights }: {
             return (
               <div key={`${r}_${c}`} className={`viz-board__cell${hl ? ` ${BOARD_HL[hl.kind] ?? ""}` : ""}${boxEdge}`}>
                 {v !== 0 && <span>{v}</span>}
+                {hl && <span key={stepIndex} className="cell-flash" />}
               </div>
             );
           })

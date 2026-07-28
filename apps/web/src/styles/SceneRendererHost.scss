@@ -986,6 +986,7 @@
   }
   &__cell {
     width: 30px; height: 30px;
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1001,5 +1002,20 @@
     &--box-left { border-left: 2px solid $border-strong; }
     &--box-top  { border-top: 2px solid $border-strong; }
   }
+}
+
+// ── Step-touch flash overlay (array/matrix/board cells) ──────────────────
+.cell-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: rgba($accent, 0.35);
+  animation: cellFlash 260ms ease-out;
+}
+
+@keyframes cellFlash {
+  from { opacity: 1; }
+  to   { opacity: 0; }
 }
 

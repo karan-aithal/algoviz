@@ -109,6 +109,7 @@ function ArrayWidget({
                     className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}${winClass}`}
                   >
                     <span className="scene-host__array-value">{entry.value}</span>
+                    {highlight && <span key={stepIndex} className="cell-flash" />}
                   </div>
                 );
               })}
@@ -161,13 +162,14 @@ function cellSize(cols: number): number {
 }
 
 function MatrixWidget({
-  label, rows, highlights = [], walls = null, trail = null,
+  label, rows, highlights = [], walls = null, trail = null, stepIndex,
 }: {
   label: string;
   rows: number[][];
   highlights?: { targetId: string; kind: string }[];
   walls?: Walls | null;
   trail?: Map<string, number> | null;
+  stepIndex: number;
 }) {
   const cols = rows.reduce((m, row) => Math.max(m, row.length), 0);
   const size = cellSize(cols);
@@ -245,6 +247,7 @@ function MatrixWidget({
                       {order !== undefined && (
                         <span className="scene-host__matrix-order">{order}</span>
                       )}
+                      {hl && <span key={stepIndex} className="cell-flash" />}
                     </div>
                   );
                 })}
@@ -689,6 +692,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                 rows={rows}
                 boxSize={hint.boxSize}
                 highlights={highlights as { targetId: string; kind: string }[]}
+                stepIndex={currentIndex}
               />
             );
           }
@@ -700,6 +704,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
               highlights={highlights as { targetId: string; kind: string }[]}
               walls={matrixWalls}
               trail={matrixTrail}
+              stepIndex={currentIndex}
             />
           );
         })}
@@ -715,6 +720,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                 rows={rows}
                 boxSize={hint.boxSize}
                 highlights={highlights as { targetId: string; kind: string }[]}
+                stepIndex={currentIndex}
               />
             );
           }
@@ -726,6 +732,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
               highlights={highlights as { targetId: string; kind: string }[]}
               walls={matrixWalls}
               trail={matrixTrail}
+              stepIndex={currentIndex}
             />
           );
         })}
