@@ -841,25 +841,31 @@
   position: absolute;
   top: 10px; left: 50%;
   transform: translateX(-50%);
-  width: 100%;
   max-width: min(92%, 640px);
-  text-align: center;
+  padding: 6px 12px;
+  background: $bg-1;
+  border: 1px solid $color-border;
+  border-left-width: 3px;
+  border-radius: $radius;
   font-family: $font-code;
   font-size: 11px;
-  line-height: 1.625;
-  padding: 12px 24px;
-  border-radius: 16px;
-  border: 1px solid rgba($color-border, 0.5);
-  background: $bg-1;
   color: $fg;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.3);
   z-index: 6;
   pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &--expand { border-left-color: #00a5ef; }
+  &--shrink { border-left-color: $yellow; }
+  &--hit    { border-left-color: $green; }
+  &--miss, &--error { border-left-color: $red; }
+  &--info   { border-left-color: $border-strong; }
 }
 
 .scene-host__aggregates {
   position: absolute;
-  bottom: 76px; left: 50%;
+  bottom: 10px; left: 50%;
   transform: translateX(-50%);
   display: flex;
   gap: 16px;

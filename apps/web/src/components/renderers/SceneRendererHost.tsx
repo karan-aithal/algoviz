@@ -558,7 +558,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
 
       {/* Operation caption */}
       {step?.message && (
-        <div className="scene-host__caption">
+        <div className={`scene-host__caption scene-host__caption--${step.viz?.captionKind ?? "info"}`}>
           {step.message}
         </div>
       )}
