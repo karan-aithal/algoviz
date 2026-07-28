@@ -1,5 +1,6 @@
 import { Fragment, useRef, useState, useCallback, useMemo } from "react";
 import { usePlaybackStore } from "../../store/usePlaybackStore";
+import { useFlip } from "../../hooks/useFlip";
 import type { WidgetHint } from "@algoviz/core/models/VizHints";
 import { FreqCardsWidget, SetChipsWidget, DequeWidget, TraceWidget, ChartWidget, BoardWidget } from "./VizWidgets";
 import "../../styles/SceneRendererHost.scss";
@@ -33,7 +34,7 @@ const isIndexLabel = (label: string) => /^\[\d+\]$/.test(label);
 // ── Array renderer ─────────────────────────────────────────────────────────
 
 function ArrayWidget({
-  label, entries, highlights, pointers = [], headerText, region, pointerRoles = {},
+  label, entries, highlights, pointers = [], headerText, region, pointerRoles = {}, stepIndex,
 }: {
   label: string;
   entries: ArrayEntry[];
@@ -42,10 +43,15 @@ function ArrayWidget({
   headerText?: string;
   region?: { fromIndex: number; toIndex: number; dimOutside: boolean };
   pointerRoles?: Record<string, string>;
+  stepIndex: number;
 }) {
   const from = region ? Math.max(0, Math.min(region.fromIndex, entries.length - 1)) : -1;
   const to   = region ? Math.max(0, Math.min(region.toIndex,   entries.length - 1)) : -1;
   const hasPointers = pointers.length > 0;
+  const chipsRowRef = useRef<HTMLDivElement>(null);
+  const valuesRowRef = useRef<HTMLDivElement>(null);
+  useFlip(chipsRowRef, stepIndex);
+  useFlip(valuesRowRef, stepIndex);
   return (
     <div className="scene-host__array-widget">
       <div className="scene-host__array-label">
@@ -58,7 +64,7 @@ function ArrayWidget({
           <>
             {/* Pointer chips row — stable slot above values */}
             {hasPointers && (
-              <div className="scene-host__array-chips">
+              <div className="scene-host__array-chips" ref={chipsRowRef}>
                 {entries.map((entry) => {
                   const ptrs = pointers.filter((p) => p.targetId === entry.id);
                   return (
@@ -71,6 +77,7 @@ function ArrayWidget({
                         .map((ptr) => (
                         <span
                           key={ptr.label}
+                          data-flip-id={ptr.label}
                           className={`scene-host__ptr-chip ${ROLE_CLASS[pointerRoles[ptr.label] ?? ""] ?? "scene-host__ptr-chip--accent"}`}
                         >
                           {ptr.label.replace(/^\[(\d+)\]$/, "$1")}
@@ -82,7 +89,10 @@ function ArrayWidget({
               </div>
             )}
             {/* Values row */}
-            <div className={`scene-host__array-values${region ? " scene-host__array-values--windowed" : ""}`}>
+            <div
+              className={`scene-host__array-values${region ? " scene-host__array-values--windowed" : ""}`}
+              ref={valuesRowRef}
+            >
               {entries.map((entry, idx) => {
                 const highlight = highlights.find((h) => h.targetId === entry.id);
                 const hClass = highlight ? (HIGHLIGHT_CLASS[highlight.kind] ?? "") : "";
@@ -93,7 +103,11 @@ function ArrayWidget({
                     : region.dimOutside ? " scene-host__array-cell--dimmed" : ""
                   : "";
                 return (
-                  <div key={entry.id} className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}${winClass}`}>
+                  <div
+                    key={entry.id}
+                    data-flip-id={entry.id}
+                    className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}${winClass}`}
+                  >
                     <span className="scene-host__array-value">{entry.value}</span>
                   </div>
                 );
@@ -544,7 +558,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
 
       {/* Operation caption */}
       {step?.message && (
-        <div className={`scene-host__caption scene-host__caption--${step.viz?.captionKind ?? "info"}`}>
+        <div className="scene-host__caption">
           {step.message}
         </div>
       )}
@@ -578,6 +592,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                     (r.target === ((step as any)?.arrayName ?? "array") || r.target === "array")
                 )}
                 pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
+                stepIndex={currentIndex}
               />
             )}
             {primaryType === "hashmap" && primaryMapPairs.length > 0 && (
@@ -613,6 +628,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                 pointers={[]}
                 region={step?.viz?.regions?.find((r) => r.kind === "window" && r.target === name)}
                 pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
+                stepIndex={currentIndex}
               />
             ))}
             {namedArrays.map(({ name, values }) => {
@@ -650,6 +666,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                   pointers={[]}
                   region={step?.viz?.regions?.find((r) => r.kind === "window" && r.target === name)}
                   pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
+                  stepIndex={currentIndex}
                 />
               );
             })}
