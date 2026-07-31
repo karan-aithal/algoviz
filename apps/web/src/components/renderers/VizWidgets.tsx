@@ -27,13 +27,16 @@ export function FreqCardsWidget({ label, counts, need }: {
           </span>
         )}
       </div>
-      <div className="viz-freq__cards">
+      {keys.length > 0 && (
+        <div className="viz-freq__col-header"><span>key</span><span>count</span></div>
+      )}
+      <div className="viz-freq__rows">
         {keys.length === 0 && <span className="viz-empty">{"{}"}</span>}
         {keys.map(({ key, value }) => {
           const target = need?.[key];
           const satisfied = target !== undefined && value >= target;
           return (
-            <div key={key} className={`viz-freq__card${satisfied ? " viz-freq__card--satisfied" : ""}`}>
+            <div key={key} className={`viz-freq__row${satisfied ? " viz-freq__row--satisfied" : ""}`}>
               <span className="viz-freq__key">{key}</span>
               <span className="viz-freq__count">
                 {value}
@@ -51,16 +54,25 @@ export function SetChipsWidget({ label, items }: {
   label: string;
   items: { key: string; value?: number }[];
 }) {
+  const hasValues = items.some((i) => i.value !== undefined);
   return (
     <div className="viz-set">
       <div className="viz-widget-header"><span className="viz-widget-label">{label}</span></div>
-      <div className="viz-set__chips">
+      {items.length > 0 && hasValues && (
+        <div className="viz-set__col-header"><span>key</span><span>value</span></div>
+      )}
+      <div className="viz-set__rows">
         {items.length === 0 && <span className="viz-empty">{"{}"}</span>}
         {items.map(({ key, value }) => (
-          <span key={key} className="viz-set__chip">
-            {key}
-            {value !== undefined && <span className="viz-set__chip-val">→ {value}</span>}
-          </span>
+          <div key={key} className="viz-set__row">
+            <span className="viz-set__key">{key}</span>
+            {value !== undefined && (
+              <>
+                <span className="viz-set__arrow">→</span>
+                <span className="viz-set__val">{value}</span>
+              </>
+            )}
+          </div>
         ))}
       </div>
     </div>

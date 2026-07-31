@@ -7,7 +7,7 @@ export class EventBus<TEvents extends Record<string, any>> {
         Set<EventHandler<any>>
     >();
 
-    subscribe<K extends keyof TEvents>(
+    on<K extends keyof TEvents>(
         event: K,
         handler: EventHandler<TEvents[K]>
     ): () => void {
@@ -21,13 +21,6 @@ export class EventBus<TEvents extends Record<string, any>> {
         return () => {
             this.handlers.get(event)?.delete(handler);
         };
-    }
-
-    on<K extends keyof TEvents>(
-        event: K,
-        handler: EventHandler<TEvents[K]>
-    ): () => void {
-        return this.subscribe(event, handler);
     }
 
     emit<K extends keyof TEvents>(

@@ -20,10 +20,6 @@
       "@algoviz/core/*": ["packages/core/src/*"],
       "@algoviz/algorithms": ["packages/algorithms/src/index.ts"],
       "@algoviz/algorithms/*": ["packages/algorithms/src/*"],
-      "@algoviz/scene": ["packages/scene/src/index.ts"],
-      "@algoviz/scene/*": ["packages/scene/src/*"],
-      "@algoviz/renderer": ["packages/renderer/src/index.ts"],
-      "@algoviz/renderer/*": ["packages/renderer/src/*"],
       "@algoviz/parser": ["packages/parser/src/index.ts"],
       "@algoviz/parser/*": ["packages/parser/src/*"]
     }

@@ -19,16 +19,24 @@ export class MergeSort implements IAlgorithm {
     const mergeInPlace = (lo: number, mid: number, hi: number): void => {
       let i = lo;
       let j = mid + 1;
+      ctx.setVar("i", i);
+      ctx.setVar("j", j);
       while (i <= mid && j <= hi) {
         ctx.emit({ type: "Compare", aId: order[i], bId: order[j] }, 4);
         if ((valueOf.get(order[i]) ?? 0) <= (valueOf.get(order[j]) ?? 0)) {
           i++;
+          ctx.setVar("i", i);
         } else {
           // Rotate: bring order[j] to position i by shifting right
           const val = order[j];
           const valN = valueOf.get(val) ?? 0;
           for (let k = j; k > i; k--) {
-            ctx.emit({ type: "Swap", aId: order[k], bId: order[k - 1] }, 8);
+            ctx.emit({ type: "Swap", aId: order[k], bId: order[k - 1] }, 8, {
+              pointers: [
+                { label: "k", targetId: order[k] },
+                { label: "k-1", targetId: order[k - 1] },
+              ],
+            });
             [order[k], order[k - 1]] = [order[k - 1], order[k]];
           }
           order[i] = val;
@@ -36,6 +44,8 @@ export class MergeSort implements IAlgorithm {
           i++;
           mid++;
           j++;
+          ctx.setVar("i", i);
+          ctx.setVar("j", j);
         }
       }
     };

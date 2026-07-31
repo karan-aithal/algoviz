@@ -19,7 +19,7 @@ export class TwoSum implements IAlgorithm {
     const target = params?.target ?? initial[0].value + initial[1].value;
     ctx.setVar("target", target);
 
-    ctx.setVar("pair", "not found");
+    ctx.setVar("__pair__", "not found");
     const seen = new Map<number, { id: string; index: number }>(); // value -> {id, index}
     for (let i = 0; i < initial.length; i++) {
       const { id, value } = initial[i];
@@ -39,7 +39,7 @@ export class TwoSum implements IAlgorithm {
           { pointers: [{ label: "i", targetId: id }], message: `Insert ${value} into seen` }
         );
         ctx.setVar("__captionKind", "hit");
-        ctx.setVar("pair", `[${other.index}, ${i}] → ${complement} + ${value} = ${target}`);
+        ctx.setVar("__pair__", `[${other.index}, ${i}] → ${complement} + ${value} = ${target}`);
         ctx.emit(
           { type: "Compare", aId: other.id, bId: id },
           8,

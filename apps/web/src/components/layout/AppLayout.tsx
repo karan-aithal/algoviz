@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import { useResizable } from "../../hooks/useResizable";
 import { useFileStore } from "../../store/useFileStore";
+import { useUiStore } from "../../store/useUiStore";
 import "../../styles/app_layout.scss";
 
 function EditorHeader() {
@@ -26,11 +27,12 @@ function Divider({ onPointerDown }: { onPointerDown: (e: React.PointerEvent) => 
 }
 
 interface AppLayoutProps {
-  topBarCenter: ReactNode; // algorithm/structure selectors
+  topBarCenter?: ReactNode; // workspace banner
   topBarActions: ReactNode; // Build / Debug
   activityBar: ReactNode;
-  explorer: ReactNode;
+  explorer?: ReactNode; // omitted = sidebar collapsed
   editor: ReactNode;
+  editorInputs?: ReactNode; // program inputs, below the editor card
   canvas?: ReactNode; // optional
   inspector: ReactNode;
   bottomDock: ReactNode; // tabs + timeline/stats panel
@@ -43,19 +45,36 @@ export function AppLayout({
   activityBar,
   explorer,
   editor,
+  editorInputs,
   canvas,
   inspector,
   bottomDock,
   statusBar,
 }: AppLayoutProps) {
-  const explorer_ = useResizable(260, { min: 160, max: 480 });
-  const editor_ = useResizable(480, { min: 280, max: 1000 });
-  const [editorDragged, setEditorDragged] = useState(false);
+  const setUi = useUiStore((s) => s.set);
+  const explorerWidth = useUiStore((s) => s.explorerWidth);
+  const editorWidth = useUiStore((s) => s.editorWidth);
+
+  const explorer_ = useResizable(explorerWidth, {
+    min: 160,
+    max: 480,
+    onCommit: (v) => setUi("explorerWidth", v),
+  });
+  const editor_ = useResizable(editorWidth ?? 480, {
+    min: 280,
+    max: 1000,
+    onCommit: (v) => setUi("editorWidth", v),
+  });
+  // null editorWidth = never dragged → editor/canvas keep the flex 45/55 split.
+  // `startedDrag` flips at pointer-down so the panel switches to a fixed width
+  // immediately; the store only learns the final size on pointer-up.
+  const [startedDrag, setStartedDrag] = useState(false);
+  const editorDragged = editorWidth !== null || startedDrag;
   const editorPanelRef = useRef<HTMLDivElement>(null);
 
   const startEditorDrag = (e: React.PointerEvent) => {
     const measured = editorDragged ? undefined : editorPanelRef.current?.getBoundingClientRect().width;
-    setEditorDragged(true);
+    setStartedDrag(true);
     editor_.startDrag(e, measured);
   };
 
@@ -63,14 +82,18 @@ export function AppLayout({
     <div className="app-layout">
       <header className="app-layout__topbar">
         <div className="app-layout__brand">AlgoViz</div>
-        <div className="app-layout__topbar-center">{topBarCenter}</div>
+        {topBarCenter && <div className="app-layout__topbar-center">{topBarCenter}</div>}
         <div className="app-layout__topbar-actions">{topBarActions}</div>
       </header>
 
       <div className="app-layout__workspace">
         <nav className="app-layout__activity-bar">{activityBar}</nav>
-        <aside className="app-layout__explorer" style={{ width: explorer_.value }}>{explorer}</aside>
-        <Divider onPointerDown={explorer_.startDrag} />
+        {explorer && (
+          <>
+            <aside className="app-layout__explorer" style={{ width: explorer_.value }}>{explorer}</aside>
+            <Divider onPointerDown={explorer_.startDrag} />
+          </>
+        )}
 
         <div className="app-layout__center">
           <div
@@ -80,6 +103,7 @@ export function AppLayout({
           >
             <EditorHeader />
             <div className="app-layout__editor-card">{editor}</div>
+            {editorInputs}
           </div>
           {canvas && (
             <>

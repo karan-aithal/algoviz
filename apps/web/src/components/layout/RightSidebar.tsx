@@ -1,4 +1,5 @@
 import { useResizable } from "../../hooks/useResizable";
+import { useUiStore } from "../../store/useUiStore";
 import { InspectorPanel } from "./InspectorPanel";
 import { VariablesPanel } from "../panels/VariablesPanel";
 import { CallStackPanel } from "../panels/CallStackPanel";
@@ -13,8 +14,18 @@ function RowDivider({ onPointerDown }: { onPointerDown: (e: React.PointerEvent) 
 }
 
 export function RightSidebar() {
-  const concept = useResizable(280, { min: 120, max: 600, axis: "y" });
-  const vars = useResizable(180, { min: 80, max: 400, axis: "y" });
+  const setUi = useUiStore((s) => s.set);
+  const conceptHeight = useUiStore((s) => s.inspectorConceptHeight);
+  const varsHeight = useUiStore((s) => s.inspectorVarsHeight);
+
+  const concept = useResizable(conceptHeight, {
+    min: 120, max: 600, axis: "y",
+    onCommit: (v) => setUi("inspectorConceptHeight", v),
+  });
+  const vars = useResizable(varsHeight, {
+    min: 80, max: 400, axis: "y",
+    onCommit: (v) => setUi("inspectorVarsHeight", v),
+  });
 
   return (
     <div className="right-sidebar">

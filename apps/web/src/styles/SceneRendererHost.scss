@@ -583,16 +583,9 @@
   }
 
   &__widget-label {
-    font-family: $font-code;
-    font-size: $size-label-xs;
-    color: $on-surface-variant;
-    letter-spacing: 0.05em;
-    text-transform: lowercase;
-    padding: 2px $sp-sm;
-    border: 1px solid $border;
-    background: $surface-container-low;
+    @include mono-label(10px);
+    color: $fg-dim;
     align-self: stretch;
-    text-align: center;
   }
 
   // ── Array bar chart ──────────────────────────────────────────────────────
@@ -732,6 +725,7 @@
   // ── HashMap widget ───────────────────────────────────────────────────────
 
   &__widget--map {
+    @include viz-card;
     align-items: stretch;
     min-width: 160px;
   }
@@ -739,35 +733,30 @@
   &__map-grid {
     display: flex;
     flex-direction: column;
-    border: 1px solid $border;
+    gap: 4px;
     font-family: $font-code;
     font-size: $size-code-sm;
-    background: $surface-container-low;
-    overflow: hidden;
   }
 
   &__map-header {
     display: grid;
     grid-template-columns: 1fr 16px 1fr;
     gap: 4px;
-    padding: 4px 8px;
-    background: $surface-container;
+    padding: 0 10px;
     color: $on-surface-variant;
     font-size: 10px;
-    border-bottom: 1px solid $border;
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
 
   &__map-row {
+    @include viz-surface;
     display: grid;
     grid-template-columns: 1fr 16px 1fr;
     gap: 4px;
-    padding: 3px 8px;
-    border-bottom: 1px solid rgba($border, 0.5);
-    transition: background 0.15s ease;
-    &:last-child { border-bottom: none; }
-    &:hover { background: $surface-container; }
+    padding: 4px 10px;
+    transition: background 0.15s ease, border-color 0.15s ease;
+    &:hover { background: rgba($bg-2, 0.6); border-color: rgba($border, 0.4); }
   }
 
   &__map-key  { color: $tertiary; text-align: right; }
@@ -775,6 +764,7 @@
   &__map-val  { color: $on-surface; }
 
   &__map-empty {
+    @include viz-surface;
     padding: $sp-sm;
     color: $outline;
     font-size: $size-body-sm;
@@ -892,6 +882,8 @@
   @include mono-label(10px);
   color: $fg-dim;
 }
+// Card containers space children with their own gap
+.viz-freq, .viz-set { > .viz-widget-header { margin-bottom: 0; } }
 .viz-empty {
   font-family: $font-code;
   font-size: 12px;
@@ -900,6 +892,8 @@
 }
 
 .viz-freq {
+  @include viz-card;
+
   &__badge {
     font-family: $font-code;
     font-size: 9px;
@@ -911,40 +905,61 @@
     transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
     &--done { border-color: $green; color: $green; background: rgba(0, 199, 88, 0.1); }
   }
-  &__cards { display: flex; flex-wrap: wrap; gap: 6px; }
-  &__card {
+  &__col-header {
     display: flex;
-    flex-direction: column;
+    justify-content: space-between;
+    padding: 0 10px;
+    color: $on-surface-variant;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  &__rows { display: flex; flex-direction: column; gap: 4px; }
+  &__row {
+    @include viz-surface;
+    display: flex;
     align-items: center;
-    min-width: 40px;
-    padding: 5px 8px;
-    border: 1px solid $color-border;
-    border-radius: $radius;
-    background: $bg-1;
+    justify-content: space-between;
+    padding: 4px 10px;
     font-family: $font-code;
+    font-size: $size-code-sm;
     animation: widgetEnter 200ms ease-out;
     transition: border-color 0.15s ease, background 0.15s ease;
     &--satisfied { border-color: $green; background: rgba(0, 199, 88, 0.1);
       .viz-freq__count { color: $green; } }
   }
-  &__key { font-size: 12px; font-weight: 700; color: $fg; }
-  &__count { font-size: 10px; color: $fg-dim; font-variant-numeric: tabular-nums; }
-  &__need { opacity: 0.5; }
+  &__key { color: $tertiary; font-weight: 700; }
+  &__count { color: $on-surface; font-variant-numeric: tabular-nums; }
+  &__need { opacity: 0.5; color: $fg-dim; margin-left: 2px; }
 }
 
 .viz-set {
-  &__chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  &__chip {
+  @include viz-card;
+
+  &__col-header {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 10px;
+    color: $on-surface-variant;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  &__rows { display: flex; flex-direction: column; gap: 4px; }
+  &__row {
+    @include viz-surface;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 10px;
     font-family: $font-code;
-    font-size: 11px;
-    color: $fg;
-    padding: 3px 8px;
-    border: 1px solid $color-border;
-    border-radius: $radius;
-    background: $bg-2;
+    font-size: $size-code-sm;
     animation: widgetEnter 200ms ease-out;
   }
-  &__chip-val { color: $fg-dim; margin-left: 4px; }
+  &__key { color: $tertiary; text-align: left; }
+  &__arrow { color: $outline; }
+  &__val { color: $on-surface; margin-left: auto; }
 }
 
 .viz-deque {

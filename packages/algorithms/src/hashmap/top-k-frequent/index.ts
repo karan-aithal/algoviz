@@ -32,7 +32,7 @@ export class TopKFrequent implements IAlgorithm {
     const k = Math.max(0, Math.min(requestedK, counts.size));
     const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, k).map(([v]) => v);
     ctx.setVar("k", k);
-    ctx.setVar("topK", top.join(", "));
+    ctx.setVar("__topK__", top.join(", "));
     ctx.popFrame();
   }
 }

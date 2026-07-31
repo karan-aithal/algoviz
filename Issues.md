@@ -35,6 +35,26 @@
 
 Ouput all AskUserQuestion, with options and selected option
 
+17. Add Caption for each step similar to class text-center text-[11px] font-mono px-6 py-3 rounded-2xl border bg-bg-1 shadow-lg leading-relaxed w-full border-border/50 text-fg of code dive ui 
+replacing existing scene-host__caption scene-host__caption--info
+
+18. Add Background Gemini image for Login/Sigup screen with overlay effect -- dark scrim , gradient fade , blur+dim 
+
+19. Fix Timeline ,Statistics , error , console tabs , bottom part getting cut off
+
+20. Add animations for every element in Visualizer when moving to next step similar to codedive ui 
+
+21. Add similar animations to variables section when moving from one step to next step 
+
+22. Allow controlling each step using left and right arrow keys and r to restart  
+
+23. When zoom is 150% app looks correct make sure it is the same for all screens 
+
+24. Fix scene-host__aggregates overlapping playback bar
+
+25. Map data structure uses  what style ? replace it with code dive ui
+
+
 
 Try to create a main for accepting inputs automatically based on params , and call function with these 
 

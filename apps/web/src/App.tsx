@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Entry } from "@algoviz/core/models/Entry";
 import { AppLayout } from "./components/layout/AppLayout";
-import { ActivityBar } from "./components/layout/ActivityBar";
+import { ActivityBar, type ActivityView } from "./components/layout/ActivityBar";
 import { ExplorerPanel } from "./components/layout/ExplorerPanel";
+import { SearchPanel } from "./components/layout/SearchPanel";
+import { SettingsModal } from "./components/common/SettingsModal";
+import { ProfilePage } from "./components/workspace/ProfilePage";
 import { RightSidebar } from "./components/layout/RightSidebar";
-import { TopBarSelectors } from "./components/layout/TopBarSelectors";
 import { TopBarActions } from "./components/layout/TopBarActions";
+import { EditorInputs } from "./components/panels/EditorInputs";
 import { BottomDock } from "./components/layout/BottomDock";
 import { StatusBar } from "./components/layout/StatusBar";
 import { PlaybackControls } from "./components/controls/PlaybackControls";
@@ -18,6 +21,7 @@ import { ScenePanel } from "./components/renderers/ScenePanel";
 import { usePlaybackStore } from "./store/usePlaybackStore";
 import { useFileStore } from "./store/useFileStore";
 import { useAlgorithmStore } from "./store/useAlgorithmStore";
+import { useWorkspaceStore } from "./store/useWorkspaceStore";
 import { useEngineBridge } from "./hooks/useEngineBridge";
 import { CppCompilerService, type CompileError, type DetectedInput } from "./services/CppCompilerService";
 import type { OnMount } from "@monaco-editor/react";
@@ -39,16 +43,32 @@ function parseInputArray(raw: string): Entry<number>[] {
     .map((s, i) => ({ id: `n${i}`, value: parseInt(s, 10) }));
 }
 
-export function App() {
+export function App({ banner }: { banner?: ReactNode } = {}) {
   const steps    = usePlaybackStore((s) => s.steps);
   const setSteps = usePlaybackStore((s) => s.setSteps);
 
   const files        = useFileStore((s) => s.files);
   const activeFileId = useFileStore((s) => s.activeFileId);
+  const openFile     = useFileStore((s) => s.openFile);
   const updateFile   = useFileStore((s) => s.updateFile);
   const activeFile   = files.find((f) => f.id === activeFileId) ?? files[0];
 
+  // null = sidebar collapsed; clicking the active view's icon toggles it (VS Code behaviour)
+  const [activeView, setActiveView] = useState<ActivityView | null>("explorer");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  // Line to jump to once the target file's editor instance has (re)mounted —
+  // switching files remounts CodeEditor (key={fileId}), so a same-tick
+  // jumpToLine call would still be pointed at the old editor.
+  const [pendingJumpLine, setPendingJumpLine] = useState<number | null>(null);
+
   const setSelectedAlgo = useAlgorithmStore((s) => s.setSelected);
+
+  // A public workspace you don't own is viewable and runnable, but not editable.
+  // Outside a workspace route (no id loaded) editing is always allowed.
+  const workspaceId = useWorkspaceStore((s) => s.id);
+  const isOwner = useWorkspaceStore((s) => s.isOwner);
+  const readOnly = workspaceId !== null && !isOwner;
 
   const [compileErrors, setCompileErrors] = useState<CompileError[]>([]);
   const [inputArrayRaw, setInputArrayRaw] = useState("");
@@ -188,29 +208,47 @@ export function App() {
     ed.focus();
   }, []);
 
+  // Search-result navigation: same file → jump immediately; different file →
+  // switch active file and defer the jump to onEditorMount (see pendingJumpLine).
+  const jumpToSearchHit = useCallback((fileId: string, line: number) => {
+    if (fileId === activeFileId) {
+      jumpToLine(line);
+    } else {
+      setPendingJumpLine(line);
+      openFile(fileId);
+    }
+  }, [activeFileId, jumpToLine, openFile]);
+
   // ── Top bar action wiring ──────────────────────────────────────────────────
 
   const topBarActions = (
     <TopBarActions
-      inputArrayRaw={inputArrayRaw}
-      onInputArrayChange={setInputArrayRaw}
       onCompile={() => runCompile(false)}
       onRun={runPlay}
       onDebug={() => runCompile(true)}
+      onSearch={() => setActiveView("search")}
       isCompiled={isCompiled}
       compileStatus={compileStatus}
+    />
+  );
+
+  const editorInputs = (
+    <EditorInputs
+      inputArrayRaw={inputArrayRaw}
+      onInputArrayChange={setInputArrayRaw}
+      isCompiled={isCompiled}
       hasArrayInput={hasArrayInput}
       detectedInputs={detectedInputs}
       inputOverrides={inputOverrides}
       matrixOverrides={matrixOverrides}
       stringOverrides={stringOverrides}
-      onOverrideChange={(name, values) =>
+      onOverrideChange={(name: string, values: number[]) =>
         setInputOverrides(prev => ({ ...prev, [name]: values }))
       }
-      onMatrixOverrideChange={(name, rows) =>
+      onMatrixOverrideChange={(name: string, rows: number[][]) =>
         setMatrixOverrides(prev => ({ ...prev, [name]: rows }))
       }
-      onStringOverrideChange={(name, text) =>
+      onStringOverrideChange={(name: string, text: string) =>
         setStringOverrides(prev => ({ ...prev, [name]: text }))
       }
     />
@@ -222,11 +260,23 @@ export function App() {
   const activeLine = steps[currentIndex]?.lineRef?.line ?? (isDebugMode ? engineRef.currentStep?.lineRef?.line : undefined);
 
   return (
+    <>
       <AppLayout
-        topBarCenter={<TopBarSelectors />}
+        topBarCenter={banner}
         topBarActions={topBarActions}
-        activityBar={<ActivityBar />}
-        explorer={<ExplorerPanel />}
+        activityBar={
+          <ActivityBar
+            activeView={activeView}
+            onSelectView={(v) => setActiveView((cur) => (cur === v ? null : v))}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenProfile={() => setProfileOpen(true)}
+          />
+        }
+        explorer={
+          activeView === null ? undefined
+            : activeView === "search" ? <SearchPanel onJumpToFile={jumpToSearchHit} />
+            : <ExplorerPanel />
+        }
         editor={
           activeFile ? (
             <CodeEditor
@@ -235,16 +285,23 @@ export function App() {
               content={activeFile.content}
               language="cpp"
               activeLine={activeLine}
-              readOnly={false}
+              readOnly={readOnly}
               onChange={(c) => {
                 updateFile(activeFile.id, c);
                 setCompileStatus("idle");
                 setCompileErrors([]);
               }}
-              onEditorMount={(ed) => { editorRef.current = ed; }}
+              onEditorMount={(ed) => {
+                editorRef.current = ed;
+                if (pendingJumpLine != null) {
+                  jumpToLine(pendingJumpLine);
+                  setPendingJumpLine(null);
+                }
+              }}
             />
           ) : null
         }
+        editorInputs={editorInputs}
         canvas={
           <ScenePanel outputLines={Array.from(outputLines)}>
             <PlaybackControls engineRef={engineRef} />
@@ -264,5 +321,8 @@ export function App() {
         }
         statusBar={<StatusBar />}
       />
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {profileOpen && <ProfilePage overlay onClose={() => setProfileOpen(false)} />}
+    </>
   );
 }

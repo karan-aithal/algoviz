@@ -16,5 +16,6 @@ export default defineConfig({
       // Ensure Vite watches workspace package sources for HMR
       ignored: ['!**/packages/**'],
     },
+    port: 5174, strictPort: true 
   },
 });

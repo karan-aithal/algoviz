@@ -65,3 +65,5 @@ Desktop.ini
 # Temporary / Build Artifacts
 .tmp/
 .vercel/
+# Local design reference mirror (13MB of scraped HTML)
+codediveUI/

@@ -1,15 +1,31 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useUiStore } from "../../store/useUiStore";
 import "../../styles/VizOverlay.scss";
 
-const NOTEPAD_KEY = "algoviz.notepad";
-
 /** Freehand annotation canvas + scratch notepad layered over the visualizer.
- *  Both are ephemeral view-state — nothing here feeds back into the run. */
+ *  Neither feeds back into the run, but both are view-state worth keeping:
+ *  they live in useUiStore and travel with a saved workspace. */
 export function VizOverlay() {
   const [annotating, setAnnotating] = useState(false);
   const [notepad, setNotepad] = useState(false);
-  const [note, setNote] = useState(() => localStorage.getItem(NOTEPAD_KEY) ?? "");
+  const note = useUiStore((s) => s.notepad);
+  const annotation = useUiStore((s) => s.annotation);
+  const setUi = useUiStore((s) => s.set);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The data URL this component last wrote, so a store round-trip of our own
+  // strokes doesn't retrigger a redraw (and clobber an in-flight one).
+  const selfWritten = useRef<string | null>(null);
+
+  const paint = useCallback((dataUrl: string | null) => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!dataUrl) return;
+    const img = new Image();
+    img.onload = () => ctx.drawImage(img, 0, 0);
+    img.src = dataUrl;
+  }, []);
 
   // Keep the backing store in sync with the element's rendered size, otherwise
   // strokes land offset from the cursor once the panel is resized.
@@ -21,17 +37,28 @@ export function VizOverlay() {
       const image = canvas.width > 0 ? canvas.toDataURL() : null;
       canvas.width = width;
       canvas.height = height;
-      if (image) {
-        const img = new Image();
-        img.onload = () => canvas.getContext("2d")?.drawImage(img, 0, 0);
-        img.src = image;
-      }
+      // A fresh canvas (width was 0) has nothing to preserve — restore whatever
+      // the workspace shipped with instead.
+      paint(image ?? useUiStore.getState().annotation);
     });
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, []);
+  }, [paint]);
 
-  useEffect(() => { localStorage.setItem(NOTEPAD_KEY, note); }, [note]);
+  // Repaint when the annotation arrives from elsewhere (workspace load).
+  useEffect(() => {
+    if (annotation === selfWritten.current) return;
+    selfWritten.current = annotation;
+    paint(annotation);
+  }, [annotation, paint]);
+
+  const commitAnnotation = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || canvas.width === 0) return;
+    const url = canvas.toDataURL();
+    selfWritten.current = url;
+    setUi("annotation", url);
+  }, [setUi]);
 
   const draw = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -53,6 +80,7 @@ export function VizOverlay() {
     const up = () => {
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
+      commitAnnotation();
     };
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", up);
@@ -61,6 +89,8 @@ export function VizOverlay() {
   const clear = () => {
     const canvas = canvasRef.current;
     canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    selfWritten.current = null;
+    setUi("annotation", null);
   };
 
   return (
@@ -115,7 +145,7 @@ export function VizOverlay() {
           <textarea
             className="viz-overlay__notepad-body"
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => setUi("notepad", e.target.value)}
             placeholder="scratch notes…"
             spellCheck={false}
           />

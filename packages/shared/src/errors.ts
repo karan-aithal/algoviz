@@ -18,10 +18,3 @@ export class InvalidSnapshotError extends Error {
     this.name = "InvalidSnapshotError";
   }
 }
-
-export class CommandHandlerNotFoundError extends Error {
-  constructor(commandType: string) {
-    super(`CommandHandlerNotFoundError: ${commandType}`);
-    this.name = "CommandHandlerNotFoundError";
-  }
-}

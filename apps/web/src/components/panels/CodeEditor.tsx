@@ -1,5 +1,6 @@
 import Editor, { type Monaco, type OnMount } from "@monaco-editor/react";
 import { useRef, useCallback, useEffect } from "react";
+import { useUiStore } from "../../store/useUiStore";
 import "../../styles/CodeEditor.scss";
 
 interface CodeEditorProps {
@@ -24,6 +25,9 @@ export function CodeEditor({
   const decorationsRef = useRef<string[]>([]);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
+  const fontSize = useUiStore((s) => s.fontSize);
+  const wordWrap = useUiStore((s) => s.wordWrap);
+  const minimapEnabled = useUiStore((s) => s.minimapEnabled);
 
   const handleMount: OnMount = useCallback(
     (editor, monaco: Monaco) => {
@@ -114,13 +118,13 @@ export function CodeEditor({
         theme="algoviz-dark"
         options={{
           readOnly,
-          fontSize: 13,
+          fontSize,
           fontFamily: "'JetBrains Mono', ui-monospace, monospace",
           fontLigatures: true,
           lineNumbers: "on",
-          minimap: { enabled: false },
+          minimap: { enabled: minimapEnabled },
           scrollBeyondLastLine: false,
-          wordWrap: "off",
+          wordWrap,
           renderLineHighlight: "all",
           renderLineHighlightOnlyWhenFocus: false,
           glyphMargin: true,
@@ -131,6 +135,7 @@ export function CodeEditor({
           cursorStyle: readOnly ? "underline-thin" : "line",
           scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
           overviewRulerBorder: false,
+          padding: { top: 12, bottom: 12 },
         }}
         onChange={(val) => {
           if (!readOnly && val !== undefined) onChange?.(val);

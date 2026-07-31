@@ -3,17 +3,17 @@ import { createInitialPlaybackState } from "../state/PlaybackState";
 import type { Step } from "../../models/Step";
 import type { EngineEventBus } from "../../events/EngineEventBus";
 import type { EngineContext } from "../context/EngineContext";
-import { CommandHandlerRegistry } from "../registry/CommandHandlerRegistry";
-
-import {
-  PlayHandler,
-  PauseHandler,
-  StepForwardHandler,
-  StepBackwardHandler,
-  ScrubHandler,
-  SetSpeedHandler,
-} from "../handlers/CommandHandlers";
 import type { EngineCommand } from "../commands/EngineCommand";
+
+function emitStep(ctx: EngineContext): void {
+  const step = ctx.steps[ctx.state.currentIndex];
+  if (!step) return;
+  ctx.bus.emit("engine:stepChanged", { step, index: ctx.state.currentIndex });
+  if (step.isBreakpoint) {
+    ctx.bus.emit("playback:breakpointHit", { stepIndex: ctx.state.currentIndex });
+    ctx.state.status = "paused";
+  }
+}
 
 const STEP_INTERVAL_MS = 600;
 
@@ -27,7 +27,6 @@ export interface ExecutionEngineDeps {
 
 export class ExecutionEngine {
   private ctx: EngineContext;
-  private registry = new CommandHandlerRegistry();
   private rafHandle: number | null = null;
   private lastTime = 0;
   private accumulator = 0;
@@ -49,19 +48,49 @@ export class ExecutionEngine {
     this.cancelFrame =
       deps.cancelFrame ??
       ((h) => window.clearTimeout(h as unknown as ReturnType<typeof setTimeout>));
-
-    this.registry.register(new PlayHandler());
-    this.registry.register(new PauseHandler());
-    this.registry.register(new StepForwardHandler());
-    this.registry.register(new StepBackwardHandler());
-    this.registry.register(new ScrubHandler());
-    this.registry.register(new SetSpeedHandler());
   }
 
   dispatch(command: EngineCommand): void {
-    this.registry.dispatch(this.ctx, command);
-    if (command.type === "Play") this.startLoop();
-    if (command.type === "Pause") this.stopLoop();
+    const ctx = this.ctx;
+    switch (command.type) {
+      case "Play":
+        ctx.state.status = "playing";
+        ctx.bus.emit("playback:play", {});
+        this.startLoop();
+        break;
+      case "Pause":
+        ctx.state.status = "paused";
+        ctx.bus.emit("playback:pause", {});
+        this.stopLoop();
+        break;
+      case "StepForward":
+        if (ctx.state.currentIndex >= ctx.steps.length - 1) {
+          ctx.state.status = "complete";
+          ctx.bus.emit("engine:complete", {});
+          break;
+        }
+        ctx.state.currentIndex++;
+        emitStep(ctx);
+        ctx.bus.emit("playback:stepForward", {});
+        break;
+      case "StepBackward":
+        if (ctx.state.currentIndex <= 0) break;
+        ctx.state.currentIndex--;
+        emitStep(ctx);
+        ctx.bus.emit("playback:stepBackward", {});
+        break;
+      case "Scrub": {
+        const clamped = Math.max(0, Math.min(command.index, ctx.steps.length - 1));
+        ctx.state.currentIndex = clamped;
+        emitStep(ctx);
+        ctx.bus.emit("playback:scrub", { stepIndex: clamped });
+        break;
+      }
+      case "SetSpeed":
+        ctx.state.speed = command.speed;
+        ctx.bus.emit("playback:speedChanged", { speed: command.speed });
+        break;
+    }
   }
 
   getState(): Readonly<PlaybackState> {

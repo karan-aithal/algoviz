@@ -99,6 +99,24 @@ $radius: 4px; // codedive rounded corners
   letter-spacing: 0.1em;
 }
 
+// Translucent surface — bg-bg-2/30 + border-border/10 + rounded-2xl.
+// Every box inside a map/set widget uses this, outer card and inner cell alike.
+@mixin viz-surface($round: 16px) {
+  background: rgba($bg-2, 0.3);
+  border: 1px solid rgba($border, 0.1);
+  border-radius: $round;
+}
+
+// Outer card shell (map/set viz widgets)
+@mixin viz-card {
+  @include viz-surface;
+  display: flex;
+  flex-direction: column;
+  gap: $sp-sm;    // gap-2
+  padding: $sp-lg; // p-4
+  min-width: 140px;
+}
+
 // Bordered mono pill button (topbar actions, selectors)
 @mixin pill-button {
   font-family: $font-code;

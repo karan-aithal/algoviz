@@ -3,7 +3,10 @@
 .app-layout {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  // 100% not 100vh — must fill whatever ancestor (#root) hands it, not the
+  // whole viewport, since App can be nested by future wrappers.
+  height: 100%;
+  min-height: 0;
   background: $editor-bg;
   color: $on-surface;
 
@@ -28,12 +31,10 @@
   }
 
   &__topbar-center {
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     align-items: center;
-    gap: $sp-sm;
-    background: $sidebar-bg;
-    border: 1px solid $border;
-    padding: 2px $sp-sm;
   }
 
   &__topbar-actions {

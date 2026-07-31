@@ -19,14 +19,28 @@ export class SelectionSort implements IAlgorithm {
 
     for (let i = 0; i < n - 1; i++) {
       let minIdx = i;
+      ctx.setVar("i", i);
+      ctx.setVar("minIdx", minIdx);
       for (let j = i + 1; j < n; j++) {
-        ctx.emit({ type: "Compare", aId: order[minIdx], bId: order[j] }, 6);
+        ctx.setVar("j", j);
+        ctx.emit({ type: "Compare", aId: order[minIdx], bId: order[j] }, 6, {
+          pointers: [
+            { label: "minIdx", targetId: order[minIdx] },
+            { label: "j", targetId: order[j] },
+          ],
+        });
         if ((valueOf.get(order[j]) ?? 0) < (valueOf.get(order[minIdx]) ?? 0)) {
           minIdx = j;
+          ctx.setVar("minIdx", minIdx);
         }
       }
       if (minIdx !== i) {
-        ctx.emit({ type: "Swap", aId: order[i], bId: order[minIdx] }, 13);
+        ctx.emit({ type: "Swap", aId: order[i], bId: order[minIdx] }, 13, {
+          pointers: [
+            { label: "i", targetId: order[i] },
+            { label: "minIdx", targetId: order[minIdx] },
+          ],
+        });
         [order[i], order[minIdx]] = [order[minIdx], order[i]];
       }
     }

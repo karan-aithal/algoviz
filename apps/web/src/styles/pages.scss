@@ -1,0 +1,568 @@
+@use "./variables" as *;
+
+// Shared chrome for the full-page routes (auth, workspaces, profile) and the
+// modal primitive. Everything here is built from the codedive tokens in
+// variables.scss — near-black layered surfaces, hairline borders, mono type,
+// amber reserved for primary/active only.
+
+// ── Primitives ───────────────────────────────────────────────────────────────
+
+.page {
+  min-height: 100vh;
+  background: $bg;
+  color: $fg;
+  font-family: $font-ui;
+  display: flex;
+  flex-direction: column;
+
+  // Matches the Settings modal surface ($bg-1) rather than the app's near-black canvas.
+  &--profile { background: $bg-1; }
+
+  // Overlay variant (opened from the activity bar over a still-mounted workspace):
+  // translucent + blurred so the workspace bleeds through instead of an opaque page.
+  &--profile-overlay {
+    min-height: 0;
+    width: min(880px, 90vw);
+    max-height: 85vh;
+    overflow-y: auto;
+    background: rgba($bg-1, 0.82);
+    backdrop-filter: blur(10px);
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+
+    // The back button hangs in the gutter left of .page__inner (right: 100%).
+    // This surface is only as wide as the content column, so the default 16px
+    // body padding leaves no gutter — and overflow-y: auto forces overflow-x
+    // to auto as well, clipping the button. Widen the padding to make room.
+    .page__body { padding-left: $sp-lg * 3; padding-right: $sp-lg * 3; }
+
+    // Below 960px the button returns to the normal flow (see the media query
+    // further down), so the extra gutter is just wasted width.
+    @media (max-width: 960px) {
+      .page__body { padding-left: $sp-lg; padding-right: $sp-lg; }
+    }
+  }
+
+  &__bar {
+    height: 40px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: $sp-md;
+    padding: 0 $sp-lg;
+    border-bottom: 1px solid $color-border;
+    background: $bg-1;
+  }
+
+  &__brand {
+    font-family: $font-code;
+    font-size: $size-body-md;
+    font-weight: 600;
+    color: $fg;
+    letter-spacing: 0.02em;
+    text-decoration: none;
+  }
+
+  &__bar-spacer { flex: 1 1 auto; }
+
+  &__body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: $sp-lg * 2 $sp-lg;
+  }
+
+  &__inner {
+    max-width: 880px;
+    margin: 0 auto;
+  }
+
+  &__title {
+    @include mono-label(13px);
+    color: $fg;
+    margin-bottom: $sp-xs;
+  }
+
+  &__title-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    margin-bottom: $sp-xs;
+
+    .page__title { margin-bottom: 0; }
+  }
+
+  &__back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    flex: 0 0 auto;
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: $fg-dim;
+    cursor: pointer;
+    transition: $transition;
+
+    // Sits in the gutter left of the content column so the title's left edge
+    // stays flush with the subtitle and the card below it.
+    position: absolute;
+    right: 100%;
+    margin-right: $sp-xs;
+    top: 50%;
+    transform: translateY(-50%);
+
+    svg { width: 16px; height: 16px; }
+
+    &:hover { color: $fg; }
+  }
+
+  // Below the point where the centred column has a gutter to spare, the button
+  // would overflow the viewport — put it back in the flow.
+  @media (max-width: 960px) {
+    &__title-row { gap: $sp-xs; }
+
+    &__back {
+      position: static;
+      transform: none;
+      margin-right: 0;
+    }
+  }
+
+  &__subtitle {
+    font-family: $font-code;
+    font-size: $size-label-xs;
+    color: $fg-dim;
+    margin-bottom: $sp-lg * 1.5;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &__label { @include mono-label(10px); color: $fg-dim; }
+
+  &__input {
+    background: $bg-2;
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    padding: 8px 10px;
+    color: $fg;
+    font-family: $font-code;
+    font-size: $size-body-sm;
+    outline: none;
+    transition: $transition;
+    &::placeholder { color: $fg-dim; }
+    &:focus { border-color: $accent; }
+    &:disabled { opacity: 0.5; }
+  }
+
+  &__hint {
+    font-family: $font-code;
+    font-size: 10px;
+    color: $fg-dim;
+  }
+}
+
+.btn {
+  @include pill-button;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: $sp-xs;
+  padding: 7px 12px;
+
+  &--primary {
+    color: $bg;
+    background: $accent;
+    border-color: $accent;
+    font-weight: 600;
+    &:hover { background: #ffb63f; border-color: #ffb63f; color: $bg; }
+  }
+
+  &--block { width: 100%; }
+
+  &--danger {
+    &:hover { color: $red; border-color: $red; }
+  }
+}
+
+.form-error {
+  font-family: $font-code;
+  font-size: $size-label-xs;
+  color: $red;
+  border: 1px solid rgba($red, 0.4);
+  background: rgba($red, 0.08);
+  border-radius: $radius;
+  padding: 6px 8px;
+}
+
+.form-note {
+  font-family: $font-code;
+  font-size: $size-label-xs;
+  color: $green;
+  border: 1px solid rgba($green, 0.4);
+  background: rgba($green, 0.08);
+  border-radius: $radius;
+  padding: 6px 8px;
+}
+
+// ── Profile overlay backdrop ──────────────────────────────────────────────────
+
+.page-overlay__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+// ── Modal ────────────────────────────────────────────────────────────────────
+
+.modal {
+  width: min(420px, calc(100vw - #{$sp-lg * 2}));
+  background: $bg-1;
+  border: 1px solid $color-border;
+  border-radius: $radius;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+
+  &__backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(2px);
+  }
+
+  &__head {
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 $sp-md;
+    border-bottom: 1px solid $color-border;
+  }
+
+  &__title { @include mono-label(10px); color: $fg-dim; }
+
+  &__close {
+    background: none;
+    border: none;
+    color: $fg-dim;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    transition: $transition;
+    &:hover { color: $fg; }
+  }
+
+  &__body {
+    padding: $sp-md;
+    display: flex;
+    flex-direction: column;
+    gap: $sp-md;
+    font-family: $font-code;
+    font-size: $size-body-sm;
+    color: $fg;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: $sp-sm;
+    padding: $sp-md;
+    border-top: 1px solid $color-border;
+  }
+}
+
+// ── Auth page ────────────────────────────────────────────────────────────────
+
+.auth {
+  min-height: 100vh;
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)),
+    url("/auth-bg.png") center / cover no-repeat;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $sp-lg;
+
+  &__card {
+    width: min(360px, 100%);
+    background: $bg-1;
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    padding: $sp-lg * 1.5;
+    display: flex;
+    flex-direction: column;
+    gap: $sp-md;
+  }
+
+  &__brand {
+    font-family: $font-code;
+    font-size: $size-headline-sm;
+    font-weight: 600;
+    color: $fg;
+    text-align: center;
+  }
+
+  &__tagline {
+    @include mono-label(10px);
+    color: $fg-dim;
+    text-align: center;
+    margin-top: -$sp-sm;
+  }
+
+  &__tabs {
+    display: flex;
+    border-bottom: 1px solid $color-border;
+  }
+
+  &__tab {
+    @include mono-label(10px);
+    flex: 1;
+    padding: 9px 0;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    color: $fg-dim;
+    cursor: pointer;
+    transition: $transition;
+    &:hover { color: $fg; }
+    &--active { color: $accent; border-bottom-color: $accent; }
+  }
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: $sp-md;
+  }
+
+  &__divider {
+    display: flex;
+    align-items: center;
+    gap: $sp-sm;
+    @include mono-label(9px);
+    color: $fg-dim;
+    &::before,
+    &::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: $color-border;
+    }
+  }
+
+  &__oauth {
+    display: flex;
+    flex-direction: column;
+    gap: $sp-sm;
+  }
+
+  &__oauth-icon {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
+  }
+}
+
+// ── Workspaces list ──────────────────────────────────────────────────────────
+
+.workspaces {
+  &__head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: $sp-lg;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: $sp-md;
+  }
+
+  &__empty {
+    font-family: $font-code;
+    font-size: $size-body-sm;
+    color: $fg-dim;
+    border: 1px dashed $color-border;
+    border-radius: $radius;
+    padding: $sp-lg * 2;
+    text-align: center;
+  }
+}
+
+.ws-card {
+  background: $bg-1;
+  border: 1px solid $color-border;
+  border-radius: $radius;
+  padding: $sp-md;
+  display: flex;
+  flex-direction: column;
+  gap: $sp-sm;
+  transition: $transition;
+  &:hover { border-color: $fg-dim; }
+
+  &__name {
+    font-family: $font-code;
+    font-size: $size-body-md;
+    color: $fg;
+    text-decoration: none;
+    word-break: break-word;
+    &:hover { color: $accent; }
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    gap: $sp-sm;
+    @include mono-label(9px);
+    color: $fg-dim;
+  }
+
+  &__badge {
+    @include mono-label(9px);
+    border: 1px solid rgba($color-border, 0.8);
+    border-radius: $radius;
+    padding: 1px 5px;
+    color: $fg-dim;
+    &--public { color: $green; border-color: rgba($green, 0.4); }
+  }
+
+  &__actions {
+    display: flex;
+    gap: $sp-xs;
+    margin-top: auto;
+    padding-top: $sp-sm;
+    border-top: 1px solid rgba($color-border, 0.5);
+  }
+
+  &__action {
+    @include pill-button;
+    padding: 3px 7px;
+    font-size: 10px;
+    &--danger:hover { color: $red; border-color: $red; }
+  }
+}
+
+// ── Profile ──────────────────────────────────────────────────────────────────
+
+.profile {
+  &__card {
+    background: $bg-1;
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    padding: $sp-lg;
+    display: flex;
+    flex-direction: column;
+    gap: $sp-md;
+    max-width: 440px;
+  }
+
+  &__identity {
+    display: flex;
+    align-items: center;
+    gap: $sp-md;
+    padding-bottom: $sp-md;
+    border-bottom: 1px solid $color-border;
+  }
+
+  &__avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: $radius;
+    border: 1px solid $color-border;
+    background: $bg-2;
+    object-fit: cover;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: $font-code;
+    font-size: 18px;
+    color: $fg-dim;
+  }
+
+  &__email {
+    font-family: $font-code;
+    font-size: $size-body-sm;
+    color: $fg;
+  }
+
+  &__providers {
+    display: flex;
+    gap: $sp-xs;
+    margin-top: 4px;
+  }
+
+  &__provider {
+    @include mono-label(9px);
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    padding: 1px 5px;
+    color: $fg-dim;
+  }
+
+  &__actions {
+    display: flex;
+    gap: $sp-sm;
+    justify-content: space-between;
+  }
+}
+
+// ── Workspace route chrome ───────────────────────────────────────────────────
+
+.ws-banner {
+  display: flex;
+  align-items: center;
+  gap: $sp-sm;
+  width: 100%;
+  @include mono-label(10px);
+  color: $fg-dim;
+
+  &__spacer { flex: 1 1 auto; }
+}
+
+.share-toggle {
+  display: flex;
+  align-items: center;
+  gap: $sp-xs;
+
+  &__btn {
+    @include pill-button;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    &--public { color: $green; border-color: rgba($green, 0.5); }
+  }
+}
+
+.ws-status {
+  @include mono-label(9px);
+  &--saving { color: $yellow; }
+  &--saved { color: $green; }
+  &--error { color: $red; }
+}
+
+.route-message {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $sp-md;
+  background: $bg;
+  color: $fg-dim;
+  font-family: $font-code;
+  font-size: $size-body-sm;
+}

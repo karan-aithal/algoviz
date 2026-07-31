@@ -1,6 +1,35 @@
 import { useRef, useState } from "react";
+import { themeIcons } from "seti-icons";
 import { useFileStore } from "../../store/useFileStore";
+import { useUiStore } from "../../store/useUiStore";
+import "@vscode/codicons/dist/codicon.css";
 import "../../styles/ExplorerPanel.scss";
+
+// Seti-UI palette as shipped with VS Code's Seti icon theme
+const setiIcon = themeIcons({
+  blue: "#519aba",
+  grey: "#4d5a5e",
+  "grey-light": "#6d8086",
+  green: "#8dc149",
+  orange: "#e37933",
+  pink: "#f55385",
+  purple: "#a074c4",
+  red: "#cc3e44",
+  white: "#d4d7d6",
+  yellow: "#cbcb41",
+  ignore: "#41535b",
+});
+
+function FileIcon({ name }: { name: string }) {
+  const { svg, color } = setiIcon(name);
+  return (
+    <span
+      className="explorer-panel__file-icon"
+      style={{ color }}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
+}
 
 export function ExplorerPanel() {
   const files        = useFileStore((s) => s.files);
@@ -22,13 +51,11 @@ export function ExplorerPanel() {
   const [newFileName, setNewFileName] = useState("");
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ "built-in": true });
+  const collapsed = useUiStore((s) => s.collapsed);
+  const toggleCollapsed = useUiStore((s) => s.toggleCollapsed);
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameFolderValue, setRenameFolderValue] = useState("");
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
-
-  const toggleCollapsed = (key: string) =>
-    setCollapsed((c) => ({ ...c, [key]: !c[key] }));
 
   const builtIn = files.filter((f) => f.isBuiltIn);
   const userFiles = files.filter((f) => !f.isBuiltIn && !f.folderId);
@@ -107,7 +134,8 @@ export function ExplorerPanel() {
     if (renamingId === id) {
       return (
         <div key={id} className={`explorer-panel__row${active ? " explorer-panel__row--active" : ""}`}>
-          <span className="material-symbols-outlined explorer-panel__file-icon">description</span>
+          <span className="explorer-panel__twisty-spacer" />
+          <FileIcon name={name} />
           <input
             className="explorer-panel__rename-input"
             value={renameValue}
@@ -132,7 +160,8 @@ export function ExplorerPanel() {
         onDragStart={(e) => e.dataTransfer.setData("text/plain", id)}
         onClick={() => openFile(id)}
       >
-        <span className="material-symbols-outlined explorer-panel__file-icon">description</span>
+        <span className="explorer-panel__twisty-spacer" />
+        <FileIcon name={name} />
         <span className="explorer-panel__label" title={name}>{name}</span>
         <div className="explorer-panel__row-actions" onClick={(e) => e.stopPropagation()}>
           {!isBuiltIn && (
@@ -141,7 +170,7 @@ export function ExplorerPanel() {
               title="Rename"
               onClick={() => startRename(id, name)}
             >
-              <span className="material-symbols-outlined">edit</span>
+              <span className="codicon codicon-edit" />
             </span>
           )}
           {!isBuiltIn && (
@@ -152,7 +181,7 @@ export function ExplorerPanel() {
                 if (window.confirm(`Delete "${name}"?`)) deleteFile(id);
               }}
             >
-              <span className="material-symbols-outlined">close</span>
+              <span className="codicon codicon-close" />
             </span>
           )}
         </div>
@@ -169,13 +198,13 @@ export function ExplorerPanel() {
         Explorer
         <div className="explorer-panel__header-actions">
           <span className="explorer-panel__icon-btn" title="New File" onClick={startCreate}>
-            <span className="material-symbols-outlined">note_add</span>
+            <span className="codicon codicon-new-file" />
           </span>
           <span className="explorer-panel__icon-btn" title="New Folder" onClick={startCreateFolder}>
-            <span className="material-symbols-outlined">create_new_folder</span>
+            <span className="codicon codicon-new-folder" />
           </span>
           <span className="explorer-panel__icon-btn" title="Upload C++ file" onClick={() => uploadRef.current?.click()}>
-            <span className="material-symbols-outlined">upload_file</span>
+            <span className="codicon codicon-cloud-upload" />
           </span>
         </div>
         <input ref={uploadRef} type="file" accept=".cpp,.c,.h,.txt" style={{ display: "none" }} onChange={handleUpload} />
@@ -184,8 +213,7 @@ export function ExplorerPanel() {
       <div className="explorer-panel__tree">
         {/* Workspace root */}
         <div className="explorer-panel__row explorer-panel__row--folder" onClick={() => toggleCollapsed("root")}>
-          <span className="material-symbols-outlined">{collapsed.root ? "chevron_right" : "expand_more"}</span>
-          <span className="material-symbols-outlined explorer-panel__folder-icon">folder</span>
+          <span className={`codicon codicon-chevron-${collapsed.root ? "right" : "down"}`} />
           <span className="explorer-panel__label explorer-panel__label--bold">ALGOVIZ-WORKSPACE</span>
         </div>
 
@@ -193,8 +221,8 @@ export function ExplorerPanel() {
         <div className="explorer-panel__indent">
           {/* Built-in algorithms */}
           <div className="explorer-panel__row explorer-panel__row--folder" onClick={() => toggleCollapsed("built-in")}>
-            <span className="material-symbols-outlined">{collapsed["built-in"] ? "chevron_right" : "expand_more"}</span>
-            <span className="material-symbols-outlined explorer-panel__folder-icon">folder</span>
+            <span className={`codicon codicon-chevron-${collapsed["built-in"] ? "right" : "down"}`} />
+            <span className="codicon codicon-folder explorer-panel__folder-icon" />
             <span className="explorer-panel__label">built-in</span>
           </div>
           {!collapsed["built-in"] && (
@@ -213,8 +241,8 @@ export function ExplorerPanel() {
                 onDragLeave={() => setDragOverKey((k) => (k === "my-files" ? null : k))}
                 onDrop={(e) => handleFileDrop(e, null)}
               >
-                <span className="material-symbols-outlined">{collapsed["my-files"] ? "chevron_right" : "expand_more"}</span>
-                <span className="material-symbols-outlined explorer-panel__folder-icon">folder_open</span>
+                <span className={`codicon codicon-chevron-${collapsed["my-files"] ? "right" : "down"}`} />
+                <span className="codicon codicon-folder-opened explorer-panel__folder-icon" />
                 <span className="explorer-panel__label">my-files</span>
               </div>
               {!collapsed["my-files"] && (
@@ -222,7 +250,8 @@ export function ExplorerPanel() {
                 {/* Inline new-folder input */}
                 {creatingFolder && (
                   <div className="explorer-panel__row">
-                    <span className="material-symbols-outlined explorer-panel__folder-icon">folder</span>
+                    <span className="explorer-panel__twisty-spacer" />
+                    <span className="codicon codicon-folder explorer-panel__folder-icon" />
                     <input
                       className="explorer-panel__rename-input"
                       value={newFolderName}
@@ -242,7 +271,8 @@ export function ExplorerPanel() {
                   <div key={folder.id}>
                     {renamingFolderId === folder.id ? (
                       <div className="explorer-panel__row">
-                        <span className="material-symbols-outlined explorer-panel__folder-icon">folder</span>
+                        <span className="explorer-panel__twisty-spacer" />
+                        <span className="codicon codicon-folder explorer-panel__folder-icon" />
                         <input
                           className="explorer-panel__rename-input"
                           value={renameFolderValue}
@@ -264,8 +294,8 @@ export function ExplorerPanel() {
                         onDragLeave={() => setDragOverKey((k) => (k === folder.id ? null : k))}
                         onDrop={(e) => handleFileDrop(e, folder.id)}
                       >
-                        <span className="material-symbols-outlined">{collapsed[folder.id] ? "chevron_right" : "expand_more"}</span>
-                        <span className="material-symbols-outlined explorer-panel__folder-icon">folder</span>
+                        <span className={`codicon codicon-chevron-${collapsed[folder.id] ? "right" : "down"}`} />
+                        <span className="codicon codicon-folder explorer-panel__folder-icon" />
                         <span className="explorer-panel__label">{folder.name}</span>
                         <div className="explorer-panel__row-actions" onClick={(e) => e.stopPropagation()}>
                           <span
@@ -273,7 +303,7 @@ export function ExplorerPanel() {
                             title="Rename"
                             onClick={() => startRenameFolder(folder.id, folder.name)}
                           >
-                            <span className="material-symbols-outlined">edit</span>
+                            <span className="codicon codicon-edit" />
                           </span>
                           <span
                             className="explorer-panel__row-btn"
@@ -282,7 +312,7 @@ export function ExplorerPanel() {
                               if (window.confirm(`Delete folder "${folder.name}"? Files inside move to my-files.`)) deleteFolder(folder.id);
                             }}
                           >
-                            <span className="material-symbols-outlined">close</span>
+                            <span className="codicon codicon-close" />
                           </span>
                         </div>
                       </div>
@@ -299,7 +329,8 @@ export function ExplorerPanel() {
                 {/* Inline new-file input */}
                 {creatingNew && (
                   <div className="explorer-panel__row">
-                    <span className="material-symbols-outlined explorer-panel__file-icon">description</span>
+                    <span className="explorer-panel__twisty-spacer" />
+                    <FileIcon name={newFileName || "untitled"} />
                     <input
                       className="explorer-panel__rename-input"
                       value={newFileName}
@@ -321,12 +352,6 @@ export function ExplorerPanel() {
           )}
         </div>
         )}
-
-        {/* Upload drag-drop area */}
-        <button className="explorer-panel__upload-btn" onClick={() => uploadRef.current?.click()}>
-          <span className="material-symbols-outlined">upload</span>
-          Upload .cpp file
-        </button>
       </div>
     </div>
   );

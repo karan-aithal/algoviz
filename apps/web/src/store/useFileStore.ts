@@ -28,6 +28,9 @@ interface FileStoreState {
   renameFolder(id: string, newName: string): void;
   deleteFolder(id: string): void; // moves contained files to root, no data loss
   moveFile(id: string, folderId: string | null): void;
+
+  /** Swap the whole user-file set at once (loading a cloud workspace). */
+  replaceAll(files: VirtualFile[], folders: VirtualFolder[], activeFileId: string | null): void;
 }
 
 // ── Built-in C++ source templates ────────────────────────────────────────────
@@ -252,6 +255,14 @@ const BUILT_IN_FILES: VirtualFile[] = [
   { id: "builtin-kadane",        name: "kadane.cpp",               content: KADANE_CPP,               isBuiltIn: true },
 ];
 
+/** Built-ins are never persisted (local or cloud) — they are regenerated from
+ *  source on every load and re-prepended to whatever user files came back. */
+export function mergeWithBuiltIns(userFiles: VirtualFile[]): VirtualFile[] {
+  return [...BUILT_IN_FILES, ...userFiles.filter((f) => !f.isBuiltIn)];
+}
+
+export const DEFAULT_ACTIVE_FILE_ID = "builtin-bubble";
+
 // ── Store ─────────────────────────────────────────────────────────────────────
 
 let userFileCounter = 1;
@@ -312,6 +323,18 @@ export const useFileStore = create<FileStoreState>()(
         set((s) => ({
           files: s.files.map((f) => (f.id === id ? { ...f, folderId } : f)),
         })),
+
+      replaceAll: (files, folders, activeFileId) => {
+        const merged = mergeWithBuiltIns(files);
+        set({
+          files: merged,
+          folders,
+          activeFileId:
+            activeFileId && merged.some((f) => f.id === activeFileId)
+              ? activeFileId
+              : DEFAULT_ACTIVE_FILE_ID,
+        });
+      },
     }),
     {
       name: "algoviz-files",
@@ -325,12 +348,9 @@ export const useFileStore = create<FileStoreState>()(
         const p = (typeof persisted === "object" && persisted !== null ? persisted : {}) as Partial<FileStoreState>;
         return {
           ...current,
-          files: [
-            ...BUILT_IN_FILES,
-            ...((p.files as VirtualFile[]) ?? []),
-          ],
+          files: mergeWithBuiltIns((p.files as VirtualFile[]) ?? []),
           folders: (p.folders as VirtualFolder[]) ?? [],
-          activeFileId: p.activeFileId ?? "builtin-bubble",
+          activeFileId: p.activeFileId ?? DEFAULT_ACTIVE_FILE_ID,
         };
       },
     }

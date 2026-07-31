@@ -1,67 +1,100 @@
 @use "./variables" as *;
 
+// VS Code "Dark Modern" explorer tokens — local to this panel on purpose.
+$vsc-bg:       #181818;
+$vsc-fg:       #cccccc;
+$vsc-hover:    #2a2d2e;
+$vsc-selected: #04395e;
+$vsc-drop:     #062f4a;
+$vsc-guide:    #303031;
+$vsc-input-bg: #313131;
+$vsc-focus:    #0078d4;
+$row-h:        22px;
+
 .explorer-panel {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: $bg-1;
+  background: $vsc-bg;
+  color: $vsc-fg;
+  font-size: $size-body-sm;
 
   &__header {
-    @include mono-label(10px);
-    height: 32px;
+    height: 35px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
-    padding: $sp-sm $sp-md;
-    color: $fg-dim;
+    padding: 0 $sp-sm 0 20px;
+    font-family: $font-code;
+    font-size: 11px;
+    text-transform: uppercase;
+    color: $vsc-fg;
   }
+
+  &__header-actions {
+    display: flex;
+    gap: 0;
+    margin-left: auto;
+    opacity: 0;
+  }
+
+  &:hover &__header-actions { opacity: 1; }
 
   &__tree {
     flex: 1;
     overflow-y: auto;
-    padding: $sp-sm 0;
+    overflow-x: hidden; // required: rows bleed left to fake full-width hover
+    padding-bottom: $sp-sm;
   }
 
   &__indent {
-    padding-left: $sp-lg;
+    padding-left: $sp-sm;
+    box-shadow: inset 1px 0 0 $vsc-guide; // indent guide
   }
 
   &__row {
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 4px $sp-sm;
+    height: $row-h;
+    padding: 0 $sp-sm;
+    margin-left: -100vw;
+    padding-left: calc(100vw + #{$sp-sm});
     cursor: pointer;
-    font-size: $size-body-sm;
-    border-radius: $radius;
+    white-space: nowrap;
+    color: $vsc-fg;
 
-    .material-symbols-outlined {
+    .codicon {
       font-size: 16px;
-      color: $fg-dim;
+      color: $vsc-fg;
+      flex-shrink: 0;
     }
 
-    &:hover {
-      background: $bg-2;
-    }
+    &:hover:not(&--active) { background: $vsc-hover; }
 
     &--active {
-      background: rgba(245, 166, 35, 0.08);
-      color: $accent;
+      background: $vsc-selected;
+      color: #ffffff;
+      .codicon { color: #ffffff; }
     }
 
-    &--drop-target {
-      background: rgba(245, 166, 35, 0.16);
-      outline: 1px dashed $accent;
-      outline-offset: -1px;
-    }
+    &--drop-target { background: $vsc-drop; }
   }
 
-  &__folder-icon {
-    color: $tertiary !important;
+  &__twisty-spacer {
+    width: 16px;
+    flex-shrink: 0;
   }
 
+  // Seti SVG glyph — paths inherit `color` set inline by <FileIcon>
   &__file-icon {
-    color: $accent !important;
+    display: flex;
+    flex-shrink: 0;
+    svg {
+      width: 16px;
+      height: 16px;
+      fill: currentColor;
+    }
   }
 
   &__label {
@@ -74,25 +107,21 @@
 
   &__label--bold {
     font-weight: 700;
-  }
-
-  &__header-actions {
-    display: flex;
-    gap: 2px;
-    margin-left: auto;
+    font-size: 11px;
+    text-transform: uppercase;
   }
 
   &__icon-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
-    border-radius: $radius;
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
     cursor: pointer;
-    color: $fg-dim;
-    &:hover { background: $bg-2; color: $fg; }
-    .material-symbols-outlined { font-size: 20px; }
+    color: $vsc-fg;
+    &:hover { background: rgba(255, 255, 255, 0.1); }
+    .codicon { font-size: 16px; }
   }
 
   &__row-actions {
@@ -100,49 +129,34 @@
     gap: 1px;
     margin-left: auto;
     flex-shrink: 0;
+    opacity: 0;
   }
+
+  &__row:hover &__row-actions { opacity: 1; }
 
   &__row-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: $radius;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
     cursor: pointer;
-    color: $fg-dim;
-    &:hover { background: $bg-2; color: $fg; }
-    .material-symbols-outlined { font-size: 18px; }
+    &:hover { background: rgba(255, 255, 255, 0.1); }
+    .codicon { font-size: 16px; }
   }
 
   &__rename-input {
     flex: 1;
-    background: $bg-2;
-    border: 1px solid $accent;
-    border-radius: $radius;
-    color: $fg;
+    background: $vsc-input-bg;
+    border: 1px solid $vsc-focus;
+    border-radius: 0;
+    color: #cccccc;
     font-size: $size-body-sm;
     font-family: $font-code;
-    padding: 1px 4px;
+    padding: 0 4px;
+    height: 20px;
     outline: none;
     min-width: 0;
-  }
-
-  &__upload-btn {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin: $sp-sm $sp-lg;
-    padding: 5px $sp-sm;
-    background: transparent;
-    border: 1px dashed $color-border;
-    border-radius: $radius;
-    color: $fg-dim;
-    font-size: $size-label-xs;
-    cursor: pointer;
-    width: calc(100% - 2 * #{$sp-lg});
-    transition: $transition;
-    &:hover { border-color: $accent; color: $accent; }
-    .material-symbols-outlined { font-size: 14px; }
   }
 }

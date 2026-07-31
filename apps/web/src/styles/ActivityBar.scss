@@ -24,4 +24,23 @@
     color: $fg;
     box-shadow: inset 2px 0 0 $accent;
   }
+
+  // The fallback icon is scaled to the avatar so the button doesn't change
+  // height depending on whether a picture is set.
+  &--profile .material-symbols-outlined {
+    font-size: 28px;
+  }
+}
+
+.activity-bar__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid $color-border;
+  transition: $transition;
+
+  .activity-bar__btn:hover & {
+    border-color: $fg-dim;
+  }
 }

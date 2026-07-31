@@ -40,7 +40,7 @@ function buildViz(
         headerText: has("target") ? `nums · target = ${vars.target}` : undefined,
         captionKind,
         widgets,
-        aggregates: has("pair") ? { pair: vars.pair as string } : undefined,
+        aggregates: has("__pair__") ? { pair: vars.__pair__ as string } : undefined,
         pointerRoles,
       };
     }
@@ -70,7 +70,7 @@ function buildViz(
         version: 1,
         captionKind,
         widgets: [{ target: "array", kind: "freqmap" }],
-        aggregates: has("topK") ? { "top k": vars.topK as string } : undefined,
+        aggregates: has("__topK__") ? { "top k": vars.__topK__ as string } : undefined,
         pointerRoles,
       };
     }
@@ -199,9 +199,23 @@ export class AlgorithmRunner {
         if (opts?.pointers) {
           pointers = [...opts.pointers];
         } else {
+          // No explicit labels supplied — infer one from whichever setVar'd
+          // loop variable currently points at this entry (falls back to a
+          // literal [index], then "a"/"b") instead of hardcoding "j"/"j+1",
+          // which was only ever accurate for bubble sort's adjacent compare.
+          const idByPos = new Map(collection.entries().map((e, i) => [i, e.id]));
+          const labelFor = (id: string, fallback: string): string => {
+            for (const [name, val] of Object.entries(currentVars)) {
+              if (typeof val === "number" && Number.isInteger(val) && idByPos.get(val) === id) return name;
+            }
+            for (const [pos, entryId] of idByPos) {
+              if (entryId === id) return `[${pos}]`;
+            }
+            return fallback;
+          };
           pointers = [];
-          if (aId) pointers.push({ label: "j", targetId: aId });
-          if (bId) pointers.push({ label: "j+1", targetId: bId });
+          if (aId) pointers.push({ label: labelFor(aId, "a"), targetId: aId });
+          if (bId && bId !== aId) pointers.push({ label: labelFor(bId, "b"), targetId: bId });
         }
 
         let message: string;
@@ -278,7 +292,7 @@ export class AlgorithmRunner {
           message,
           variables: { ...visibleVars },
           callStack: lastFrames,
-          viz: { version: 1, captionKind: "hit" },
+          viz: { ...finalViz, version: 1, captionKind: "hit" },
         })
       );
     }

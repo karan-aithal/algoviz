@@ -15,8 +15,13 @@
     "@algoviz/parser": "workspace:*",
     "@algoviz/shared": "workspace:*",
     "@monaco-editor/react": "^4.7.0",
+    "@supabase/supabase-js": "^2.110.8",
+    "@vscode/codicons": "0.0.46-24",
+    "fuse.js": "^7.5.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "react-router-dom": "^7.18.1",
+    "seti-icons": "^0.0.4",
     "zustand": "^4.5.0"
   },
   "devDependencies": {

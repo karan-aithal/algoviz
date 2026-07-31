@@ -1,15 +1,3 @@
-// import { Step } from "../../models/Step";
-
-// export type EngineCommand =
-//     | { type: "LOAD"; steps: Step[] }
-//     | { type: "PLAY" }
-//     | { type: "PAUSE" }
-//     | { type: "STOP" }
-//     | { type: "NEXT" }
-//     | { type: "PREV" }
-//     | { type: "SEEK"; index: number }
-//     | { type: "SET_SPEED"; speed: number };
-
 export interface PlayCommand { readonly type: "Play"; }
 export interface PauseCommand { readonly type: "Pause"; }
 export interface StepForwardCommand { readonly type: "StepForward"; }

@@ -18,13 +18,26 @@ export class InsertionSort implements IAlgorithm {
     const n = order.length;
 
     for (let i = 1; i < n; i++) {
+      ctx.setVar("i", i);
       let j = i;
+      ctx.setVar("j", j);
       while (j > 0) {
-        ctx.emit({ type: "Compare", aId: order[j - 1], bId: order[j] }, 5);
+        ctx.emit({ type: "Compare", aId: order[j - 1], bId: order[j] }, 5, {
+          pointers: [
+            { label: "j-1", targetId: order[j - 1] },
+            { label: "j", targetId: order[j] },
+          ],
+        });
         if ((valueOf.get(order[j - 1]) ?? 0) > (valueOf.get(order[j]) ?? 0)) {
-          ctx.emit({ type: "Swap", aId: order[j - 1], bId: order[j] }, 8);
+          ctx.emit({ type: "Swap", aId: order[j - 1], bId: order[j] }, 8, {
+            pointers: [
+              { label: "j-1", targetId: order[j - 1] },
+              { label: "j", targetId: order[j] },
+            ],
+          });
           [order[j - 1], order[j]] = [order[j], order[j - 1]];
           j--;
+          ctx.setVar("j", j);
         } else {
           break;
         }

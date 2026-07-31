@@ -1,0 +1,12 @@
+@use "./variables" as *;
+
+.editor-inputs {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $sp-sm;
+  background: $bg-1;
+  border: 1px solid $color-border;
+  border-radius: $radius;
+  padding: $sp-md;
+}
