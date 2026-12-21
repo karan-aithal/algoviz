@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 /** View state that survives a reload and travels with a cloud workspace:
  *  panel sizes, which explorer sections are collapsed, the scratch notepad and
@@ -41,6 +41,10 @@ export const UI_DEFAULTS: UiState = {
   minimapEnabled: false,
 };
 
+// While a cloud workspace is loaded, only device prefs may reach the local copy;
+// layout, notepad and annotation belong to the workspace.
+let cloudLoaded = false;
+
 export const useUiStore = create<UiStore>()(
   persist(
     (set) => ({
@@ -53,6 +57,34 @@ export const useUiStore = create<UiStore>()(
 
       replaceAll: (next) => set({ ...UI_DEFAULTS, ...next }),
     }),
-    { name: "algoviz-ui" }
+    {
+      name: "algoviz-ui",
+      storage: createJSONStorage(() => ({
+        getItem: (key) => localStorage.getItem(key),
+        setItem: (key, value) => {
+          if (!cloudLoaded) return localStorage.setItem(key, value);
+          const { fontSize, wordWrap, minimapEnabled } = JSON.parse(value).state as UiState;
+          const local = JSON.parse(localStorage.getItem(key) ?? '{"state":{},"version":0}');
+          Object.assign(local.state, { fontSize, wordWrap, minimapEnabled });
+          localStorage.setItem(key, JSON.stringify(local));
+        },
+        removeItem: (key) => localStorage.removeItem(key),
+      })),
+    }
   )
 );
+
+/** Call before putting a cloud workspace's view state in the store. */
+export function holdCloudUi() {
+  cloudLoaded = true;
+}
+
+/** Swap the cloud workspace's view state back out for this browser's own. */
+export function restoreLocalUi() {
+  if (!cloudLoaded) return;
+  // Reset first, so fields this browser never stored don't keep cloud values.
+  const { fontSize, wordWrap, minimapEnabled } = useUiStore.getState();
+  useUiStore.setState({ ...UI_DEFAULTS, fontSize, wordWrap, minimapEnabled });
+  cloudLoaded = false;
+  void useUiStore.persist.rehydrate(); // synchronous for localStorage
+}

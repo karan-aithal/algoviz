@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { supabase } from "../lib/supabase";
-import { applyWorkspace, serializeWorkspace, type WorkspaceRow } from "../lib/workspace";
+import {
+  applyWorkspace,
+  hasPendingSave,
+  leaveWorkspace,
+  saveWorkspace,
+  scheduleSave,
+  serializeWorkspace,
+  type WorkspaceRow,
+} from "../lib/workspace";
 import { useAuthStore } from "../store/useAuthStore";
 import { useFileStore } from "../store/useFileStore";
 import { useUiStore } from "../store/useUiStore";
 import { useWorkspaceStore } from "../store/useWorkspaceStore";
-
-const AUTOSAVE_MS = 1500;
 
 /**
  * Loads workspace `id` into the live stores, then mirrors every subsequent
@@ -21,24 +27,9 @@ export function useWorkspaceSync(id: string | undefined) {
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const authLoading = useAuthStore((s) => s.loading);
 
-  const dirty = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Suppresses the store subscriptions while we're hydrating from the server,
   // otherwise the load itself would immediately mark the workspace dirty.
   const hydrating = useRef(true);
-
-  const push = useCallback(async () => {
-    const { id: wsId, isOwner } = useWorkspaceStore.getState();
-    if (!wsId || !isOwner) return;
-    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
-    dirty.current = false;
-    useWorkspaceStore.setState({ status: "saving" });
-    const { error } = await supabase
-      .from("workspaces")
-      .update({ data: serializeWorkspace() })
-      .eq("id", wsId);
-    useWorkspaceStore.setState({ status: error ? "error" : "saved" });
-  }, []);
 
   // ── Load ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -83,6 +74,7 @@ export function useWorkspaceSync(id: string | undefined) {
     return () => {
       cancelled = true;
       hydrating.current = true;
+      void leaveWorkspace();
     };
   }, [id, userId, authLoading]);
 
@@ -91,10 +83,8 @@ export function useWorkspaceSync(id: string | undefined) {
     const onChange = () => {
       if (hydrating.current) return;
       if (!useWorkspaceStore.getState().isOwner) return;
-      dirty.current = true;
       useWorkspaceStore.setState({ status: "idle" });
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void push(), AUTOSAVE_MS);
+      scheduleSave();
     };
 
     const unsubFiles = useFileStore.subscribe(onChange);
@@ -102,15 +92,14 @@ export function useWorkspaceSync(id: string | undefined) {
     return () => {
       unsubFiles();
       unsubUi();
-      if (timer.current) clearTimeout(timer.current);
     };
-  }, [push]);
+  }, []);
 
   // Best-effort flush on tab close. `keepalive` lets the request outlive the
   // page; a rejected promise here is unobservable by design.
   useEffect(() => {
     const onUnload = () => {
-      if (!dirty.current) return;
+      if (!hasPendingSave()) return;
       const { id: wsId, isOwner } = useWorkspaceStore.getState();
       const { session } = useAuthStore.getState();
       if (!wsId || !isOwner || !session) return;
@@ -129,5 +118,5 @@ export function useWorkspaceSync(id: string | undefined) {
     return () => window.removeEventListener("beforeunload", onUnload);
   }, []);
 
-  return { saveNow: push };
+  return { saveNow: saveWorkspace };
 }

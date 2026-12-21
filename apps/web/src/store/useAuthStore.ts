@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
+import { leaveWorkspace } from "../lib/workspace";
 
 export interface Profile {
   id: string;
@@ -58,6 +59,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   signOut: async () => {
+    await leaveWorkspace(); // saves while the session is still valid
     await supabase.auth.signOut();
     set({ session: null, user: null, profile: null });
   },

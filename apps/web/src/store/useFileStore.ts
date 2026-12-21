@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 export interface VirtualFile {
   id: string;
@@ -268,6 +268,10 @@ export const DEFAULT_ACTIVE_FILE_ID = "builtin-bubble";
 let userFileCounter = 1;
 let userFolderCounter = 1;
 
+// While a cloud workspace is loaded the store holds the server's files, so local
+// writes are paused to keep this browser's own files intact.
+let cloudLoaded = false;
+
 export const useFileStore = create<FileStoreState>()(
   persist(
     (set, _get) => ({
@@ -338,6 +342,11 @@ export const useFileStore = create<FileStoreState>()(
     }),
     {
       name: "algoviz-files",
+      storage: createJSONStorage(() => ({
+        getItem: (key) => localStorage.getItem(key),
+        setItem: (key, value) => { if (!cloudLoaded) localStorage.setItem(key, value); },
+        removeItem: (key) => localStorage.removeItem(key),
+      })),
       // Only persist user-created files (built-ins are always regenerated)
       partialize: (s) => ({
         files: s.files.filter((f) => !f.isBuiltIn),
@@ -356,3 +365,15 @@ export const useFileStore = create<FileStoreState>()(
     }
   )
 );
+
+/** Call before putting a cloud workspace's files in the store. */
+export function holdCloudFiles() {
+  cloudLoaded = true;
+}
+
+/** Swap the cloud workspace's files back out for this browser's own. */
+export function restoreLocalFiles() {
+  if (!cloudLoaded) return;
+  cloudLoaded = false;
+  void useFileStore.persist.rehydrate(); // synchronous for localStorage
+}

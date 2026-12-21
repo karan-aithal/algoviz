@@ -1,5 +1,19 @@
-import { useFileStore, type VirtualFile, type VirtualFolder } from "../store/useFileStore";
-import { useUiStore, UI_DEFAULTS, type UiState } from "../store/useUiStore";
+import {
+  holdCloudFiles,
+  restoreLocalFiles,
+  useFileStore,
+  type VirtualFile,
+  type VirtualFolder,
+} from "../store/useFileStore";
+import { useWorkspaceStore } from "../store/useWorkspaceStore";
+import { supabase } from "./supabase";
+import {
+  holdCloudUi,
+  restoreLocalUi,
+  useUiStore,
+  UI_DEFAULTS,
+  type UiState,
+} from "../store/useUiStore";
 
 /** Shape of `workspaces.data`. Versioned so a future field rename can migrate
  *  old rows instead of dropping them. */
@@ -51,6 +65,8 @@ export function serializeWorkspace(): WorkspaceData {
 export function applyWorkspace(data: WorkspaceData | Record<string, never> | null) {
   const d = (data && "v" in data ? data : null) as WorkspaceData | null;
 
+  holdCloudFiles();
+  holdCloudUi();
   useFileStore.getState().replaceAll(d?.files ?? [], d?.folders ?? [], d?.activeFileId ?? null);
   // Editor prefs (fontSize/wordWrap/minimapEnabled) are device-local — carry the
   // live values forward instead of letting the UI_DEFAULTS spread reset them.
@@ -66,9 +82,44 @@ export function applyWorkspace(data: WorkspaceData | Record<string, never> | nul
   });
 }
 
+const AUTOSAVE_MS = 1500;
+let pending: ReturnType<typeof setTimeout> | null = null;
+
+export const hasPendingSave = () => pending !== null;
+
+export function scheduleSave() {
+  if (pending) clearTimeout(pending);
+  pending = setTimeout(() => void saveWorkspace(), AUTOSAVE_MS);
+}
+
+export async function saveWorkspace() {
+  const { id, isOwner } = useWorkspaceStore.getState();
+  if (!id || !isOwner) return;
+  if (pending) { clearTimeout(pending); pending = null; }
+  useWorkspaceStore.setState({ status: "saving" });
+  const { error } = await supabase
+    .from("workspaces")
+    .update({ data: serializeWorkspace() })
+    .eq("id", id);
+  // The user may have moved on while the request was in flight.
+  if (useWorkspaceStore.getState().id === id) {
+    useWorkspaceStore.setState({ status: error ? "error" : "saved" });
+  }
+}
+
+/** Save any pending edit, then drop the cloud workspace from the live stores.
+ *  The snapshot is taken synchronously, before local files come back. */
+export function leaveWorkspace() {
+  const saving = pending ? saveWorkspace() : Promise.resolve();
+  useWorkspaceStore.getState().reset();
+  restoreLocalFiles();
+  restoreLocalUi();
+  return saving;
+}
+
 /** The locally-persisted files a signed-out session accumulated, for the
- *  one-time import prompt. Read straight from the zustand persist blob so it
- *  survives having been overwritten in memory by a loaded workspace. */
+ *  one-time import prompt. Read straight from the zustand persist blob, since
+ *  the store holds the cloud files while a workspace is loaded. */
 export function readLocalFiles(): { files: VirtualFile[]; folders: VirtualFolder[] } {
   try {
     const raw = localStorage.getItem("algoviz-files");

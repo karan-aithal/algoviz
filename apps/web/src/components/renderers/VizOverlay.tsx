@@ -34,12 +34,11 @@ export function VizOverlay() {
     if (!canvas) return;
     const observer = new ResizeObserver(() => {
       const { width, height } = canvas.getBoundingClientRect();
-      const image = canvas.width > 0 ? canvas.toDataURL() : null;
       canvas.width = width;
       canvas.height = height;
-      // A fresh canvas (width was 0) has nothing to preserve — restore whatever
-      // the workspace shipped with instead.
-      paint(image ?? useUiStore.getState().annotation);
+      // Resizing wipes the canvas. Strokes are committed on pointer-up, so the
+      // store always holds the drawing to put back.
+      paint(useUiStore.getState().annotation);
     });
     observer.observe(canvas);
     return () => observer.disconnect();

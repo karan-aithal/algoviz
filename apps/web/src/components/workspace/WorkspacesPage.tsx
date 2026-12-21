@@ -34,15 +34,19 @@ export function WorkspacesPage() {
   const [deleting, setDeleting] = useState<WorkspaceListRow | null>(null);
 
   const load = useCallback(async () => {
+    if (!userId) return;
+    // Row security also returns other people's public rows, so filter by owner.
     const { data, error } = await supabase
       .from("workspaces")
       .select("id, name, is_public, updated_at")
+      .eq("owner_id", userId)
       .order("updated_at", { ascending: false });
     if (error) setError(error.message);
     else setRows((data ?? []) as WorkspaceListRow[]);
-  }, []);
+  }, [userId]);
 
   useEffect(() => { void load(); }, [load]);
+  const shown = userId ? rows : [];
 
   const create = async () => {
     if (!userId) return;
@@ -89,17 +93,17 @@ export function WorkspacesPage() {
 
           {error && <div className="form-error">{error}</div>}
 
-          {rows === null && <div className="workspaces__empty">Loading…</div>}
+          {shown === null && <div className="workspaces__empty">Loading…</div>}
 
-          {rows?.length === 0 && (
+          {shown?.length === 0 && (
             <div className="workspaces__empty">
               No workspaces yet. Create one to start saving your work.
             </div>
           )}
 
-          {rows && rows.length > 0 && (
+          {shown && shown.length > 0 && (
             <div className="workspaces__grid">
-              {rows.map((w) => (
+              {shown.map((w) => (
                 <div className="ws-card" key={w.id}>
                   <Link className="ws-card__name" to={`/w/${w.id}`}>{w.name}</Link>
                   <div className="ws-card__meta">
