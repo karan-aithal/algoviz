@@ -6,7 +6,10 @@
   height: 100%;
   position: relative;
   overflow: hidden;
-  background: $editor-bg;
+  background-color: $editor-bg;
+  // codedive dot grid — sits under every widget the host renders
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
   cursor: grab;
   user-select: none;
 
@@ -106,8 +109,9 @@
 
   &__array-grid {
     display: flex;
-    flex-direction: column;
-    gap: $sp-xs;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: $sp-sm;
   }
 
   &__array-values {
@@ -123,49 +127,46 @@
     align-items: center;
     justify-content: center;
     padding: $sp-sm;
-    background: $surface-container;
-    border: 2px solid $border;
-    border-radius: 4px;
+    background: $bg-2;
+    border: 1px solid $color-border;
+    border-radius: $radius;
     min-height: 40px;
     font-family: $font-code;
     font-size: $size-body-sm;
-    color: $on-surface;
-    transition: all 0.15s ease;
+    color: $fg;
+    font-variant-numeric: tabular-nums;
+    transition: $transition;
     position: relative;
 
     &.scene-host__bar--compare {
-      background: #c8a900;
-      border-color: #e6c44c;
-      box-shadow: 0 0 8px rgba(230, 196, 76, 0.4);
-      color: #fff;
+      background: rgba(250, 200, 0, 0.15);
+      border-color: $yellow;
+      color: $yellow;
     }
 
     &.scene-host__bar--swap {
-      background: #c0392b;
-      border-color: #e74c3c;
-      box-shadow: 0 0 8px rgba(231, 76, 60, 0.4);
-      color: #fff;
+      background: rgba(251, 44, 54, 0.15);
+      border-color: $red;
+      color: $red;
       transform: scale(1.05);
     }
 
     &.scene-host__bar--sorted {
-      background: #27ae60;
-      border-color: #2ecc71;
-      color: #fff;
+      background: rgba(0, 199, 88, 0.15);
+      border-color: $green;
+      color: $green;
     }
 
     &.scene-host__bar--active {
-      background: $tertiary;
-      border-color: $tertiary-fixed;
-      box-shadow: 0 0 12px rgba(230, 196, 76, 0.5);
-      color: #000;
+      border-color: $accent;
+      box-shadow: 0 0 0 1px $accent;
       transform: scale(1.05);
     }
 
     &.scene-host__bar--error {
-      background: #8e1c1c;
-      border-color: #c0392b;
-      color: #fff;
+      background: rgba(251, 44, 54, 0.15);
+      border-color: $red;
+      color: $red;
     }
   }
 
@@ -182,12 +183,11 @@
     font-family: $font-code;
     font-size: 10px;
     font-weight: 700;
-    color: #fff;
-    background: $secondary;
+    color: $accent;
+    background: rgba($accent, 0.15);
     padding: 1px 4px;
     border-radius: 2px;
     white-space: nowrap;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   }
 
   &__array-value {
@@ -207,9 +207,8 @@
     justify-content: center;
     height: 24px;
     font-family: $font-code;
-    font-size: $size-label-xs;
-    color: $outline;
-    font-weight: 600;
+    font-size: 9px;
+    opacity: 0.4;
   }
 
   &__array-pointers {
@@ -237,12 +236,12 @@
   &__pointer-label {
     font-family: $font-code;
     font-weight: 700;
-    color: $secondary;
-    background: rgba($secondary, 0.15);
+    color: $accent;
+    background: rgba($accent, 0.15);
     padding: 2px 4px;
     border-radius: 2px;
     white-space: nowrap;
-    font-size: $size-label-xs;
+    font-size: 10px;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -253,6 +252,45 @@
       display: inline-block;
       font-size: 10px;
     }
+  }
+
+  &__array-chips {
+    display: grid;
+    grid-auto-flow: column;
+    gap: $sp-sm;
+    grid-auto-columns: minmax(40px, auto);
+    min-height: 18px;
+    margin-bottom: 2px;
+  }
+
+  &__array-chip-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1px;
+    // Stack (never row) when 2+ pointers share an index — keeps slot width
+    // bounded by a single chip's width, so this grid's column track can
+    // never exceed the values/indices grids' shared minmax(40px, auto) track.
+  }
+
+  &__ptr-chip {
+    font-family: $font-code;
+    font-size: 10px;
+    color: $accent;
+    margin-right: $sp-xs;
+
+    &:last-child { margin-right: 0; }
+
+    &--accent { color: $accent; }
+    &--blue   { color: $blue; }
+    &--sky    { color: #00a5ef; }
+  }
+
+  &__array-cell--in-window { border-color: rgba(245, 166, 35, 0.5); }
+  &__array-cell--dimmed {
+    opacity: 0.35;
+    .scene-host__array-value { color: $fg-dim; }
   }
 
   &__array-empty {
@@ -295,57 +333,160 @@
     font-weight: 600;
     color: $primary;
   }
-  
+
+  // ── String widget ────────────────────────────────────────────────────────
+
+  &__string-widget {
+    display: flex;
+    align-items: center;
+    gap: $sp-lg;
+  }
+
+  &__string-label {
+    font-family: $font-code;
+    font-size: 10px;
+    color: $fg-dim;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    opacity: 0.4;
+    width: 16px;
+    flex-shrink: 0;
+  }
+
+  &__string-chars {
+    display: flex;
+    gap: $sp-xs;
+    flex-wrap: wrap;
+  }
+
+  &__string-char {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid rgba($fg, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: $font-code;
+    font-size: $size-body-sm;
+    color: rgba($fg-dim, 0.6);
+    background: $bg-2;
+  }
+
   // ── Matrix 2D widget ─────────────────────────────────────────────────────
 
   &__matrix-widget {
     display: flex;
     flex-direction: column;
-    gap: $sp-sm;
-    padding: $sp-md;
+    gap: $sp-md;
+    // Roomy, equal padding on all four sides so the grid sits centred in the card
+    padding: $sp-lg * 1.5;
     background: $surface-container-low;
     border: 1px solid $border;
     border-radius: 8px;
     min-width: 120px;
+    // The canvas is a flex row capped by the panel width, so widgets shrink by
+    // default and clip the grid. The canvas pans — let it overflow instead.
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
   }
 
-  &__matrix-rows {
-    display: flex;
-    flex-direction: column;
-    gap: $sp-xs;
-  }
-
-  &__matrix-row {
-    display: flex;
-    flex-direction: column;
+  &__matrix-grid {
+    display: grid;
     gap: 2px;
+    width: max-content;
   }
 
-  &__matrix-row-idx {
+  &__matrix-corner { width: 100%; }
+
+  &__matrix-idx {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
     font-family: $font-code;
-    font-size: $size-label-xs;
-    color: $outline;
-    font-weight: 600;
-    margin-bottom: 2px;
-  }
+    font-size: 9px;
+    color: $fg-dim;
+    transition: $transition;
 
-  &__matrix-cells {
-    display: flex;
-    gap: $sp-xs;
-  }
-
-  &__matrix-col-indices {
-    display: flex;
-    gap: $sp-xs;
-    > div {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      width: 32px;
-      font-family: $font-code;
-      font-size: 10px;
-      color: $outline;
+    &--lit {
+      color: $accent;
+      font-weight: 700;
     }
+  }
+
+  &__matrix-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--matrix-cell);
+    background: $bg-2;
+    border: 1px solid $color-border;
+    border-radius: 3px;
+    font-family: $font-code;
+    font-size: $size-body-sm;
+    color: $fg;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    transition: $transition;
+
+    // Set-Matrix-Zeroes crosshair: the struck row/column of the active cell
+    &--cross {
+      background: rgba($accent, 0.09);
+      border-color: rgba($accent, 0.3);
+    }
+
+    // Spiral trail: cells already walked keep a faint tint
+    &--trail {
+      background: rgba(0, 199, 88, 0.1);
+      border-color: rgba(0, 199, 88, 0.28);
+    }
+
+    // Spiral walls: everything the shrinking boundary has excluded
+    &--outside {
+      opacity: 0.3;
+    }
+
+    &--wall-top    { border-top-color:    $yellow; border-top-width:    2px; }
+    &--wall-bottom { border-bottom-color: $yellow; border-bottom-width: 2px; }
+    &--wall-left   { border-left-color:   $yellow; border-left-width:   2px; }
+    &--wall-right  { border-right-color:  $yellow; border-right-width:  2px; }
+
+    &.scene-host__bar--compare {
+      background: rgba(250, 200, 0, 0.15);
+      border-color: $yellow;
+      color: $yellow;
+    }
+
+    &.scene-host__bar--swap,
+    &.scene-host__bar--error {
+      background: rgba(251, 44, 54, 0.15);
+      border-color: $red;
+      color: $red;
+    }
+
+    &.scene-host__bar--sorted {
+      background: rgba(0, 199, 88, 0.15);
+      border-color: $green;
+      color: $green;
+    }
+
+    &.scene-host__bar--active {
+      border-color: $accent;
+      box-shadow: 0 0 0 1px $accent;
+    }
+  }
+
+  &__matrix-order {
+    position: absolute;
+    top: 1px;
+    right: 2px;
+    font-size: 8px;
+    line-height: 1;
+    color: $fg-dim;
+    opacity: 0.75;
   }
 
   // ── Arrays column (primary + secondary arrays stacked vertically) ─────────
@@ -489,39 +630,36 @@
   }
 
   &__bar--compare {
-    background: #c8a900;
-    border: 2px solid #e6c44c;
-    box-shadow: 0 0 10px rgba(230, 196, 76, 0.4);
+    background: rgba(250, 200, 0, 0.15);
+    border: 2px solid $yellow;
   }
 
   &__bar--swap {
-    background: #c0392b;
-    border: 2px solid #e74c3c;
-    box-shadow: 0 0 10px rgba(231, 76, 60, 0.4);
+    background: rgba(251, 44, 54, 0.15);
+    border: 2px solid $red;
     transform: scale(1.05);
     z-index: 1;
   }
 
   &__bar--sorted {
-    background: #27ae60;
-    border: 2px solid #2ecc71;
+    background: rgba(0, 199, 88, 0.15);
+    border: 2px solid $green;
   }
 
   &__bar--active {
-    background: $tertiary;
-    border: 2px solid $tertiary-fixed;
-    box-shadow: 0 0 15px rgba(230, 196, 76, 0.5);
+    border: 2px solid $accent;
+    box-shadow: 0 0 0 1px $accent;
     transform: scale(1.05);
     z-index: 1;
   }
 
   &__bar--error {
-    background: #8e1c1c;
-    border: 2px solid #c0392b;
+    background: rgba(251, 44, 54, 0.15);
+    border: 2px solid $red;
   }
 
-  &__index { font-size: $size-body-sm; font-weight: 700; color: $on-surface; }
-  &__index--active { color: $tertiary; }
+  &__index { font-size: 9px; font-weight: 700; color: $fg-dim; }
+  &__index--active { color: $accent; }
 
   // Variable pointer labels shown below the index number
   &__var-pointers {
@@ -534,10 +672,10 @@
 
   &__var-pointer {
     font-family: $font-code;
-    font-size: 11px;
-    color: $tertiary;
-    background: rgba($tertiary, 0.12);
-    border: 1px solid rgba($tertiary, 0.35);
+    font-size: 10px;
+    color: $accent;
+    background: rgba($accent, 0.15);
+    border: 1px solid rgba($accent, 0.35);
     padding: 1px 5px;
     white-space: nowrap;
   }
@@ -682,6 +820,185 @@
     background: rgba($tertiary, 0.08);
     padding: 1px 6px;
     border: 1px solid rgba($tertiary, 0.25);
+  }
+}
+
+.scene-host__progress {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: rgba(245, 166, 35, 0.12);
+  z-index: 6;
+  .scene-host__progress-fill {
+    height: 100%;
+    background: $accent;
+    transition: width 120ms linear;
+  }
+}
+
+.scene-host__caption {
+  position: absolute;
+  top: 10px; left: 50%;
+  transform: translateX(-50%);
+  max-width: min(92%, 640px);
+  padding: 6px 12px;
+  background: $bg-1;
+  border: 1px solid $color-border;
+  border-left-width: 3px;
+  border-radius: $radius;
+  font-family: $font-code;
+  font-size: 11px;
+  color: $fg;
+  z-index: 6;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &--expand { border-left-color: #00a5ef; }
+  &--shrink { border-left-color: $yellow; }
+  &--hit    { border-left-color: $green; }
+  &--miss, &--error { border-left-color: $red; }
+  &--info   { border-left-color: $border-strong; }
+}
+
+.scene-host__aggregates {
+  position: absolute;
+  bottom: 10px; left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 16px;
+  z-index: 6;
+  pointer-events: none;
+  .scene-host__aggregate {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-family: $font-code;
+  }
+  .scene-host__aggregate-label { font-size: 10px; color: $fg-dim; }
+  .scene-host__aggregate-value { font-size: 13px; color: $fg; font-variant-numeric: tabular-nums; }
+}
+
+// ── Rich viz widgets ───────────────────────────────────────────────────
+.viz-widget-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.viz-widget-label {
+  @include mono-label(10px);
+  color: $fg-dim;
+}
+.viz-empty {
+  font-family: $font-code;
+  font-size: 12px;
+  font-style: italic;
+  color: $fg-dim;
+}
+
+.viz-freq {
+  &__badge {
+    font-family: $font-code;
+    font-size: 9px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 165, 239, 0.4);
+    color: #00a5ef;
+    background: rgba(0, 165, 239, 0.1);
+    &--done { border-color: $green; color: $green; background: rgba(0, 199, 88, 0.1); }
+  }
+  &__cards { display: flex; flex-wrap: wrap; gap: 6px; }
+  &__card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 40px;
+    padding: 5px 8px;
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    background: $bg-1;
+    font-family: $font-code;
+    &--satisfied { border-color: $green; background: rgba(0, 199, 88, 0.1);
+      .viz-freq__count { color: $green; } }
+  }
+  &__key { font-size: 12px; font-weight: 700; color: $fg; }
+  &__count { font-size: 10px; color: $fg-dim; font-variant-numeric: tabular-nums; }
+  &__need { opacity: 0.5; }
+}
+
+.viz-set {
+  &__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  &__chip {
+    font-family: $font-code;
+    font-size: 11px;
+    color: $fg;
+    padding: 3px 8px;
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    background: $bg-2;
+  }
+  &__chip-val { color: $fg-dim; margin-left: 4px; }
+}
+
+.viz-deque {
+  &__chips { display: flex; gap: 6px; }
+  &__chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 5px 10px;
+    border: 1px solid rgba(245, 166, 35, 0.5);
+    border-radius: $radius;
+    background: $bg-1;
+    font-family: $font-code;
+  }
+  &__value { font-size: 13px; color: $accent; }
+  &__idx { font-size: 9px; color: $fg-dim; }
+}
+
+.viz-trace {
+  &__items { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-family: $font-code; }
+  &__item {
+    font-size: 12px;
+    color: $fg;
+    padding: 4px 8px;
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    background: $bg-2;
+    &--emph { color: $accent; border-color: rgba(245, 166, 35, 0.4); }
+  }
+}
+
+.viz-chart { width: min(440px, 90%); }
+
+.viz-board {
+  &__grid {
+    display: grid;
+    gap: 1px;
+    background: $color-border;
+    border: 1px solid $color-border;
+    border-radius: $radius;
+    overflow: hidden;
+    width: fit-content;
+  }
+  &__cell {
+    width: 30px; height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: $bg-1;
+    font-family: $font-code;
+    font-size: 12px;
+    font-weight: 700;
+    color: $fg;
+    &--wash { background: rgba(245, 166, 35, 0.1); color: $accent; }
+    &--ring { background: rgba(245, 166, 35, 0.4); box-shadow: inset 0 0 0 2px $accent; }
+    &--visited { background: rgba(226, 226, 226, 0.05); color: rgba(226, 226, 226, 0.8); }
+    &--error { background: rgba(251, 44, 54, 0.15); color: $red; }
+    &--box-left { border-left: 2px solid $border-strong; }
+    &--box-top  { border-top: 2px solid $border-strong; }
   }
 }
 

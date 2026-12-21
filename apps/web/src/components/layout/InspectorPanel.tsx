@@ -102,24 +102,15 @@ export function InspectorPanel() {
           <p className="inspector-panel__description">{descriptor.description}</p>
         </section>
 
-        <section className="inspector-panel__card">
-          <h4 className="inspector-panel__card-title">Complexity</h4>
-          <div className="inspector-panel__row">
-            <span>Time (Best)</span>
-            <span className="inspector-panel__badge inspector-panel__badge--good">{descriptor.complexity.best}</span>
+        <section className="inspector-panel__complexity">
+          <div className="inspector-panel__complexity-item">
+            <span className="inspector-panel__complexity-label">Time</span>
+            <span className="inspector-panel__complexity-value">{descriptor.complexity.average}</span>
           </div>
-          <div className="inspector-panel__row">
-            <span>Time (Average)</span>
-            <span className="inspector-panel__badge inspector-panel__badge--bad">{descriptor.complexity.average}</span>
-          </div>
-          <div className="inspector-panel__row">
-            <span>Time (Worst)</span>
-            <span className="inspector-panel__badge inspector-panel__badge--bad">{descriptor.complexity.worst}</span>
-          </div>
-          <div className="inspector-panel__divider" />
-          <div className="inspector-panel__row">
-            <span>Space</span>
-            <span className="inspector-panel__badge inspector-panel__badge--good">{descriptor.complexity.space}</span>
+          <span className="inspector-panel__complexity-dot">·</span>
+          <div className="inspector-panel__complexity-item">
+            <span className="inspector-panel__complexity-label">Space</span>
+            <span className="inspector-panel__complexity-value">{descriptor.complexity.space}</span>
           </div>
         </section>
 

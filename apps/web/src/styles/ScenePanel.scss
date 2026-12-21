@@ -1,0 +1,38 @@
+@use "./variables" as *;
+
+.scene-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: $bg;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 $sp-md;
+    border-bottom: 1px solid $color-border;
+    flex-shrink: 0;
+  }
+
+  &__title {
+    @include mono-label(10px);
+    color: $fg-dim;
+  }
+
+  &__kbd {
+    margin-left: auto;
+    font-family: $font-code;
+    font-size: 10px;
+    color: $fg-dim;
+    letter-spacing: 0.08em;
+  }
+
+  &__content {
+    position: relative; // anchors the annotate/notepad overlay
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+}

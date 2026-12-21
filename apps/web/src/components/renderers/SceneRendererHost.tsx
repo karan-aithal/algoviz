@@ -1,11 +1,13 @@
-import { useRef, useState, useCallback } from "react";
+import { Fragment, useRef, useState, useCallback, useMemo } from "react";
 import { usePlaybackStore } from "../../store/usePlaybackStore";
+import type { WidgetHint } from "@algoviz/core/models/VizHints";
+import { FreqCardsWidget, SetChipsWidget, DequeWidget, TraceWidget, ChartWidget, BoardWidget } from "./VizWidgets";
 import "../../styles/SceneRendererHost.scss";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
 interface ArrayEntry  { id: string; value: number }
-interface HashMapPair { key: number; value: number }
+interface HashMapPair { key: number | string; value: number }
 
 const HIGHLIGHT_CLASS: Record<string, string> = {
   compare: "scene-host__bar--compare",
@@ -15,31 +17,83 @@ const HIGHLIGHT_CLASS: Record<string, string> = {
   error:   "scene-host__bar--error",
 };
 
+const ROLE_CLASS: Record<string, string> = {
+  left: "scene-host__ptr-chip--blue",
+  slow: "scene-host__ptr-chip--blue",
+  right: "scene-host__ptr-chip--sky",
+  fast: "scene-host__ptr-chip--sky",
+  i: "scene-host__ptr-chip--accent",
+  j: "scene-host__ptr-chip--accent",
+  k: "scene-host__ptr-chip--accent",
+  mid: "scene-host__ptr-chip--accent",
+};
+
+const isIndexLabel = (label: string) => /^\[\d+\]$/.test(label);
+
 // ── Array renderer ─────────────────────────────────────────────────────────
 
 function ArrayWidget({
-  label, entries, highlights, pointers = [],
+  label, entries, highlights, pointers = [], headerText, region, pointerRoles = {},
 }: {
   label: string;
   entries: ArrayEntry[];
   highlights: { targetId: string; kind: string }[];
   pointers?: { label: string; targetId: string }[];
+  headerText?: string;
+  region?: { fromIndex: number; toIndex: number; dimOutside: boolean };
+  pointerRoles?: Record<string, string>;
 }) {
+  const from = region ? Math.max(0, Math.min(region.fromIndex, entries.length - 1)) : -1;
+  const to   = region ? Math.max(0, Math.min(region.toIndex,   entries.length - 1)) : -1;
+  const hasPointers = pointers.length > 0;
   return (
     <div className="scene-host__array-widget">
-      <div className="scene-host__array-label">{label.toUpperCase()}</div>
+      <div className="scene-host__array-label">
+        {headerText ?? label.toUpperCase()}
+      </div>
       <div className="scene-host__array-grid">
         {entries.length === 0 ? (
           <div className="scene-host__array-empty">empty</div>
         ) : (
           <>
+            {/* Pointer chips row — stable slot above values */}
+            {hasPointers && (
+              <div className="scene-host__array-chips">
+                {entries.map((entry) => {
+                  const ptrs = pointers.filter((p) => p.targetId === entry.id);
+                  return (
+                    <div key={`${entry.id}-chip`} className="scene-host__array-chip-slot">
+                      {ptrs
+                        // Index chips ([n]) render last so they sit at the bottom of the
+                        // stack, always on the same level whether or not i/j chips exist.
+                        .slice()
+                        .sort((a, b) => (isIndexLabel(a.label) ? 1 : 0) - (isIndexLabel(b.label) ? 1 : 0))
+                        .map((ptr) => (
+                        <span
+                          key={ptr.label}
+                          className={`scene-host__ptr-chip ${ROLE_CLASS[pointerRoles[ptr.label] ?? ""] ?? "scene-host__ptr-chip--accent"}`}
+                        >
+                          {ptr.label.replace(/^\[(\d+)\]$/, "$1")}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {/* Values row */}
-            <div className="scene-host__array-values">
-              {entries.map((entry) => {
+            <div className={`scene-host__array-values${region ? " scene-host__array-values--windowed" : ""}`}>
+              {entries.map((entry, idx) => {
                 const highlight = highlights.find((h) => h.targetId === entry.id);
                 const hClass = highlight ? (HIGHLIGHT_CLASS[highlight.kind] ?? "") : "";
+                const inWindow = region ? idx >= from && idx <= to : true;
+                const winClass = region
+                  ? inWindow
+                    ? " scene-host__array-cell--in-window"
+                    : region.dimOutside ? " scene-host__array-cell--dimmed" : ""
+                  : "";
                 return (
-                  <div key={entry.id} className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}`}>
+                  <div key={entry.id} className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}${winClass}`}>
                     <span className="scene-host__array-value">{entry.value}</span>
                   </div>
                 );
@@ -48,26 +102,9 @@ function ArrayWidget({
             {/* Indices row */}
             <div className="scene-host__array-indices">
               {entries.map((_, idx) => (
-                <div key={idx} className="scene-host__array-index">
-                  <span>{idx}</span>
-                </div>
+                <div key={idx} className="scene-host__array-index"><span>{idx}</span></div>
               ))}
             </div>
-            {/* Pointers row - below indices */}
-            {pointers.length > 0 && (
-              <div className="scene-host__array-pointers">
-                {entries.map((entry) => {
-                  const ptrs = pointers.filter((p) => p.targetId === entry.id);
-                  return (
-                    <div key={`${entry.id}-ptr`} className="scene-host__array-pointer">
-                      {ptrs.map((ptr, idx) => (
-                        <span key={idx} className="scene-host__pointer-label">{ptr.label}</span>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </>
         )}
       </div>
@@ -77,41 +114,144 @@ function ArrayWidget({
 
 // ── HashMap renderer ──────────────────────────────────────────────────────
 
+/** Boundary vars a spiral/shrinking-walls traversal keeps, in the orders people write them */
+const WALL_QUADS: [string, string, string, string][] = [
+  ["top", "bottom", "left", "right"],
+  ["t", "b", "l", "r"],
+  ["rowStart", "rowEnd", "colStart", "colEnd"],
+  ["startRow", "endRow", "startCol", "endCol"],
+  ["rowBegin", "rowEnd", "colBegin", "colEnd"],
+  ["up", "down", "left", "right"],
+];
+
+interface Walls { top: number; bottom: number; left: number; right: number }
+
+/** Finds a live boundary quad in the step's scalars. Returns null when the code has none. */
+function detectWalls(variables: Record<string, unknown>): Walls | null {
+  for (const [t, b, l, r] of WALL_QUADS) {
+    const vals = [variables[t], variables[b], variables[l], variables[r]];
+    if (vals.every((v) => typeof v === "number")) {
+      const [top, bottom, left, right] = vals as number[];
+      return { top, bottom, left, right };
+    }
+  }
+  return null;
+}
+
+/** Cells shrink as the grid widens so a wide dp table still fits before scrolling */
+function cellSize(cols: number): number {
+  if (cols > 40) return 20;
+  if (cols > 20) return 26;
+  if (cols > 12) return 32;
+  return 40;
+}
+
 function MatrixWidget({
-  label, rows, highlights = [],
+  label, rows, highlights = [], walls = null, trail = null,
 }: {
   label: string;
   rows: number[][];
   highlights?: { targetId: string; kind: string }[];
+  walls?: Walls | null;
+  trail?: Map<string, number> | null;
 }) {
+  const cols = rows.reduce((m, row) => Math.max(m, row.length), 0);
+  const size = cellSize(cols);
+
+  // `left`/`right` are also sliding-window pointer names — only trust a quad that
+  // actually lands inside this matrix.
+  const inBounds = walls
+    && walls.top >= 0 && walls.bottom < rows.length && walls.top <= walls.bottom + 1
+    && walls.left >= 0 && walls.right < cols && walls.left <= walls.right + 1;
+  const bounds = inBounds ? walls : null;
+
+  // Crosshair: the row and column of every highlighted cell get a faint wash
+  const litRows = new Set<number>();
+  const litCols = new Set<number>();
+  for (const h of highlights) {
+    const m = h.targetId.match(/^(.+)_(\d+)_(\d+)$/);
+    if (m && m[1] === label) { litRows.add(+m[2]); litCols.add(+m[3]); }
+  }
+
+  const cssVars = { "--matrix-cell": `${size}px` } as React.CSSProperties;
+
   return (
     <div className="scene-host__matrix-widget">
       <div className="scene-host__array-label">{label.toUpperCase()}</div>
-      <div className="scene-host__matrix-rows">
-        {rows.length === 0 ? (
-          <div className="scene-host__array-empty">empty</div>
-        ) : (
-          rows.map((row, r) => (
-            <div key={r} className="scene-host__matrix-row">
-              <span className="scene-host__matrix-row-idx">[{r}]</span>
-              <div className="scene-host__matrix-cells">
-                {row.map((v, c) => {
+      {rows.length === 0 ? (
+        <div className="scene-host__array-empty">empty</div>
+      ) : (
+        <div
+          className="scene-host__matrix-grid"
+          style={{
+            ...cssVars,
+            // Index gutters are one cell wide/tall, so an n×n matrix renders square
+            gridTemplateColumns: `repeat(${cols + 1}, var(--matrix-cell))`,
+            gridTemplateRows: `repeat(${rows.length + 1}, var(--matrix-cell))`,
+          }}
+        >
+            {/* Column index header */}
+            <div className="scene-host__matrix-corner" />
+            {Array.from({ length: cols }, (_, c) => (
+              <div
+                key={`ch${c}`}
+                className={`scene-host__matrix-idx${litCols.has(c) ? " scene-host__matrix-idx--lit" : ""}`}
+              >
+                {c}
+              </div>
+            ))}
+
+            {rows.map((row, r) => (
+              <Fragment key={`r${r}`}>
+                <div
+                  className={`scene-host__matrix-idx${litRows.has(r) ? " scene-host__matrix-idx--lit" : ""}`}
+                >
+                  {r}
+                </div>
+                {Array.from({ length: cols }, (_, c) => {
                   const entryId = `${label}_${r}_${c}`;
-                  const hl = highlights.find(h => h.targetId === entryId);
-                  const hClass = hl ? (HIGHLIGHT_CLASS[hl.kind] ?? "scene-host__bar--active") : "";
+                  const hl = highlights.find((h) => h.targetId === entryId);
+                  const order = trail?.get(entryId);
+                  const cls = ["scene-host__matrix-cell"];
+                  if (hl) cls.push(HIGHLIGHT_CLASS[hl.kind] ?? "scene-host__bar--active");
+                  else if (litRows.has(r) || litCols.has(c)) cls.push("scene-host__matrix-cell--cross");
+                  if (order !== undefined && !hl) cls.push("scene-host__matrix-cell--trail");
+                  if (bounds) {
+                    const insideRows = r >= bounds.top && r <= bounds.bottom;
+                    const insideCols = c >= bounds.left && c <= bounds.right;
+                    if (!insideRows || !insideCols) cls.push("scene-host__matrix-cell--outside");
+                    if (insideCols && r === bounds.top)    cls.push("scene-host__matrix-cell--wall-top");
+                    if (insideCols && r === bounds.bottom) cls.push("scene-host__matrix-cell--wall-bottom");
+                    if (insideRows && c === bounds.left)   cls.push("scene-host__matrix-cell--wall-left");
+                    if (insideRows && c === bounds.right)  cls.push("scene-host__matrix-cell--wall-right");
+                  }
                   return (
-                    <div key={c} className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}`}>
-                      <span className="scene-host__array-value">{v}</span>
+                    <div key={`c${c}`} className={cls.join(" ")}>
+                      <span className="scene-host__array-value">{row[c] ?? ""}</span>
+                      {order !== undefined && (
+                        <span className="scene-host__matrix-order">{order}</span>
+                      )}
                     </div>
                   );
                 })}
-              </div>
-              <div className="scene-host__matrix-col-indices">
-                {row.map((_, c) => (
-                  <div key={c} className="scene-host__array-index"><span>{c}</span></div>
-                ))}
-              </div>
-            </div>
+              </Fragment>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StringWidget({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="scene-host__string-widget">
+      <span className="scene-host__string-label">{label.toUpperCase()}</span>
+      <div className="scene-host__string-chars">
+        {text.length === 0 ? (
+          <span className="scene-host__array-empty">empty</span>
+        ) : (
+          [...text].map((ch, i) => (
+            <div key={i} className="scene-host__string-char">{ch}</div>
           ))
         )}
       </div>
@@ -268,10 +408,14 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
 
   // Code overlay removed — will be separate floating window later
 
-  // Extract array entries from dsSnapshot
+  // Extract array entries from dsSnapshot. Gated to primaryType === "array" —
+  // hashmap/hashset primary snapshots also have an `entries` array, but their
+  // entry.value shape (a {key,value} object, or a plain number meant for a
+  // set widget) is not an ArrayEntry and must not flow into ArrayWidget.
   type AnySnap = { type: string; entries: ArrayEntry[] };
   const snap    = (step?.dsSnapshot as unknown) as AnySnap | undefined;
-  const entries = snap?.entries ?? [];
+  const primaryType = (step?.dsSnapshot as { type?: string } | undefined)?.type;
+  const entries = primaryType === "array" ? (snap?.entries ?? []) : [];
 
   const highlights = step?.highlight ?? [];
   const pointers   = step?.pointers ?? [];
@@ -286,7 +430,48 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const callPath    = (variables.__callPath__ ?? []) as string[];
   const namedArrays  = (variables.__namedArrays__  ?? []) as Array<{ name: string; values: number[] }>;
   const matrix2D     = (variables.__matrix2D__     ?? []) as Array<{ name: string; rows: number[][] }>;
-  const matrixParams = (variables.__matrixParams__ ?? []) as Array<{ name: string; rows: number[][] }>;
+  const matrices = (variables.__matrices__ ?? []) as Array<{ name: string; rows: number[][] }>;
+
+  // Matrix overlays are driven by the live values in the step, not by annotations.
+  const matrixWalls = detectWalls(variables as Record<string, unknown>);
+
+  // Visit-order trail: cell ids in the order they were first touched up to this step.
+  // A dp table rewrites the same cells many times over, so the numbering would be
+  // meaningless noise there — only near-single-visit traversals keep the trail.
+  const matrixNames = [...matrices, ...matrix2D].map((m) => m.name).join(",");
+  const matrixTrail = useMemo(() => {
+    const names = matrixNames ? matrixNames.split(",") : [];
+    if (names.length === 0) return null;
+    const order = new Map<string, number>();
+    let visits = 0;
+    for (let i = 0; i <= currentIndex && i < steps.length; i++) {
+      for (const h of steps[i]?.highlight ?? []) {
+        const m = h.targetId.match(/^(.+)_(\d+)_(\d+)$/);
+        if (!m || !names.includes(m[1])) continue;
+        visits++;
+        if (!order.has(h.targetId)) order.set(h.targetId, order.size + 1);
+      }
+    }
+    return visits > order.size * 1.5 ? null : order;
+  }, [steps, currentIndex, matrixNames]);
+
+  // ── Rich viz widget hint resolution (Task A5) ───────────────────────────
+  const hints = (step?.viz?.widgets ?? []) as WidgetHint[];
+  const hintFor = (name: string) => hints.find((h) => h.target === name);
+  // maps/arrays claimed purely as another hint's needTarget render nowhere (folded into the FreqCards widget)
+  const needTargetNames = new Set(hints.filter((h) => h.needTarget).map((h) => h.needTarget as string));
+  const pointerRoles = (step?.viz?.pointerRoles ?? {}) as Record<string, string>;
+
+  // Primary-channel hints always target "array" by convention (see Task A4)
+  const primaryHint = hintFor("array");
+  const primaryMapPairs = primaryType === "hashmap"
+    ? (((step?.dsSnapshot as any)?.entries ?? []) as { id: string; value: { key: string; value: number } }[])
+        .map((e) => ({ key: e.value.key, value: e.value.value }))
+    : [];
+  const primarySetItems = primaryType === "hashset"
+    ? (((step?.dsSnapshot as any)?.entries ?? []) as { id: string; value: number }[])
+        .map((e) => ({ key: String(e.value), value: e.value }))
+    : [];
 
   // ── Infinite canvas pan/zoom state ──────────────────────────────────────
   const [pan,  setPan]  = useState({ x: 0, y: 0 });
@@ -322,7 +507,8 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const recenter  = () => { setPan({ x: 0, y: 0 }); setZoom(1); };
 
   // ── Render ──────────────────────────────────────────────────────────────
-  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrixParams.length > 0;
+  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrices.length > 0
+    || (primaryType === "hashmap" && primaryMapPairs.length > 0) || (primaryType === "hashset" && primarySetItems.length > 0);
 
   return (
     <div
@@ -346,6 +532,23 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
         <div className="scene-host__zoom-indicator">{Math.round(zoom * 100)}%</div>
       )}
 
+      {/* Step progress strip */}
+      {steps.length > 1 && (
+        <div className="scene-host__progress">
+          <div
+            className="scene-host__progress-fill"
+            style={{ width: `${(currentIndex / (steps.length - 1)) * 100}%` }}
+          />
+        </div>
+      )}
+
+      {/* Operation caption */}
+      {step?.message && (
+        <div className={`scene-host__caption scene-host__caption--${step.viz?.captionKind ?? "info"}`}>
+          {step.message}
+        </div>
+      )}
+
       {/* Infinite canvas */}
       <div
         className="scene-host__canvas"
@@ -361,7 +564,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
         )}
 
         {/* Primary array + param secondary arrays + named local arrays stacked vertically */}
-        {(entries.length > 0 || namedArrays.length > 0) && (
+        {(entries.length > 0 || namedArrays.length > 0 || primaryMapPairs.length > 0 || primarySetItems.length > 0) && (
           <div className="scene-host__arrays-column">
             {entries.length > 0 && (
               <ArrayWidget
@@ -369,20 +572,87 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                 entries={entries}
                 highlights={highlights as { targetId: string; kind: string }[]}
                 pointers={pointers as { label: string; targetId: string }[]}
+                headerText={step?.viz?.headerText}
+                region={step?.viz?.regions?.find(
+                  (r) => r.kind === "window" &&
+                    (r.target === ((step as any)?.arrayName ?? "array") || r.target === "array")
+                )}
+                pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
+              />
+            )}
+            {primaryType === "hashmap" && primaryMapPairs.length > 0 && (
+              primaryHint?.kind === "freqmap" ? (
+                <FreqCardsWidget
+                  label={(step as any)?.arrayName as string || "map"}
+                  counts={primaryMapPairs.map((p) => ({ key: String(p.key), value: p.value }))}
+                />
+              ) : primaryHint?.kind === "set" ? (
+                <SetChipsWidget
+                  label={(step as any)?.arrayName as string || "map"}
+                  items={primaryMapPairs.map((p) => ({ key: String(p.key), value: p.value }))}
+                />
+              ) : (
+                <HashMapWidget
+                  label={(step as any)?.arrayName as string || "map"}
+                  pairs={primaryMapPairs}
+                />
+              )
+            )}
+            {primaryType === "hashset" && primarySetItems.length > 0 && (
+              <SetChipsWidget
+                label={(step as any)?.arrayName as string || "set"}
+                items={primarySetItems}
               />
             )}
             {allArrays && Object.entries(allArrays).map(([name, arr]) => (
-              <ArrayWidget key={name} label={name} entries={arr} highlights={[]} pointers={[]} />
-            ))}
-            {namedArrays.map(({ name, values }) => (
               <ArrayWidget
                 key={name}
                 label={name}
-                entries={values.map((v, i) => ({ id: `${name}_${i}`, value: v }))}
+                entries={arr}
                 highlights={[]}
                 pointers={[]}
+                region={step?.viz?.regions?.find((r) => r.kind === "window" && r.target === name)}
+                pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
               />
             ))}
+            {namedArrays.map(({ name, values }) => {
+              const hint = hintFor(name);
+              if (hint?.kind === "chart") {
+                const chartPointers = (pointers as { label: string; targetId: string }[])
+                  .filter((p) => p.targetId.startsWith(`${name}_`))
+                  .map((p) => {
+                    const m = /_(\d+)$/.exec(p.targetId);
+                    return m ? { label: p.label, index: Number(m[1]) } : null;
+                  })
+                  .filter((p): p is { label: string; index: number } => p !== null);
+                return (
+                  <ChartWidget
+                    key={name}
+                    label={name}
+                    values={values}
+                    pointers={chartPointers}
+                    pointerRoles={pointerRoles}
+                    overlays={hint.overlays ? [...hint.overlays] : undefined}
+                  />
+                );
+              }
+              if (hint?.kind === "deque") {
+                return (
+                  <DequeWidget key={name} label={name} items={values.map((v) => ({ value: v }))} />
+                );
+              }
+              return (
+                <ArrayWidget
+                  key={name}
+                  label={name}
+                  entries={values.map((v, i) => ({ id: `${name}_${i}`, value: v }))}
+                  highlights={[]}
+                  pointers={[]}
+                  region={step?.viz?.regions?.find((r) => r.kind === "window" && r.target === name)}
+                  pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
+                />
+              );
+            })}
           </div>
         )}
 
@@ -391,39 +661,112 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
           <RecursionTreeWidget nodes={callTree} activePath={callPath} />
         )}
 
-        {/* Parameter 2D matrix widgets (vector<vector<int>>& params) */}
-        {matrixParams.map(({ name, rows }) => (
-          <MatrixWidget
-            key={name}
-            label={name}
-            rows={rows}
-            highlights={highlights as { targetId: string; kind: string }[]}
-          />
-        ))}
+        {/* 2D matrix widgets (vector<vector<int>> params and locals) */}
+        {matrices.map(({ name, rows }) => {
+          const hint = hintFor(name);
+          if (hint?.kind === "board") {
+            return (
+              <BoardWidget
+                key={name}
+                label={name}
+                rows={rows}
+                boxSize={hint.boxSize}
+                highlights={highlights as { targetId: string; kind: string }[]}
+              />
+            );
+          }
+          return (
+            <MatrixWidget
+              key={name}
+              label={name}
+              rows={rows}
+              highlights={highlights as { targetId: string; kind: string }[]}
+              walls={matrixWalls}
+              trail={matrixTrail}
+            />
+          );
+        })}
 
         {/* 2D matrix widgets (e.g. vector<vector<int>> result via push_back) */}
-        {matrix2D.map(({ name, rows }) => (
-          <MatrixWidget key={name} label={name} rows={rows} />
-        ))}
+        {matrix2D.map(({ name, rows }) => {
+          const hint = hintFor(name);
+          if (hint?.kind === "board") {
+            return (
+              <BoardWidget
+                key={name}
+                label={name}
+                rows={rows}
+                boxSize={hint.boxSize}
+                highlights={highlights as { targetId: string; kind: string }[]}
+              />
+            );
+          }
+          return (
+            <MatrixWidget
+              key={name}
+              label={name}
+              rows={rows}
+              highlights={highlights as { targetId: string; kind: string }[]}
+              walls={matrixWalls}
+              trail={matrixTrail}
+            />
+          );
+        })}
 
         {/* Variables as cards */}
         {Object.keys(variables).length > 0 && (
           <div className="scene-host__variables-container">
             {Object.entries(variables)
               .filter(([key]) => !key.startsWith("__")) // Hide internal variables
-              .map(([key, value]) => (
-                <div key={key} className="scene-host__variable-card">
-                  <div className="scene-host__variable-label">{key.toUpperCase()}</div>
-                  <div className="scene-host__variable-value">{String(value)}</div>
-                </div>
-              ))}
+              .map(([key, value]) =>
+                typeof value === "string" ? (
+                  <StringWidget key={key} label={key} text={value} />
+                ) : (
+                  <div key={key} className="scene-host__variable-card">
+                    <div className="scene-host__variable-label">{key.toUpperCase()}</div>
+                    <div className="scene-host__variable-value">{String(value)}</div>
+                  </div>
+                )
+              )}
           </div>
         )}
 
         {/* Hashmaps */}
-        {Object.entries(hashmapData).map(([name, pairs]) => (
-          <HashMapWidget key={name} label={name} pairs={pairs} />
-        ))}
+        {Object.entries(hashmapData).map(([name, pairs]) => {
+          const hint = hintFor(name);
+          if (hint?.kind === "freqmap") {
+            const needPairs = hint.needTarget ? hashmapData[hint.needTarget] : undefined;
+            const need = needPairs
+              ? Object.fromEntries(needPairs.map((p) => [String(p.key), p.value]))
+              : undefined;
+            return (
+              <FreqCardsWidget
+                key={name}
+                label={name}
+                counts={pairs.map((p) => ({ key: String(p.key), value: p.value }))}
+                need={need}
+              />
+            );
+          }
+          if (hint?.kind === "set") {
+            return (
+              <SetChipsWidget
+                key={name}
+                label={name}
+                items={pairs.map((p) => ({ key: String(p.key), value: p.value }))}
+              />
+            );
+          }
+          if (needTargetNames.has(name)) return null; // consumed as another hint's needTarget
+          return <HashMapWidget key={name} label={name} pairs={pairs} />;
+        })}
+
+        {/* Trace widgets — render inline items directly from hints, independent of data channels */}
+        {hints
+          .filter((h) => h.kind === "trace")
+          .map((h) => (
+            <TraceWidget key={h.target} label={h.target} items={h.items ? [...h.items] : []} />
+          ))}
       </div>
 
       {/* Output panel — fixed to bottom of scene host, outside the canvas */}
@@ -434,6 +777,17 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
             {/* Only show the final return value, not all intermediate outputs */}
             <span className="scene-host__output-line">{outputLines[outputLines.length - 1]}</span>
           </div>
+        </div>
+      )}
+
+      {step?.viz?.aggregates && Object.keys(step.viz.aggregates).length > 0 && (
+        <div className="scene-host__aggregates">
+          {Object.entries(step.viz.aggregates).map(([k, v]) => (
+            <span key={k} className="scene-host__aggregate">
+              <span className="scene-host__aggregate-label">{k}</span>
+              <span className="scene-host__aggregate-value">{String(v)}</span>
+            </span>
+          ))}
         </div>
       )}
     </div>

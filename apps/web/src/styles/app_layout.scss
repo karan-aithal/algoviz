@@ -8,23 +8,23 @@
   color: $on-surface;
 
   &__topbar {
-    height: 34px;
+    height: 44px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: $sp-lg;
-    padding: 0 $sp-lg;
-    background: $surface-container;
-    border-bottom: 1px solid $border;
+    padding: 0 $sp-md;
+    background: $bg;
+    border-bottom: 1px solid $color-border;
     position: relative;
     z-index: 50;
     overflow: visible;
   }
 
   &__brand {
-    font-size: $size-headline-sm;
+    @include mono-label(11px);
+    color: $fg;
     font-weight: 600;
-    color: $primary;
   }
 
   &__topbar-center {
@@ -55,8 +55,8 @@
   &__activity-bar {
     width: $activity-bar-width;
     flex-shrink: 0;
-    background: $surface-container-low;
-    border-right: 1px solid $border;
+    background: $bg;
+    border-right: 1px solid $color-border;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -64,42 +64,91 @@
   }
 
   &__explorer {
-    width: $sidebar-width;
     flex-shrink: 0;
     background: $sidebar-bg;
     border-right: 1px solid $border;
     overflow-y: auto;
   }
 
+  &__divider {
+    flex-shrink: 0;
+    width: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: col-resize;
+    user-select: none;
+    z-index: 10;
+  }
+
+  &__divider-bar {
+    width: 3px;
+    height: 40px;
+    border-radius: 999px;
+    background: $border;
+    transition: background-color 150ms ease;
+  }
+
+  &__divider:hover &__divider-bar,
+  &__divider:active &__divider-bar {
+    background: rgba($accent, 0.6);
+  }
+
   &__center {
     flex: 1;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     min-width: 0;
     overflow: hidden;
   }
 
   &__editor {
     flex: 1;
-    min-height: 120px;
+    min-width: 280px;
+    min-height: 0;
     background: $editor-bg;
     overflow: auto;
     display: flex;
     flex-direction: column;
-    
-    // When canvas is present, editor takes 40% and canvas takes 60%
-    &:not(:only-child) {
-      flex: 0 0 auto;
-      height: 40%;
-      max-height: 55%;
-      border-bottom: 1px solid $border;
-    }
+    gap: $sp-md;
+    padding: $sp-md;
+  }
+
+  &__editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  &__editor-header-label {
+    @include mono-label(11px);
+    color: $fg-dim;
+  }
+
+  &__editor-header-file {
+    font-family: $font-code;
+    font-size: 10px;
+    color: $fg-dim;
+    border: 1px solid rgba($color-border, 0.5);
+    border-radius: $radius;
+    padding: 1px 6px;
+  }
+
+  &__editor-card {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: $surface-container-low;
+    border: 1px solid $border;
+    border-radius: $radius;
   }
 
   &__canvas {
     flex: 1;
-    min-height: 120px;
-    background: $surface-container-low;
+    min-width: 280px;
+    background: $bg;
+    border-left: 1px solid $border;
     position: relative;
     overflow: hidden;
   }
@@ -123,10 +172,11 @@
   }
 
   &__status-bar {
-    height: 22px;
+    height: 24px;
     flex-shrink: 0;
-    background: $primary-container;
-    color: $on-primary-container;
+    background: $bg;
+    border-top: 1px solid $color-border;
+    color: $fg-dim;
     display: flex;
     align-items: center;
     justify-content: space-between;

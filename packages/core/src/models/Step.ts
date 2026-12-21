@@ -9,12 +9,19 @@ import type { StepAction } from "./actions/StepAction";
 import type { Pointer } from "./Pointer";
 import type { Highlight } from "./Highlight";
 import type { SourceLocation } from "./SourceLocation";
+import type { VizHints } from "./VizHints";
 
 export interface RunningStats {
   readonly comparisons: number;
   readonly swaps: number;
   readonly inserts: number;
   readonly deletes: number;
+}
+
+export interface CallStackFrame {
+  readonly functionName: string;
+  readonly line: number;
+  readonly variables: Record<string, unknown>;
 }
 
 export interface Step {
@@ -28,4 +35,6 @@ export interface Step {
   readonly isBreakpoint: boolean;
   readonly runningStats: RunningStats;
   readonly variables?: Record<string, unknown>;
+  readonly callStack?: readonly CallStackFrame[];
+  readonly viz?: VizHints;
 }

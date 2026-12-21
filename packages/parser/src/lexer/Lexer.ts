@@ -107,13 +107,13 @@ export class Lexer {
       return { kind, value: id, line: startLine, col: startCol };
     }
 
-    // String literal — skip contents, return opaque STRING_LIT
+    // String literal
     if (ch === '"') {
       this.advance();
       let s = "";
       while (this.pos < this.src.length && this.peek() !== '"') {
-        if (this.peek() === "\\") { this.advance(); }
-        s += this.advance();
+        if (this.peek() === "\\") { this.advance(); s += decodeEscape(this.advance()); }
+        else s += this.advance();
       }
       this.advance(); // closing "
       return { kind: "STRING_LIT", value: s, line: startLine, col: startCol };
@@ -123,8 +123,8 @@ export class Lexer {
     if (ch === "'") {
       this.advance();
       let c = "";
-      if (this.peek() === "\\") { this.advance(); c += this.advance(); }
-      else c += this.advance();
+      if (this.peek() === "\\") { this.advance(); c = decodeEscape(this.advance()); }
+      else c = this.advance();
       if (this.peek() === "'") this.advance();
       return { kind: "CHAR_LIT", value: c, line: startLine, col: startCol };
     }
@@ -175,6 +175,13 @@ export class Lexer {
       default:  return null; // unknown char, skip
     }
   }
+}
+
+const ESCAPE_CHARS: Record<string, string> = {
+  n: "\n", t: "\t", r: "\r", "0": "\0", "\\": "\\", "'": "'", '"': '"',
+};
+function decodeEscape(ch: string): string {
+  return ESCAPE_CHARS[ch] ?? ch;
 }
 
 function isIdentStart(ch: string): boolean {

@@ -1,0 +1,211 @@
+// Rich viz widgets — data in, DOM out. No algorithm knowledge.
+const SKY = "#00a5ef";
+const ROLE_COLOR: Record<string, string> = {
+  left: "#3080ff", slow: "#3080ff",
+  right: SKY, fast: SKY,
+};
+const ACCENT = "#f5a623";
+
+export function FreqCardsWidget({ label, counts, need }: {
+  label: string;
+  counts: { key: string; value: number }[];
+  need?: Record<string, number>;
+}) {
+  const have = need
+    ? Object.keys(need).filter((k) => (counts.find((c) => c.key === k)?.value ?? 0) >= need[k]).length
+    : 0;
+  const keys = need
+    ? Object.keys(need).map((k) => ({ key: k, value: counts.find((c) => c.key === k)?.value ?? 0 }))
+    : counts;
+  return (
+    <div className="viz-freq">
+      <div className="viz-widget-header">
+        <span className="viz-widget-label">{label}</span>
+        {need && (
+          <span className={`viz-freq__badge${have >= Object.keys(need).length ? " viz-freq__badge--done" : ""}`}>
+            HAVE: {have} / NEED: {Object.keys(need).length}
+          </span>
+        )}
+      </div>
+      <div className="viz-freq__cards">
+        {keys.length === 0 && <span className="viz-empty">{"{}"}</span>}
+        {keys.map(({ key, value }) => {
+          const target = need?.[key];
+          const satisfied = target !== undefined && value >= target;
+          return (
+            <div key={key} className={`viz-freq__card${satisfied ? " viz-freq__card--satisfied" : ""}`}>
+              <span className="viz-freq__key">{key}</span>
+              <span className="viz-freq__count">
+                {value}
+                {target !== undefined && <span className="viz-freq__need">/{target}</span>}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function SetChipsWidget({ label, items }: {
+  label: string;
+  items: { key: string; value?: number }[];
+}) {
+  return (
+    <div className="viz-set">
+      <div className="viz-widget-header"><span className="viz-widget-label">{label}</span></div>
+      <div className="viz-set__chips">
+        {items.length === 0 && <span className="viz-empty">{"{}"}</span>}
+        {items.map(({ key, value }) => (
+          <span key={key} className="viz-set__chip">
+            {key}
+            {value !== undefined && <span className="viz-set__chip-val">→ {value}</span>}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function DequeWidget({ label, items }: {
+  label: string;
+  items: { value: number; index?: number }[];
+}) {
+  return (
+    <div className="viz-deque">
+      <div className="viz-widget-header"><span className="viz-widget-label">{label}</span></div>
+      <div className="viz-deque__chips">
+        {items.length === 0 && <span className="viz-empty">empty</span>}
+        {items.map((it, i) => (
+          <div key={i} className="viz-deque__chip">
+            <span className="viz-deque__value">{it.value}</span>
+            {it.index !== undefined && <span className="viz-deque__idx">idx {it.index}</span>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function TraceWidget({ label, items }: {
+  label: string;
+  items: { text: string; emphasis?: boolean }[];
+}) {
+  return (
+    <div className="viz-trace">
+      <div className="viz-widget-header"><span className="viz-widget-label">{label}</span></div>
+      <div className="viz-trace__items">
+        {items.map((it, i) => (
+          <span key={i} className={`viz-trace__item${it.emphasis ? " viz-trace__item--emph" : ""}`}>
+            {it.text}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const CHART_W = 400, CHART_H = 200, CHART_PAD = 14, AXIS_Y = CHART_H - 30;
+
+export function ChartWidget({ label, values, pointers, pointerRoles, overlays = [] }: {
+  label: string;
+  values: number[];
+  pointers: { label: string; index: number }[];
+  pointerRoles: Record<string, string>;
+  overlays?: { kind: "area" | "level"; fromIndex: number; toIndex: number; value: number }[];
+}) {
+  if (values.length === 0) return null;
+  const max = Math.max(...values, 1);
+  const bw = (CHART_W - CHART_PAD * 2) / values.length;
+  const x = (i: number) => CHART_PAD + i * bw;
+  const h = (v: number) => (v / max) * (AXIS_Y - 16);
+  const active = new Set(pointers.map((p) => p.index));
+  return (
+    <div className="viz-chart">
+      <div className="viz-widget-header"><span className="viz-widget-label">{label}</span></div>
+      <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} width="100%" className="viz-chart__svg">
+        <line x1={CHART_PAD - 2} y1={AXIS_Y} x2={CHART_W - CHART_PAD + 2} y2={AXIS_Y} stroke="#333" strokeWidth="1" />
+        {values.map((v, i) => (
+          <rect
+            key={i}
+            x={x(i) + 1} y={AXIS_Y - h(v)} width={bw - 2} height={h(v)} rx="2"
+            fill={active.has(i) ? ACCENT : "#1b1b1b"}
+            stroke={active.has(i) ? ACCENT : "#262626"}
+            strokeWidth="1"
+          />
+        ))}
+        {overlays.map((o, i) =>
+          o.kind === "area" ? (
+            <rect
+              key={`ov-${i}`}
+              x={x(o.fromIndex)} y={AXIS_Y - h(o.value)}
+              width={x(o.toIndex) + bw - x(o.fromIndex)} height={h(o.value)}
+              fill="rgba(48,128,255,0.16)" stroke="rgba(48,128,255,0.3)" strokeWidth="1" rx="2"
+            />
+          ) : (
+            <line
+              key={`ov-${i}`}
+              x1={CHART_PAD} y1={AXIS_Y - h(o.value)} x2={CHART_W - CHART_PAD} y2={AXIS_Y - h(o.value)}
+              stroke="rgba(48,128,255,0.5)" strokeWidth="1" strokeDasharray="4 3"
+            />
+          )
+        )}
+        {pointers.map((p) => {
+          const cx = x(p.index) + bw / 2;
+          const color = ROLE_COLOR[pointerRoles[p.label] ?? ""] ?? ACCENT;
+          return (
+            <g key={p.label}>
+              <line x1={cx} y1={AXIS_Y + 2} x2={cx} y2={AXIS_Y + 8} stroke={color} strokeWidth="1.5" />
+              <text x={cx} y={AXIS_Y + 20} textAnchor="middle" fontSize="11" fontFamily="monospace" fill={color}>
+                {p.label}
+              </text>
+              <text x={cx} y={AXIS_Y - h(values[p.index] ?? 0) - 5} textAnchor="middle" fontSize="9" fontFamily="monospace" fill={color}>
+                {values[p.index]}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+const BOARD_HL: Record<string, string> = {
+  active: "viz-board__cell--ring",
+  compare: "viz-board__cell--wash",
+  visited: "viz-board__cell--visited",
+  sorted: "viz-board__cell--visited",
+  swap: "viz-board__cell--error",
+  error: "viz-board__cell--error",
+};
+
+export function BoardWidget({ label, rows, boxSize, highlights }: {
+  label: string;
+  rows: number[][];
+  boxSize?: number;
+  highlights: { targetId: string; kind: string }[];
+}) {
+  if (rows.length === 0) return null;
+  const cols = rows[0]?.length ?? 0;
+  return (
+    <div className="viz-board">
+      <div className="viz-widget-header"><span className="viz-widget-label">{label}</span></div>
+      <div className="viz-board__grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+        {rows.map((row, r) =>
+          row.map((v, c) => {
+            const hl = highlights.find((h) => h.targetId === `${label}_${r}_${c}`);
+            const boxEdge =
+              boxSize && boxSize > 0
+                ? `${c % boxSize === 0 && c !== 0 ? " viz-board__cell--box-left" : ""}${r % boxSize === 0 && r !== 0 ? " viz-board__cell--box-top" : ""}`
+                : "";
+            return (
+              <div key={`${r}_${c}`} className={`viz-board__cell${hl ? ` ${BOARD_HL[hl.kind] ?? ""}` : ""}${boxEdge}`}>
+                {v !== 0 && <span>{v}</span>}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}

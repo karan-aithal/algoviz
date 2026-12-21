@@ -22,6 +22,7 @@ export function TopBarSelectors() {
       </span>
       <select defaultValue="Array">
         <option>Array</option>
+        <option>String</option>
         <option>Linked List</option>
       </select>
     </div>

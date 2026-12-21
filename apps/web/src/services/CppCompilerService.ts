@@ -6,6 +6,15 @@ import { InsertionSort } from "@algoviz/algorithms/array/insertion-sort/Insertio
 import { QuickSort } from "@algoviz/algorithms/array/quick-sort/QuickSortAlgorithm";
 import { MergeSort } from "@algoviz/algorithms/array/merge-sort/MergeSortAlgorithm";
 import { LinearSearch } from "@algoviz/algorithms/array/linear-search/LinearSearchAlgorithm";
+import { TwoSum } from "@algoviz/algorithms/hashmap/two-sum/TwoSum";
+import { Dedup } from "@algoviz/algorithms/hashset/dedup/Dedup";
+import { LongestConsecutive } from "@algoviz/algorithms/hashset/longest-consecutive";
+import { Intersection } from "@algoviz/algorithms/hashset/intersection";
+import { TopKFrequent } from "@algoviz/algorithms/hashmap/top-k-frequent";
+import { GroupAnagrams } from "@algoviz/algorithms/hashmap/group-anagrams";
+import { SlidingWindow } from "@algoviz/algorithms/array/sliding-window";
+import { BinarySearch } from "@algoviz/algorithms/array/binary-search";
+import { Kadane } from "@algoviz/algorithms/array/kadane";
 import { AlgorithmRunner } from "@algoviz/algorithms/runner/AlgorithmRunner";
 import { Lexer } from "@algoviz/parser";
 import { CppParser } from "@algoviz/parser";
@@ -38,6 +47,7 @@ export interface CompileResult {
   detectedInputs?: DetectedInput[];
   outputLines?: string[];
   primaryArray?: string;
+  hasArrayInput?: boolean;
 }
 
 // ── Pattern registry ──────────────────────────────────────────────────────────
@@ -46,6 +56,7 @@ interface AlgorithmPattern {
   names: string[];  // function name variants to match
   factory: () => IAlgorithm;
   cppLineMap?: { compare: number; swap: number }; // source line numbers
+  scalarParams?: string[]; // extra scalar inputs the algorithm accepts (e.g. "target", "k")
 }
 
 const PATTERNS: AlgorithmPattern[] = [
@@ -78,6 +89,55 @@ const PATTERNS: AlgorithmPattern[] = [
     names: ["linearSearch", "linear_search", "LinearSearch"],
     factory: () => new LinearSearch(),
     cppLineMap: { compare: 3, swap: 3 },
+    scalarParams: ["target"],
+  },
+  {
+    names: ["twoSum", "two_sum", "TwoSum"],
+    factory: () => new TwoSum(),
+    cppLineMap: { compare: 8, swap: 8 },
+    scalarParams: ["target"],
+  },
+  {
+    names: ["dedup", "deduplicate", "Dedup"],
+    factory: () => new Dedup(),
+    cppLineMap: { compare: 4, swap: 4 },
+  },
+  {
+    names: ["longestConsecutive", "longest_consecutive", "LongestConsecutive"],
+    factory: () => new LongestConsecutive(),
+    cppLineMap: { compare: 10, swap: 10 },
+  },
+  {
+    names: ["intersection", "Intersection"],
+    factory: () => new Intersection(),
+    cppLineMap: { compare: 10, swap: 10 },
+  },
+  {
+    names: ["topKFrequent", "top_k_frequent", "TopKFrequent"],
+    factory: () => new TopKFrequent(),
+    cppLineMap: { compare: 6, swap: 6 },
+    scalarParams: ["k"],
+  },
+  {
+    names: ["groupAnagrams", "group_anagrams", "GroupAnagrams"],
+    factory: () => new GroupAnagrams(),
+    cppLineMap: { compare: 6, swap: 6 },
+  },
+  {
+    names: ["slidingWindow", "sliding_window", "SlidingWindow"],
+    factory: () => new SlidingWindow(),
+    cppLineMap: { compare: 6, swap: 11 },
+  },
+  {
+    names: ["binarySearch", "binary_search", "BinarySearch"],
+    factory: () => new BinarySearch(),
+    cppLineMap: { compare: 7, swap: 7 },
+    scalarParams: ["target"],
+  },
+  {
+    names: ["kadane", "maxSubArray", "Kadane"],
+    factory: () => new Kadane(),
+    cppLineMap: { compare: 8, swap: 8 },
   },
 ];
 
@@ -85,8 +145,15 @@ const PATTERNS: AlgorithmPattern[] = [
 
 function extractFunctionNames(source: string): string[] {
   // Matches: void/int/auto/long/short/float/double/char/bool funcName(... and funcName(...)
-  // Also matches: long long, unsigned int, etc.
-  const pattern = /(?:unsigned\s+)?(?:long\s+long|long|short|int|void|bool|auto|float|double|char)\s+(\w+)\s*\(/g;
+  // Also matches: long long, unsigned int, etc. Also matches container return types
+  // (vector<T>, vector<vector<T>>, unordered_map<K,V>, pair<T,T>, ...) up to one level
+  // of template nesting — enough for the built-in algorithm templates' real signatures
+  // (vector<int> twoSum(...), vector<vector<int>> groupAnagrams(...), etc).
+  const CONTAINER = "(?:vector|unordered_map|map|pair|unordered_set|set)\\s*<(?:[^<>;{}]|<[^<>;{}]*>)*>";
+  const pattern = new RegExp(
+    `(?:(?:unsigned\\s+)?(?:long\\s+long|long|short|int|void|bool|auto|float|double|char)|${CONTAINER})\\s*&?\\s*(\\w+)\\s*\\(`,
+    "g",
+  );
   const names: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = pattern.exec(source)) !== null) {
@@ -129,11 +196,16 @@ function validateSyntax(source: string): CompileError[] {
   // Match a comma that appears INSIDE a statement (not inside () or <>) and is not part of
   // a for-init, arg list, or var decl. Heuristic: comma after an expression ending with
   // identifier/number/)/] on a line not starting with `for`.
+  // Skip lines that are variable declarations — `int a = 0, b = n - 1;` and
+  // `vector<int> a(n), b(m);` are legal comma-separated declarators, not the
+  // comma operator, and the real parser (CppParser.parseVarDeclRest) already
+  // supports them correctly.
+  const DECL_START = /^(?:const\s+)?(?:unsigned\s+)?(?:long\s+long|long|short|int|bool|auto|float|double|char|string|size_t|vector\s*<|unordered_map\s*<|unordered_set\s*<|map\s*<|set\s*<|pair\s*<|queue\s*<|stack\s*<|deque\s*<)\b/;
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     const trimmed = raw.trim();
-    // Skip for-init lines, comments, preprocessor
-    if (trimmed.startsWith("for") || trimmed.startsWith("//") || trimmed.startsWith("#")) continue;
+    // Skip for-init lines, comments, preprocessor, var declarations
+    if (trimmed.startsWith("for") || trimmed.startsWith("//") || trimmed.startsWith("#") || DECL_START.test(trimmed)) continue;
     // Strip string literals and comments to avoid false positives
     const stripped = trimmed.replace(/\/\/.*$/, "").replace(/"[^"]*"/g, '""');
     // Look for comma operator pattern: non-comma expression, then `,` then another expression, then `;`
@@ -166,6 +238,7 @@ export class CppCompilerService {
     input: Entry<number>[],
     inputOverrides?: Record<string, number[]>,
     matrixOverrides?: Record<string, number[][]>,
+    stringOverrides?: Record<string, string>,
   ): CompileResult {
     // 1. Syntax validation
     const syntaxErrors = validateSyntax(source);
@@ -185,20 +258,37 @@ export class CppCompilerService {
 
     if (!matched) {
       // ── Fallback: run through the general-purpose C++ interpreter ──────────
-      return this.interpretGeneral(source, input, syntaxErrors, inputOverrides, matrixOverrides);
+      return this.interpretGeneral(source, input, syntaxErrors, inputOverrides, matrixOverrides, stringOverrides);
     }
 
     // 3. Run pipeline
     try {
       const algorithm = matched.factory();
       const runner = new AlgorithmRunner();
-      const steps = runner.run(algorithm, input);
+      const scalarNames = matched.scalarParams ?? [];
+      const params: Record<string, number> = {};
+      for (const name of scalarNames) {
+        const overrideVal = inputOverrides?.[name]?.[0];
+        if (overrideVal !== undefined) params[name] = overrideVal;
+      }
+      const steps = runner.run(algorithm, input, scalarNames.length > 0 ? params : undefined);
+
+      // Expose scalar params (target, k, ...) as editable detected inputs. When
+      // not overridden yet, read back the algorithm's self-derived default from
+      // the step variables it set via ctx.setVar, so the field starts pre-filled
+      // with the value actually used instead of blank.
+      const detectedInputs: DetectedInput[] = scalarNames.map((name) => {
+        const used = params[name] ?? (steps.find((s) => typeof s.variables?.[name] === "number")?.variables?.[name] as number | undefined);
+        return { name, kind: "scalar", values: used !== undefined ? [used] : [] };
+      });
 
       return {
         ok: true,
         steps,
         algorithmName: algorithm.descriptor.name,
         errors: syntaxErrors, // include any warnings
+        detectedInputs: detectedInputs.length > 0 ? detectedInputs : undefined,
+        hasArrayInput: true, // all built-in pattern algorithms operate on the input array
       };
     } catch (err) {
       return {
@@ -224,6 +314,7 @@ export class CppCompilerService {
     syntaxWarnings: CompileError[],
     inputOverrides?: Record<string, number[]>,
     matrixOverrides?: Record<string, number[][]>,
+    stringOverrides?: Record<string, string>,
   ): CompileResult {
     try {
       const tokens  = new Lexer(source).tokenize();
@@ -238,35 +329,19 @@ export class CppCompilerService {
 
       const interp = new CppInterpreter();
 
-      // Determine input values — prefer overrides over UI input
-      let inputValues: number[];
-      let entryIds: string[];
-      if (inputOverrides) {
-        const arrOverride    = Object.entries(inputOverrides).find(([, v]) => v.length > 1);
-        const scalarOverride = Object.entries(inputOverrides).find(([, v]) => v.length === 1);
-        if (arrOverride) {
-          inputValues = arrOverride[1];
-          entryIds    = inputValues.map((_, i) => `n${i}`);
-        } else if (scalarOverride) {
-          // Scalar-only function (e.g. generate(int numRows)) — pass the scalar value
-          // as inputValues[0] so the interpreter can use it as a positional fallback
-          inputValues = scalarOverride[1];
-          entryIds    = inputValues.map((_, i) => `n${i}`);
-        } else {
-          inputValues = input.map((e) => e.value);
-          entryIds    = input.map((e) => e.id);
-        }
-      } else {
-        inputValues = input.map((e) => e.value);
-        entryIds    = input.map((e) => e.id);
-      }
+      // Primary array is always the main array field; scalars and secondary arrays
+      // reach the interpreter by name via inputOverrides (bound to their params there).
+      // No guessing which override "is" the array from its length.
+      const inputValues = input.map((e) => e.value);
+      const entryIds    = input.map((e) => e.id);
 
-      const result = interp.interpret(program, inputValues, entryIds, inputOverrides, matrixOverrides);
+      const result = interp.interpret(program, inputValues, entryIds, inputOverrides, matrixOverrides, source, stringOverrides);
 
       if (!result.ok || result.ops.length === 0) {
         return {
           ok: false,
           detectedInputs: result.detectedInputs,
+          hasArrayInput: result.hasArrayInput,
           errors: [...syntaxWarnings, {
             line: 1, col: 1,
             message: result.error ?? "Code ran but produced no visualization steps. Make sure it operates on an array.",
@@ -285,7 +360,7 @@ export class CppCompilerService {
       // Convert InterpretedOp[] → Step[] using core infrastructure
       const steps = this.opsToSteps(result, effectiveInput, source);
       const fnName = result.fnName || "Custom";
-      return { ok: true, steps, algorithmName: fnName, errors: syntaxWarnings, detectedInputs: result.detectedInputs, outputLines: result.outputLines, primaryArray: result.primaryArray };
+      return { ok: true, steps, algorithmName: fnName, errors: syntaxWarnings, detectedInputs: result.detectedInputs, outputLines: result.outputLines, primaryArray: result.primaryArray, hasArrayInput: result.hasArrayInput };
 
     } catch (err) {
       return {
@@ -413,6 +488,8 @@ export class CppCompilerService {
         highlight,
         message:   op.message,
         variables: op.variables,
+        callStack: op.callStack,
+        viz:       op.viz,
       });
       // Store the array name in step metadata for UI display
       (step as any).arrayName = result.primaryArray;

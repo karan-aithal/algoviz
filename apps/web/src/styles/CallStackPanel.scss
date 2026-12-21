@@ -1,0 +1,97 @@
+@use "./variables" as *;
+
+.call-stack-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: $bg-1;
+  border: 1px solid $color-border;
+  border-radius: $radius;
+  overflow: hidden;
+
+  &__header {
+    @include mono-label(10px);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: $sp-sm $sp-md;
+    color: $fg-dim;
+    border-bottom: 1px solid $color-border;
+  }
+
+  &__count {
+    font-family: $font-code;
+    font-variant-numeric: tabular-nums;
+    color: $fg-dim;
+  }
+
+  &__body {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__frame {
+    padding: $sp-sm $sp-md;
+    border-bottom: 1px solid $color-border;
+    border-left: 2px solid transparent;
+    transition: $transition;
+  }
+
+  &__frame--active {
+    background: rgba(245, 166, 35, 0.06);
+    border-left-color: $accent;
+  }
+
+  &__frame-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $sp-sm;
+  }
+
+  &__frame-name {
+    font-family: $font-code;
+    font-size: $size-code-sm;
+    color: $fg-dim;
+  }
+
+  &__frame--active &__frame-name {
+    color: $accent;
+    font-weight: 600;
+  }
+
+  &__frame-line {
+    font-family: $font-code;
+    font-size: 9px;
+    color: $fg-dim;
+    background: $bg-2;
+    border-radius: $radius;
+    padding: 0 4px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__frame-vars {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $sp-xs $sp-sm;
+    margin-top: 4px;
+    padding-left: 14px;
+    font-family: $font-code;
+    font-size: 10px;
+    color: $fg-dim;
+    word-break: break-all;
+  }
+
+  &__frame-var-value {
+    color: $fg;
+  }
+
+  &__empty {
+    padding: $sp-md;
+    color: $fg-dim;
+    font-size: $size-body-sm;
+  }
+}
