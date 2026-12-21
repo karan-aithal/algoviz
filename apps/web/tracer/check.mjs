@@ -300,6 +300,94 @@ end2 = out.result.steps?.at(-1);
 check("std::list is drawn as a list", end2?.variables.__namedArrays__?.find((a) => a.name === "ls")?.as === "list", JSON.stringify(end2?.variables.__namedArrays__));
 check("rows of deques are still a grid", JSON.stringify(end2?.variables.__matrices__?.[0]?.rows) === "[[1,2],[3,4]]", JSON.stringify(end2?.variables.__matrices__));
 
+// ── Lists and trees built from the input ─────────────────────────────────────
+const LIST = `struct ListNode {
+  int val;
+  ListNode *next;
+  ListNode() : val(0), next(nullptr) {}
+  ListNode(int x) : val(x), next(nullptr) {}
+};
+`;
+const TREE = `struct TreeNode {
+  int val;
+  TreeNode *left;
+  TreeNode *right;
+  TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+};
+`;
+const failure = (out) => out.result.ok ? lastMessage(out.result) : out.result.errors.map((e) => e.message).join("; ").slice(0, 300);
+
+const reverse = `${LIST}class Solution {
+public:
+  ListNode* reverseList(ListNode* head) {
+    ListNode* prev = nullptr;
+    while (head) {
+      ListNode* next = head->next;
+      head->next = prev;
+      prev = head;
+      head = next;
+    }
+    return prev;
+  }
+};
+`;
+out = await run(reverse);
+check("list built from the array", lastMessage(out.result) === "Result: [3, 9, 1, 8, 2, 5]", failure(out));
+check("list has its own input, not the array box",
+  !out.result.hasArrayInput && JSON.stringify(out.result.detectedInputs) === JSON.stringify([{ name: "head", kind: "array", values: INPUT }]),
+  JSON.stringify(out.result.detectedInputs));
+check("returned node is pointed out", namesOf(graphOf(out.result.steps.at(-1))).includes("return=3"), namesOf(graphOf(out.result.steps.at(-1))));
+out = await run(reverse, { values: { head: [1, 2, 3] } });
+check("edited list input is used", lastMessage(out.result) === "Result: [3, 2, 1]", failure(out));
+
+out = await run(`${LIST}int length(ListNode* head) {
+  int n = 0;
+  while (head) { n++; head = head->next; }
+  return n;
+}
+`);
+check("walked list stays on screen", out.result.steps?.every((s) => graphOf(s)?.nodes.length === 6) && lastMessage(out.result) === "Result: 6", failure(out));
+
+out = await run(`struct Node { int val; Node* prev; Node* next; };
+Node* removeNth(Node* head, int n) {
+  Node* cur = head;
+  for (int i = 1; i < n; i++) cur = cur->next;
+  cur->prev->next = cur->next;
+  cur->next->prev = cur->prev;
+  return head;
+}
+`);
+check("aggregate doubly linked list, 1-based position", lastMessage(out.result) === "Result: [5, 8, 1, 9, 3]", failure(out));
+
+const depth = `${TREE}int maxDepth(TreeNode* root) {
+  if (!root) return 0;
+  return 1 + max(maxDepth(root->left), maxDepth(root->right));
+}
+`;
+out = await run(depth);
+check("tree built from the array in level order",
+  out.result.ok && linksOf(graphOf(out.result.steps[0])).split(" ").sort().join(" ") === "1: 2:left=1,right=9 3: 5:left=2,right=8 8:left=3 9:" && lastMessage(out.result) === "Result: 3",
+  out.result.ok ? linksOf(graphOf(out.result.steps[0])) + " " + lastMessage(out.result) : failure(out));
+out = await run(depth, { strings: { root: "[1,null,2,null,3,null,4]" } });
+check("tree input with nulls", lastMessage(out.result) === "Result: 4", failure(out));
+const calls = out.result.steps?.at(-1).variables.__callTree__?.map((n) => n.label) ?? [];
+check("recursion names the node it is on", calls.includes("maxDepth(1)") && calls.includes("maxDepth(null)"), JSON.stringify(calls));
+out = await run(depth, { strings: { root: "" } });
+check("empty tree", lastMessage(out.result) === "Result: 0", failure(out));
+out = await run(depth, { strings: { root: "1, two" } });
+check("bad tree input is explained", !out.result.ok && /level order/.test(out.result.errors[0].message), failure(out));
+
+out = await run(`${LIST}// @viz sorted
+ListNode* mergeTwoLists(ListNode* a, ListNode* b) {
+  if (!a) return b;
+  if (!b) return a;
+  if (a->val <= b->val) { a->next = mergeTwoLists(a->next, b); return a; }
+  b->next = mergeTwoLists(a, b->next);
+  return b;
+}
+`, { values: { b: [4, 6] } });
+check("two lists", lastMessage(out.result) === "Result: [1, 2, 3, 4, 5, 6, 8, 9]", failure(out));
+
 // ── Failures ─────────────────────────────────────────────────────────────────
 out = await run("void f(int arr[], int n) {\n  int x = 1\n  x++;\n}\n");
 // gcc reports a missing ";" where it notices it: the following line

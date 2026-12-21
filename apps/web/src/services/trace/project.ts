@@ -227,8 +227,13 @@ function traceFacts(records: readonly TraceRecord[], code: string, trace: TraceR
 interface CallNode { id: string; label: string; parentId: string | null; depth: number; done: boolean; returnVal?: number }
 
 const shortName = (fn: string) => fn.slice(fn.lastIndexOf("::") + (fn.includes("::") ? 2 : 1));
-const callLabel = (f: TraceFrame) =>
-  `${shortName(f.fn)}(${f.args.map((a) => f.vars[a]).filter(isItem).join(", ")})`;
+/** Scalar arguments as they are, node pointers as the node's value. */
+const callLabel = (f: TraceFrame) => {
+  const shown = f.args.map((a) => f.vars[a]).flatMap((v) =>
+    isItem(v) ? [v] : v !== null && isObject(v) && "$node" in v ? [text(v)] : [],
+  );
+  return `${shortName(f.fn)}(${shown.join(", ")})`;
+};
 
 class CallTree {
   nodes: CallNode[] = [];
@@ -310,6 +315,20 @@ function nodeChanges(before: Record<string, TraceNode>, after: Record<string, Tr
     }
   }
   return changes;
+}
+
+/** A returned node in words: the values of a list, or the node's own value. */
+function returned(value: TraceValue, heap: Record<string, TraceNode>): string {
+  if (value === null || !isObject(value) || !("$node" in value)) return text(value);
+  let id: string | undefined = value.$node === null ? undefined : String(value.$node);
+  if (!id || !heap[id] || heap[id].tree) return value.$node === null ? "null" : `node ${text(value)}`;
+  const values: string[] = [];
+  const seen = new Set<string>();
+  for (; id && heap[id] && !seen.has(id); id = heap[id].links.find(([name]) => name === "next")?.[1]) {
+    seen.add(id);
+    values.push(heap[id].label);
+  }
+  return `[${values.join(", ")}]`;
 }
 
 // ── Projection ───────────────────────────────────────────────────────────────
@@ -649,13 +668,22 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     tree.finish(trace.returns);
     const done = trace.status === "done";
     const value = returns.filter(([fn]) => fn === trace.entry).at(-1)?.[1];
-    const result = value !== undefined && trace.entry !== "main" ? text(value) : primary ? `[${items.join(", ")}]` : null;
+    const result = value !== undefined && trace.entry !== "main"
+      ? returned(value, last.heap ?? {})
+      : primary ? `[${items.join(", ")}]` : null;
     const message = done ? (result === null ? "Finished" : `Result: ${result}`) : `Stopped: ${trace.status}`;
+    const variables = stateOf(last);
+    // point out the node the function handed back
+    const node = value !== undefined && value !== null && isObject(value) ? String(value.$node) : "";
+    if (last.heap?.[node]) {
+      const { pointers } = variables.__nodes__ as { pointers: Record<string, string[]> };
+      (pointers[node] ??= []).push("return");
+    }
     push({
       action: done ? { type: "Compare", a: "n0", b: "n0" } : { type: "ErrorOccurred", message, code: "TRACE" },
       lineRef: { line: last.line },
       message,
-      variables: stateOf(last),
+      variables,
       callStack: callStackOf(last),
       viz: vizOf(visible(last)),
     });

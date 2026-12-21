@@ -1,9 +1,17 @@
 # Runs inside gdb on a shared object built from solution.cpp: prints the user's
 # functions with parameter names and types as one "SIGS <json>" line.
 import json
+import os
 import re
+import sys
 
 import gdb
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from nodes import node_kind  # noqa: E402
+
+SCALARS = ("bool", "int", "char", "float")
 
 
 def kind(t):
@@ -18,6 +26,13 @@ def kind(t):
     if c == gdb.TYPE_CODE_FLT:
         return {"k": "float", "cpp": str(t)}
     if c == gdb.TYPE_CODE_PTR:
+        target = t.target().strip_typedefs().unqualified()
+        node = node_kind(target)
+        if node:
+            fields, links, tree = node
+            data = next(({"name": f.name, "type": kind(f.type)} for f in fields
+                         if kind(f.type)["k"] in SCALARS), None)
+            return {"k": "node", "cpp": target.tag, "tree": tree, "links": links, "data": data}
         return {"k": "ptr", "of": kind(t.target())}
     if c == gdb.TYPE_CODE_STRUCT:
         tag = t.tag or ""

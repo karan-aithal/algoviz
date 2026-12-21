@@ -2,9 +2,13 @@
 import type { DetectedInput, TraceInputs } from "../src/services/trace/types";
 
 export interface ParamType {
-  k: "bool" | "int" | "char" | "float" | "ptr" | "vector" | "string" | "other";
+  k: "bool" | "int" | "char" | "float" | "ptr" | "vector" | "string" | "node" | "other";
   cpp?: string;
   of?: ParamType;
+  /** `node` only: a pointer to a list or tree node */
+  tree?: boolean;
+  links?: string[];
+  data?: { name: string; type: ParamType } | null;
 }
 
 export interface Signature {
@@ -65,6 +69,60 @@ function stringLiteral(text: string): string {
 
 const numbers = (v: unknown): number[] => (Array.isArray(v) ? v.filter((n) => Number.isFinite(n)) : []);
 
+/** A node can be built if it has a value and either `next` or `left` and `right`. */
+function buildable(t: ParamType): boolean {
+  const has = (name: string) => !!t.links?.includes(name);
+  return !!t.data && (t.tree ? has("left") && has("right") : has("next"));
+}
+
+/** `new T` holding `v` with its links null, however T declares its constructors. */
+function nodeMaker(id: string, t: ParamType): string {
+  const nulls = (t.links ?? [])
+    .filter((l) => ["next", "prev", "left", "right", "parent"].includes(l))
+    .map((l) => `  n->${l} = nullptr;\n`)
+    .join("");
+  return `template <class T> T* ${id}_node(${t.data!.type.cpp} v) {
+  T* n;
+  if constexpr (requires { new T(); }) { n = new T(); n->${t.data!.name} = v; }
+  else n = new T(v);
+${nulls}  return n;
+}`;
+}
+
+/** A global holding a list in the given order, or a tree in level order (null = no child). */
+function nodeBuilder(id: string, t: ParamType, values: (number | null)[]): string {
+  const type = t.cpp!;
+  const has = (name: string) => !!t.links?.includes(name);
+  const nodes = values
+    .map((v) => (v === null ? "nullptr" : `${id}_node<${type}>(${literal(t.data!.type, v)})`))
+    .join(", ");
+  const parent = has("parent")
+    ? "    if (n[p]->left) n[p]->left->parent = n[p];\n    if (n[p]->right) n[p]->right->parent = n[p];\n"
+    : "";
+  const link = t.tree
+    ? `  for (size_t p = 0, c = 1; p < n.size() && c < n.size(); p++) {
+    if (!n[p]) continue;
+    n[p]->left = n[c++];
+    if (c < n.size()) n[p]->right = n[c++];
+${parent}  }`
+    : `  for (size_t i = 1; i < n.size(); i++) {
+    n[i - 1]->next = n[i];${has("prev") ? "\n    n[i]->prev = n[i - 1];" : ""}
+  }`;
+  return `${nodeMaker(id, t)}
+${type}* ${id} = [] {
+  vector<${type}*> n = {${nodes}};
+${link}
+  return n.empty() ? nullptr : n[0];
+}();`;
+}
+
+/** "5, 3, null, 8" or "[5,3,null,8]"; null when something else is in there. */
+function levelOrder(text: string): (number | null)[] | null {
+  const tokens = text.split(/[\s,[\]]+/).filter(Boolean);
+  const values = tokens.map((t) => (/^(null|#)$/i.test(t) ? null : Number(t)));
+  return values.every((v) => v === null || Number.isFinite(v)) ? values : null;
+}
+
 export function buildHarness(entry: Signature, inputs: TraceInputs, source = ""): Harness | { error: string } {
   const array = numbers(inputs.array);
   // `// @viz sorted`: the code expects a sorted array (binary search)
@@ -82,13 +140,16 @@ export function buildHarness(entry: Signature, inputs: TraceInputs, source = "")
     if (isRange && HIGH.test(name)) return array.length - 1;
     return undefined;
   };
+  const hasNodes = entry.params.some((p) => p.type.k === "node");
   const fallback = (name: string): number => {
-    if (!primary) return 5;
-    if (name === "target" || name === "key" || name === "x") {
+    if (!primary && !hasNodes) return 5;
+    if (name === "target" || name === "key" || name === "x" || name === "val") {
       return /sum|pair/i.test(entry.name)
         ? (array[0] ?? 0) + (array[1] ?? 0)
         : (array[array.length >> 1] ?? 0);
     }
+    // list positions (n-th from the end, reverse between left and right) count from 1
+    if (!primary) return Math.min(name === "right" ? 4 : 2, array.length);
     return name === "k" ? Math.min(2, array.length) : 0;
   };
 
@@ -113,6 +174,20 @@ export function buildHarness(entry: Signature, inputs: TraceInputs, source = "")
       );
       arrays.push(id);
       if (p !== primary) detectedInputs.push({ name, kind: "array", values });
+    } else if (type.k === "node" && buildable(type)) {
+      // each list or tree has its own field, filled from the array until edited
+      if (type.tree) {
+        const text = String(inputs.strings?.[name] ?? array.join(", "));
+        const values = levelOrder(text);
+        if (!values) return { error: `Tree '${name}' takes numbers and null in level order, like 5, 3, 8, null, 4.` };
+        decls.push(nodeBuilder(id, type, values));
+        detectedInputs.push({ name, kind: "string", values: [], text });
+      } else {
+        const values = override.length ? override : array;
+        decls.push(nodeBuilder(id, type, values));
+        detectedInputs.push({ name, kind: "array", values });
+      }
+      arrays.push(id); // traced too, so the whole structure stays on screen
     } else if (isMatrix(type)) {
       const given = inputs.matrices?.[name];
       const rows = given?.length ? given.map(numbers) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
