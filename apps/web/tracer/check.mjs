@@ -1,0 +1,206 @@
+// End-to-end check of the tracer and projector. Needs g++, gdb and bwrap.
+// Run from apps/web: node tracer/check.mjs
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const server = await createServer({ root, server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "error" });
+const { runTrace, allowed } = await server.ssrLoadModule("/tracer/plugin.ts");
+const { toCompileResult } = await server.ssrLoadModule("/src/services/trace/visualize.ts");
+
+const INPUT = [5, 2, 8, 1, 9, 3];
+let failures = 0;
+const check = (name, ok, detail = "") => {
+  if (!ok) failures++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? "  " + detail : ""}`);
+};
+
+async function run(source, inputs = {}) {
+  const started = Date.now();
+  const trace = await runTrace(source, { array: INPUT, ...inputs });
+  const result = toCompileResult(source, trace, INPUT.map((value, i) => ({ id: `n${i}`, value })));
+  return { trace, result, ms: Date.now() - started };
+}
+
+const values = (step) => step.dsSnapshot.entries.map((e) => e.value);
+const lastMessage = (result) => result.steps?.at(-1)?.message ?? result.errors[0]?.message;
+
+/** Every step must show exactly what gdb saw in memory after that line. */
+function mismatches(source, { trace, result }) {
+  const lines = source.split("\n");
+  let bad = 0;
+  result.steps.forEach((step, n) => {
+    const record = trace.records[Math.min(n + 1, trace.records.length - 1)];
+    const memory = record.mem.av_arr;
+    if (Array.isArray(memory) && record.stack[0].args.length && step.dsSnapshot.entries.length === memory.length) {
+      const own = record.stack[0].vars[trace.primaryArray];
+      const want = Array.isArray(own) ? own : memory;
+      if (JSON.stringify(values(step)) !== JSON.stringify(want)) bad++;
+    }
+    if (new Set(step.dsSnapshot.entries.map((e) => e.id)).size !== step.dsSnapshot.entries.length) bad++;
+    if (!lines[step.lineRef.line - 1]?.trim()) bad++;
+  });
+  return bad;
+}
+
+// ── Built-ins ────────────────────────────────────────────────────────────────
+const store = readFileSync(root + "src/store/useFileStore.ts", "utf8");
+const builtins = [...store.matchAll(/const (\w+)_CPP = `([\s\S]*?)`;/g)].map((m) => [m[1], m[2]]);
+check("found 15 built-ins", builtins.length === 15, String(builtins.length));
+for (const [name, source] of builtins) {
+  const out = await run(source);
+  const { result, trace } = out;
+  if (!result.ok) {
+    check(name, false, result.errors.map((e) => e.message).join("; ").slice(0, 200));
+    continue;
+  }
+  const bad = mismatches(source, out);
+  check(name, trace.status === "done" && bad === 0,
+    `${out.ms}ms steps=${result.steps.length} cmp=${result.steps.at(-1).runningStats.comparisons} swaps=${result.steps.at(-1).runningStats.swaps} ${lastMessage(result)}${bad ? ` MISMATCH=${bad}` : ""} ${trace.status}`);
+  if (name.endsWith("_SORT")) {
+    check(`${name} sorted`, JSON.stringify(values(result.steps.at(-1))) === "[1,2,3,5,8,9]", JSON.stringify(values(result.steps.at(-1))));
+  }
+}
+
+// ── Other program shapes ─────────────────────────────────────────────────────
+let out = await run(`class Solution {
+public:
+  vector<int> twoSum(vector<int>& nums, int target) {
+    unordered_map<int, int> seen;
+    for (int i = 0; i < nums.size(); i++) {
+      if (seen.count(target - nums[i])) return {seen[target - nums[i]], i};
+      seen[nums[i]] = i;
+    }
+    return {};
+  }
+};
+`, { array: [2, 7, 11, 15], values: { target: [18] } });
+check("class Solution", out.result.ok && lastMessage(out.result) === "Result: [1, 2]", lastMessage(out.result));
+check("class Solution inputs", out.result.detectedInputs.map((d) => d.name).join() === "target" && out.result.hasArrayInput);
+
+out = await run(`int main() {
+  vector<int> v = {5, 2, 8};
+  sort(v.begin(), v.end(), [](int a, int b) { return a < b; });
+  pair<int, string> p = {1, "one"};
+  map<string, vector<int>> m; m["k"].push_back(3);
+  set<int> s = {4, 2};
+  v.push_back(1);
+  swap(v[0], v[1]);
+  cout << v[0] << endl;
+}
+`);
+const end = out.result.steps?.at(-1);
+check("own main: final array", end && JSON.stringify(values(end)) === "[5,2,8,1]", end && JSON.stringify(values(end)));
+// sorting [5,2,8] is itself one exchange, plus the explicit swap
+check("own main: stats", end?.runningStats.swaps === 2 && end?.runningStats.inserts === 1, JSON.stringify(end?.runningStats));
+check("own main: pair and map", end?.variables.p === "(1, one)" && end?.variables.__hashmaps__.m[0].value === "[3]", JSON.stringify(end?.variables.__hashmaps__));
+check("own main: set widget", end?.viz?.widgets.some((w) => w.target === "s" && w.kind === "set"));
+check("own main: output", out.result.outputLines.join() === "5", out.result.outputLines.join());
+
+out = await run(`int fib(int n) {
+  if (n < 2) return n;
+  int a = fib(n - 1);
+  int b = fib(n - 2);
+  return a + b;
+}
+`, { values: { n: [4] } });
+const tree = out.result.steps?.at(-1).variables.__callTree__;
+check("recursion tree", tree?.length === 9 && tree.every((n) => n.done) && tree[0].returnVal === 3, JSON.stringify(tree?.[0]) + ` nodes=${tree?.length}`);
+
+out = await run(`void zero(vector<vector<int>>& g) {
+  for (int r = 0; r < g.size(); r++)
+    g[r][0] = 0;
+}
+`, { matrices: { g: [[1, 2], [3, 4], [5, 6]] } });
+check("matrix", JSON.stringify(out.result.steps?.at(-1).variables.__matrices__[0].rows) === "[[0,2],[0,4],[0,6]]");
+
+out = await run(`int count(string s) {
+  int n = 0;
+  for (char c : s) if (c == 'a') n++;
+  return n;
+}
+`, { strings: { s: 'banana "\\ é' } });
+check("string input", lastMessage(out.result) === "Result: 3", lastMessage(out.result));
+
+out = await run(`int main() {
+  int a, b;
+  cin >> a >> b;
+  int c = a + b;
+}
+`, { strings: { stdin: "4 5" } });
+check("cin from stdin field", out.result.steps?.at(-1).variables.c === 9 && out.result.detectedInputs[0].name === "stdin");
+
+out = await run(`void f(int arr[], int n) {
+  for (int i = 0; i < n; i++) {
+    if (arr[i] > 4) {
+      int twice = arr[i] * 2;
+      arr[i] = twice;
+    }
+  }
+}
+`);
+const atCompare = out.result.steps.filter((s) => s.lineRef.line === 3);
+check("no stale loop locals", atCompare.length === 6 && atCompare.filter((s) => s.variables.i > 0 && s.callStack[0].line === 3).every((s) => s.variables.twice === undefined), JSON.stringify(atCompare.map((s) => s.variables.twice ?? null)));
+check("stack line matches highlighted line", out.result.steps.slice(0, -1).every((s) => s.callStack.at(-1).line === s.lineRef.line));
+
+out = await run(`int f(int n) {
+  if (n < 2) return n;
+  int a = n * 2;
+  return a;
+}
+int main() {
+  int r = f(1);
+  int last = r + 6;
+}
+`);
+check("early return shows no garbage", out.result.steps.every((s) => s.variables.a === undefined), JSON.stringify(out.result.steps.map((s) => s.variables.a ?? null)));
+check("last declaration before } is shown", out.result.steps.at(-1).variables.last === 7, String(out.result.steps.at(-1).variables.last));
+
+// ── Failures ─────────────────────────────────────────────────────────────────
+out = await run("void f(int arr[], int n) {\n  int x = 1\n  x++;\n}\n");
+// gcc reports a missing ";" where it notices it: the following line
+check("compile error has real line", !out.result.ok && out.result.errors[0].line === 3 && /expected/.test(out.result.errors[0].message), JSON.stringify(out.result.errors[0]));
+
+out = await run("void f(vector<int>& a) {\n  int i = 50;\n  a[i] = 1;\n}\n");
+check("out of bounds stops at line", out.result.ok && out.result.errors.some((e) => e.line === 3 && /SIGABRT/.test(e.message)), out.result.errors[0]?.message);
+
+out = await run("int main() {\n  int x = 0;\n  for (;;) ;\n}\n");
+check("endless one-liner is killed", out.result.ok && /time limit/.test(out.result.errors[0]?.message ?? ""), `${out.ms}ms ${out.result.errors[0]?.message}`);
+
+out = await run("int main() {\n  int x = 0;\n  while (true) {\n    x++;\n    x--;\n  }\n}\n");
+check("long loop hits step limit", out.result.ok && /step limit/.test(out.result.errors[0]?.message ?? ""), `${out.ms}ms steps=${out.result.steps?.length}`);
+
+out = await run("void f(list<int>& a) {\n  a.clear();\n}\n");
+check("unsupported parameter is explained", !out.result.ok && /not supported yet/.test(out.result.errors[0].message), out.result.errors[0]?.message);
+
+// ── Containment ──────────────────────────────────────────────────────────────
+out = await run(`int main() {
+  ifstream a("/etc/passwd");
+  ifstream b("${process.env.HOME}/.bashrc");
+  cout << a.good() << b.good() << endl;
+}
+`);
+check("cannot read host files", out.result.outputLines.join() === "00", out.result.outputLines.join());
+
+out = await run(`#include <unistd.h>
+int main() {
+  remove("stdout.txt");
+  int made = symlink("/etc/os-release", "stdout.txt");
+}
+`);
+check("symlinked output is not followed", out.result.ok && out.result.outputLines.length === 0, JSON.stringify(out.result.outputLines).slice(0, 80));
+
+const request = (headers, remoteAddress = "127.0.0.1") => ({
+  headers: { host: "localhost:5174", origin: "http://localhost:5174", "content-type": "application/json", ...headers },
+  socket: { remoteAddress },
+});
+check("accepts own page", allowed(request({})));
+check("rejects foreign origin", !allowed(request({ origin: "https://evil.example" })));
+check("rejects rebound host", !allowed(request({ host: "evil.example", origin: "http://evil.example" })));
+check("rejects form post", !allowed(request({ "content-type": "text/plain" })));
+check("rejects remote client", !allowed(request({}, "192.168.1.20")));
+
+await server.close();
+console.log(failures ? `${failures} FAILED` : "all passed");
+process.exit(failures ? 1 : 0);

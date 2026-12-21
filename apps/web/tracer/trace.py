@@ -1,0 +1,276 @@
+# Runs inside gdb (see plugin.ts). Writes one JSON record per executed line of
+# solution.cpp to trace.jsonl: the program state *before* that line runs.
+# Env: ENTRY (function to break on), AV (harness-owned input globals), MAX_STEPS.
+import itertools
+import json
+import os
+import re
+
+import gdb
+
+USER = "solution.cpp"
+CAP, DEPTH = 200, 4
+MAX_STEPS = int(os.environ.get("MAX_STEPS", "2000"))
+MAX_BYTES = 8 << 20
+SET_TYPE = re.compile(r"^std::(__cxx11::)?(unordered_)?(multi)?set<")
+
+
+def ser(val, depth=0, ranges=()):
+    if not isinstance(val, gdb.Value):
+        return val if isinstance(val, (int, float, str, bool)) or val is None else str(val)
+    if depth > DEPTH:
+        return "..."
+    try:
+        t = val.type
+        if t.code in (gdb.TYPE_CODE_REF, gdb.TYPE_CODE_RVALUE_REF):
+            val = val.referenced_value()
+            t = val.type
+        t = t.strip_typedefs()
+        c = t.code
+        if c == gdb.TYPE_CODE_BOOL:
+            return bool(val)
+        if c in (gdb.TYPE_CODE_INT, gdb.TYPE_CODE_CHAR):
+            return chr(int(val) & 0xFF) if t.sizeof == 1 else int(val)
+        if c == gdb.TYPE_CODE_FLT:
+            f = float(val)
+            return f if f == f and abs(f) != float("inf") else str(f)  # JSON has no nan/inf
+        if c == gdb.TYPE_CODE_ENUM:
+            return str(val)
+        if c == gdb.TYPE_CODE_PTR:
+            addr = int(val)
+            # `int arr[]` params decay to pointers: resolve against known arrays
+            for name, base, size, esize in ranges:
+                if base <= addr < base + size:
+                    return {"$ref": name, "$off": (addr - base) // esize}
+            return {"$ptr": hex(addr)}
+        if c == gdb.TYPE_CODE_ARRAY:
+            lo, hi = t.range()
+            return [ser(val[i], depth + 1, ranges) for i in range(lo, min(hi + 1, lo + CAP))]
+        # pair has a list-like printer; it is a record, not a sequence
+        vis = None if (t.tag or "").startswith("std::pair<") else gdb.default_visualizer(val)
+        if vis is not None:
+            hint = vis.display_hint() if hasattr(vis, "display_hint") else None
+            if hint == "string":
+                s = vis.to_string()
+                if type(s).__name__ == "LazyString":
+                    return s.value().string(length=max(0, min(s.length, CAP)))
+                return str(s)
+            if hasattr(vis, "children"):
+                if hint == "map":
+                    kids = list(itertools.islice(vis.children(), 2 * CAP))
+                    return {"$map": [[ser(kids[i][1], depth + 1, ranges), ser(kids[i + 1][1], depth + 1, ranges)]
+                                     for i in range(0, len(kids) - 1, 2)]}
+                items = [ser(v, depth + 1, ranges) for _, v in itertools.islice(vis.children(), CAP)]
+                return {"$set": items} if SET_TYPE.match(t.tag or "") else items
+            return ser(vis.to_string(), depth + 1, ranges)
+        if c in (gdb.TYPE_CODE_STRUCT, gdb.TYPE_CODE_UNION):
+            return {f.name: ser(val[f], depth + 1, ranges) for f in t.fields()
+                    if f.name and hasattr(f, "bitpos") and not f.artificial and not f.is_base_class}
+        return str(val)
+    except Exception as e:  # garbage memory must never stop the trace
+        return "?" + type(e).__name__
+
+
+def function_ends():
+    """Returns a lookup: first line of a function -> line of its closing brace."""
+    with open(USER, errors="replace") as f:
+        code = f.read()
+    # blank out comments and literals so their braces are not counted
+    code = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
+                  lambda m: "\n" * m.group(0).count("\n"), code, flags=re.S)
+    lines = code.split("\n")
+    cache = {}
+
+    def end(start):
+        if start not in cache:
+            depth, opened, found = 0, False, 0
+            for n in range(start - 1, len(lines)):
+                for ch in lines[n]:
+                    if ch == "{":
+                        depth, opened = depth + 1, True
+                    elif ch == "}":
+                        depth -= 1
+                if opened and depth <= 0:
+                    found = n + 1
+                    break
+            cache[start] = found if found > start else 0  # one-liners: never "ended"
+        return cache[start]
+
+    return end
+
+
+def is_user(frame):
+    st = frame.find_sal().symtab
+    return st is not None and os.path.basename(st.filename) == USER
+
+
+def user_stack():
+    f, res = gdb.newest_frame(), []
+    while f is not None:
+        if is_user(f):
+            res.append(f)
+        f = f.older()
+    return res[::-1]
+
+
+def symbols(frame):
+    block = frame.block()
+    while block is not None:
+        for s in block:
+            if (s.is_argument or s.is_variable) and s.name != "this" and not s.name.startswith("__"):
+                yield s
+        if block.function is not None:
+            break
+        block = block.superblock
+
+
+def memory(frames):
+    """Address ranges of every known array, and their contents keyed by name."""
+    ranges, values = [], {}
+
+    def add(name, v):
+        t = v.type.strip_typedefs()
+        if t.code == gdb.TYPE_CODE_ARRAY and v.address is not None:
+            ranges.append((name, int(v.address), t.sizeof, t.target().sizeof))
+            values[name] = v
+
+    for name in filter(None, os.environ.get("AV", "").split(",")):
+        sym = gdb.lookup_global_symbol(name) or gdb.lookup_static_symbol(name)
+        if sym is not None:
+            v = sym.value()
+            add(name, v)
+            values[name] = v  # vector globals too
+    for d, f in enumerate(frames):
+        for s in symbols(f):
+            try:
+                add(f"{s.name}@{d}", s.value(f))
+            except Exception:
+                pass
+    return ranges, values
+
+
+class State:
+    def __init__(self):
+        self.seen = []  # per stack depth: [function, live names, ended, previous line]
+        self.returns = []
+        self.written = 0
+
+
+class Ret(gdb.FinishBreakpoint):
+    def __init__(self, state, frame, fn):
+        super().__init__(frame, internal=True)
+        self.state, self.fn = state, fn
+
+    def stop(self):
+        try:
+            if self.return_value is not None:
+                self.state.returns.append([self.fn, ser(self.return_value)])
+        except Exception:
+            pass
+        return False
+
+
+def closing_line(frame, end_of):
+    function = frame.function()
+    return end_of(function.line) if function is not None else 0
+
+
+def record(state, frames, end_of, out):
+    """Appends one record. Returns False when the line was skipped."""
+    ranges, values = memory(frames)
+    del state.seen[len(frames):]
+    stack = []
+    for d, f in enumerate(frames):
+        if d >= len(state.seen) or state.seen[d][0] != f.name():
+            del state.seen[d:]
+            state.seen.append([f.name(), set(), False, 0])
+            try:
+                Ret(state, f, f.name())
+            except Exception:
+                pass  # outermost frame has no caller to finish into
+        entry = state.seen[d]
+        line = f.find_sal().line
+        at_end = line == closing_line(f, end_of)
+        args, local = [], {}
+        for s in symbols(f):
+            # a local is garbage until its declaration line has run; on that line it
+            # counts only if it was already live (a `for` header being re-run)
+            live = s.line < line or (s.line == line and s.name in entry[1])
+            if at_end:  # an early `return` jumps here past declarations that never ran
+                live = s.name in entry[1] or s.line == entry[3]
+            if s.name in local or not (s.is_argument or live):
+                continue
+            if s.is_argument:
+                args.append(s.name)
+            try:
+                local[s.name] = ser(s.value(f), 0, ranges)
+            except Exception as e:
+                local[s.name] = "?" + type(e).__name__
+        entry[1] = set(local)  # what left scope is forgotten
+        entry[3] = line
+        stack.append({"fn": f.name(), "line": line, "args": args, "vars": local})
+
+    # After the closing brace gdb revisits lines with locals already destroyed
+    top = state.seen[len(frames) - 1]
+    if top[2]:
+        return False
+    if stack[-1]["line"] == closing_line(frames[-1], end_of):
+        top[2] = True
+
+    glob = {}
+    st = frames[-1].find_sal().symtab
+    for blk in (st.global_block(), st.static_block()):
+        for s in blk:
+            if s.is_variable and s.symtab is not None and os.path.basename(s.symtab.filename) == USER:
+                glob[s.name] = ser(s.value(), 0, ranges)
+    text = json.dumps({"line": stack[-1]["line"], "stack": stack, "globals": glob,
+                       "mem": {n: ser(v) for n, v in values.items()}, "returns": state.returns}) + "\n"
+    state.returns.clear()
+    state.written += len(text)
+    out.write(text)
+    out.flush()  # keep the partial trace if the run is killed
+    return True
+
+
+def main():
+    for cmd in ("set pagination off", "set confirm off", "set print elements 200",
+                "skip -rfunction ^std::", "skip -rfunction ^__gnu_cxx::"):
+        gdb.execute(cmd, to_string=True)
+    crash = []
+    gdb.events.stop.connect(lambda e: crash.append(e.stop_signal)
+                            if isinstance(e, gdb.SignalEvent) else None)
+    gdb.execute(f"tbreak {USER}:{os.environ['ENTRY']}", to_string=True)
+    gdb.execute("run > stdout.txt < stdin.txt", to_string=True)
+
+    state, end_of, n, status, last_line = State(), function_ends(), 0, "done", 0
+    with open("trace.jsonl", "w") as out:
+        try:
+            while not crash:
+                if gdb.selected_inferior().pid == 0 or not user_stack():
+                    break
+                if not is_user(gdb.newest_frame()):
+                    gdb.execute("finish", to_string=True)
+                    continue
+                if n >= MAX_STEPS:
+                    status = "step limit"
+                    break
+                if state.written >= MAX_BYTES:
+                    status = "trace too large"
+                    break
+                frames = user_stack()
+                last_line = frames[-1].find_sal().line
+                if record(state, frames, end_of, out):
+                    n += 1
+                gdb.execute("step", to_string=True)
+        except gdb.error as e:
+            status = "gdb: " + str(e)
+        if crash:
+            frames = user_stack() if gdb.selected_inferior().pid else []
+            status = f"signal {crash[0]} at line {frames[-1].find_sal().line if frames else last_line}"
+        elif state.returns:  # the entry function returns after the last record
+            out.write(json.dumps({"line": 0, "stack": [], "globals": {}, "mem": {},
+                                  "returns": state.returns}) + "\n")
+    print(f"TRACE status={status}")
+
+
+main()

@@ -24,6 +24,7 @@ import { useAlgorithmStore } from "./store/useAlgorithmStore";
 import { useWorkspaceStore } from "./store/useWorkspaceStore";
 import { useEngineBridge } from "./hooks/useEngineBridge";
 import { CppCompilerService, type CompileError, type DetectedInput } from "./services/CppCompilerService";
+import { visualize } from "./services/trace/visualize";
 import type { OnMount } from "@monaco-editor/react";
 import "./styles/App.scss";
 
@@ -85,6 +86,14 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const engineRef = useEngineBridge(steps);
 
+  // A run takes a moment; bumping this discards results that are now stale
+  const runId = useRef(0);
+  const [busy, setBusy] = useState(false);
+  const cancelRun = useCallback(() => {
+    runId.current++;
+    setBusy(false);
+  }, []);
+
   // Switching files invalidates the previous file's required-input UI (detected
   // vars/matrix shape are per-source-file) — clear it so a stale file's input
   // fields don't linger until the new file happens to share a var name.
@@ -98,7 +107,8 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
     setIsCompiled(false);
     setCompileStatus("idle");
     setCompileErrors([]);
-  }, [activeFileId]);
+    cancelRun();
+  }, [activeFileId, cancelRun]);
 
   // Global playback shortcuts: ← → step, space play/pause, r restart
   useEffect(() => {
@@ -119,7 +129,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
 
   // ── Compile (parse + generate steps) ─────────────────────────────────────
 
-  const runCompile = useCallback((debugMode: boolean, autoPlay = false) => {
+  const runCompile = useCallback(async (debugMode: boolean, autoPlay = false) => {
     if (!activeFile) return;
     let effectiveInputArrayRaw = inputArrayRaw;
     if (!effectiveInputArrayRaw.trim()) {
@@ -132,7 +142,20 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
     const effectiveOverrides = Object.keys(inputOverrides).length > 0 ? inputOverrides : undefined;
     const effectiveMatrixOverrides = Object.keys(matrixOverrides).length > 0 ? matrixOverrides : undefined;
     const effectiveStringOverrides = Object.keys(stringOverrides).length > 0 ? stringOverrides : undefined;
-    const result = compiler.compile(activeFile.content, inputEntries, effectiveOverrides, effectiveMatrixOverrides, effectiveStringOverrides);
+    const args = [activeFile.content, inputEntries, effectiveOverrides, effectiveMatrixOverrides, effectiveStringOverrides] as const;
+    const id = ++runId.current;
+    setBusy(true);
+    let result = await visualize(...args);
+    if (id !== runId.current) return;
+    setBusy(false);
+    if (!result) {
+      // no local tracer: fall back to the in-browser engine, and say so
+      result = compiler.compile(...args);
+      result.errors = [...result.errors, {
+        line: 1, col: 1, severity: "warning",
+        message: "Local tracer unavailable: using the built-in engine, which supports only part of C++.",
+      }];
+    }
     setCompileErrors(result.errors);
 
     const detected = result.detectedInputs ?? [];
@@ -229,6 +252,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
       onSearch={() => setActiveView("search")}
       isCompiled={isCompiled}
       compileStatus={compileStatus}
+      busy={busy}
     />
   );
 
@@ -288,6 +312,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
               readOnly={readOnly}
               onChange={(c) => {
                 updateFile(activeFile.id, c);
+                cancelRun();
                 setCompileStatus("idle");
                 setCompileErrors([]);
               }}

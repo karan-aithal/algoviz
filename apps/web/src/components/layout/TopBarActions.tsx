@@ -7,6 +7,8 @@ interface TopBarActionsProps {
   onSearch?(): void;
   isCompiled?: boolean;
   compileStatus?: "idle" | "ok" | "error";
+  /** Code is compiling or being traced */
+  busy?: boolean;
 }
 
 export function TopBarActions({
@@ -16,10 +18,16 @@ export function TopBarActions({
   onSearch,
   isCompiled = false,
   compileStatus = "idle",
+  busy = false,
 }: TopBarActionsProps) {
   return (
     <div className="topbar-actions">
       {/* Status indicator */}
+      {busy && (
+        <span className="topbar-actions__status" role="status" title="Running your code">
+          <span className="material-symbols-outlined">hourglass_empty</span>
+        </span>
+      )}
       {compileStatus === "ok" && (
         <span className="topbar-actions__status topbar-actions__status--ok" title="Compiled successfully">
           <span className="material-symbols-outlined">check_circle</span>

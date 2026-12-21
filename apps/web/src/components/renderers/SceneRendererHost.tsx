@@ -741,7 +741,8 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
         {Object.keys(variables).length > 0 && (
           <div className="scene-host__variables-container">
             {Object.entries(variables)
-              .filter(([key]) => !key.startsWith("__")) // Hide internal variables
+              // Hide internal variables, and lists/maps that have their own widgets
+              .filter(([key, value]) => !key.startsWith("__") && typeof value !== "object")
               .map(([key, value]) =>
                 typeof value === "string" ? (
                   <StringWidget key={key} label={key} text={value} />
