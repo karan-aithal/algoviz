@@ -29,11 +29,12 @@ export function RightSidebar() {
 
   return (
     <div className="right-sidebar">
-      <div className="right-sidebar__section" style={{ height: concept.value, flex: "0 0 auto" }}>
+      {/* the two sized sections shrink on short screens so the call stack stays visible */}
+      <div className="right-sidebar__section" style={{ height: concept.value, flex: "0 1 auto" }}>
         <InspectorPanel />
       </div>
       <RowDivider onPointerDown={concept.startDrag} />
-      <div className="right-sidebar__section" style={{ height: vars.value, flex: "0 0 auto" }}>
+      <div className="right-sidebar__section" style={{ height: vars.value, flex: "0 1 auto" }}>
         <VariablesPanel />
       </div>
       <RowDivider onPointerDown={vars.startDrag} />

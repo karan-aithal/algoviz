@@ -1,20 +1,22 @@
 @use "./variables" as *;
 
 .floating-playback-bar {
-  position: absolute;
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
+  // In the panel's flex column, not over the canvas: it can never cover the
+  // scene's overlays, and it wraps when the panel is narrower than the controls.
+  align-self: center;
+  flex: none;
+  max-width: calc(100% - #{$sp-md});
+  margin: $sp-sm 0;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: $sp-lg; // codedive groups controls with gap-4, no separators between them
+  gap: $sp-sm $sp-lg; // codedive groups controls with gap-4, no separators between them
   padding: 6px 14px;
   border: 1px solid $color-border;
-  border-radius: 999px;
+  border-radius: 24px;
   background: rgba(20, 20, 20, 0.85);
-  backdrop-filter: blur(8px);
   user-select: none;
-  z-index: 5;
 
   &__divider {
     width: 1px;

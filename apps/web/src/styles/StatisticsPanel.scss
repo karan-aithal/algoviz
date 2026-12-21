@@ -1,12 +1,16 @@
 @use "./variables" as *;
 
+// One column in the narrow side panel, several in the Statistics tab, so the
+// cards fit the dock's fixed height.
 .statistics-panel {
-  display: flex;
-  flex-direction: column;
-  gap: $sp-md;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: $sp-xs;
+  padding: $sp-sm;
 }
 
 .statistics-panel__title {
+  grid-column: 1 / -1;
   font-size: $size-label-xs;
   text-transform: uppercase;
   font-weight: 700;
@@ -17,7 +21,7 @@
 .statistics-panel__card {
   background: $editor-bg;
   border: 1px solid $border;
-  padding: $sp-sm;
+  padding: $sp-xs $sp-sm;
   display: flex;
   justify-content: space-between;
   align-items: center;

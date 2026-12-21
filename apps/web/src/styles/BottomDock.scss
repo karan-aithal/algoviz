@@ -69,6 +69,14 @@
     overflow: auto;
   }
 
+  &__console {
+    margin: 0;
+    padding: $sp-md $sp-lg;
+    font-family: $font-code;
+    font-size: 12px;
+    color: $fg;
+  }
+
   &__empty {
     @include mono-label(11px);
     color: $fg-dim;

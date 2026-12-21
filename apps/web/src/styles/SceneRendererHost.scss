@@ -855,7 +855,7 @@
 
 .scene-host__aggregates {
   position: absolute;
-  bottom: 10px; left: 50%;
+  bottom: 40px; left: 50%; // clear of the output strip at the bottom edge
   transform: translateX(-50%);
   display: flex;
   gap: 16px;

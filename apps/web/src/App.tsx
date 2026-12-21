@@ -342,6 +342,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
             liveStats={<StatisticsPanel />}
             errors={<ErrorPanel errors={compileErrors} onJumpToLine={jumpToLine} />}
             errorCount={compileErrors.filter((e) => e.severity === "error").length}
+            console={outputLines.length > 0 ? <pre className="bottom-dock__console">{outputLines.join("\n")}</pre> : undefined}
           />
         }
         statusBar={<StatusBar />}
