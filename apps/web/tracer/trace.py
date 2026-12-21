@@ -13,6 +13,8 @@ CAP, DEPTH = 200, 4
 MAX_STEPS = int(os.environ.get("MAX_STEPS", "2000"))
 MAX_BYTES = 8 << 20
 SET_TYPE = re.compile(r"^std::(__cxx11::)?(unordered_)?(multi)?set<")
+# drawn by their access order, not as plain lists
+ADAPTER = re.compile(r"^std::(__cxx11::)?(stack|queue|priority_queue|deque)<")
 
 
 def ser(val, depth=0, ranges=()):
@@ -61,6 +63,10 @@ def ser(val, depth=0, ranges=()):
                     return {"$map": [[ser(kids[i][1], depth + 1, ranges), ser(kids[i + 1][1], depth + 1, ranges)]
                                      for i in range(0, len(kids) - 1, 2)]}
                 items = [ser(v, depth + 1, ranges) for _, v in itertools.islice(vis.children(), CAP)]
+                adapter = ADAPTER.match(t.tag or "")
+                if adapter:
+                    kind = adapter.group(2)
+                    return {"$as": "heap" if kind == "priority_queue" else kind, "$items": items}
                 return {"$set": items} if SET_TYPE.match(t.tag or "") else items
             return ser(vis.to_string(), depth + 1, ranges)
         if c in (gdb.TYPE_CODE_STRUCT, gdb.TYPE_CODE_UNION):

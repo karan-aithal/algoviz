@@ -79,22 +79,44 @@ export function SetChipsWidget({ label, items }: {
   );
 }
 
-export function DequeWidget({ label, items }: {
+export type ContainerKind = "stack" | "queue" | "deque" | "heap";
+
+/** Stack, queue, deque or priority_queue, drawn by the order it gives elements out. */
+export function ContainerWidget({ label, kind, values }: {
   label: string;
-  items: { value: number; index?: number }[];
+  kind: ContainerKind;
+  values: (number | string | boolean)[];
 }) {
-  return (
-    <div className="viz-deque">
-      <div className="viz-widget-header"><span className="viz-widget-label">{label}</span></div>
-      <div className="viz-deque__chips">
-        {items.length === 0 && <span className="viz-empty">empty</span>}
-        {items.map((it, i) => (
-          <div key={i} className="viz-deque__chip">
-            <span className="viz-deque__value">{it.value}</span>
-            {it.index !== undefined && <span className="viz-deque__idx">idx {it.index}</span>}
-          </div>
-        ))}
+  // keyed by value, so a pushed element animates in and the others stay put
+  const seen = new Map<unknown, number>();
+  const chips = values.map((value, i) => {
+    const nth = seen.get(value) ?? 0;
+    seen.set(value, nth + 1);
+    const tags: string[] = [];
+    if (kind === "stack" && i === values.length - 1) tags.push("top");
+    if (kind === "heap" && i === 0) tags.push("top");
+    if (kind === "queue" || kind === "deque") {
+      if (i === 0) tags.push("front");
+      if (i === values.length - 1) tags.push("back");
+    }
+    return (
+      <div key={`${value}#${nth}`} className="viz-deque__chip">
+        <span className="viz-deque__value">{String(value)}</span>
+        {tags.length > 0 && <span className="viz-deque__idx">{tags.join(" · ")}</span>}
       </div>
+    );
+  });
+  // ponytail: heap shown as tree levels without edges; draw them with the node views
+  const levels = kind === "heap"
+    ? Array.from({ length: Math.ceil(Math.log2(chips.length + 1)) }, (_, d) => chips.slice(2 ** d - 1, 2 ** (d + 1) - 1))
+    : [chips];
+  return (
+    <div className={`viz-deque viz-deque--${kind}`}>
+      <div className="viz-widget-header"><span className="viz-widget-label">{label} · {kind}</span></div>
+      {chips.length === 0 && <span className="viz-empty">empty</span>}
+      {levels.map((level, d) => (
+        <div key={d} className="viz-deque__chips">{level}</div>
+      ))}
     </div>
   );
 }

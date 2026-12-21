@@ -2,7 +2,7 @@ import { Fragment, useRef, useState, useCallback, useMemo } from "react";
 import { usePlaybackStore } from "../../store/usePlaybackStore";
 import { useFlip } from "../../hooks/useFlip";
 import type { WidgetHint } from "@algoviz/core/models/VizHints";
-import { FreqCardsWidget, SetChipsWidget, DequeWidget, TraceWidget, ChartWidget, BoardWidget } from "./VizWidgets";
+import { FreqCardsWidget, SetChipsWidget, ContainerWidget, TraceWidget, ChartWidget, BoardWidget, type ContainerKind } from "./VizWidgets";
 import "../../styles/SceneRendererHost.scss";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -445,7 +445,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const allArrays   = (step as any)?.allArrays as Record<string, ArrayEntry[]> | undefined;
   const callTree    = (variables.__callTree__ ?? []) as CallTreeNodeData[];
   const callPath    = (variables.__callPath__ ?? []) as string[];
-  const namedArrays  = (variables.__namedArrays__  ?? []) as Array<{ name: string; values: number[] }>;
+  const namedArrays  = (variables.__namedArrays__  ?? []) as Array<{ name: string; values: number[]; as?: ContainerKind }>;
   const matrix2D     = (variables.__matrix2D__     ?? []) as Array<{ name: string; rows: number[][] }>;
   const matrices = (variables.__matrices__ ?? []) as Array<{ name: string; rows: number[][] }>;
 
@@ -634,8 +634,12 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                 stepIndex={currentIndex}
               />
             ))}
-            {namedArrays.map(({ name, values }) => {
+            {namedArrays.map(({ name, values, as }) => {
               const hint = hintFor(name);
+              const container = as ?? (hint?.kind === "deque" ? "deque" : undefined);
+              if (container) {
+                return <ContainerWidget key={name} label={name} kind={container} values={values} />;
+              }
               if (hint?.kind === "chart") {
                 const chartPointers = (pointers as { label: string; targetId: string }[])
                   .filter((p) => p.targetId.startsWith(`${name}_`))
@@ -653,11 +657,6 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
                     pointerRoles={pointerRoles}
                     overlays={hint.overlays ? [...hint.overlays] : undefined}
                   />
-                );
-              }
-              if (hint?.kind === "deque") {
-                return (
-                  <DequeWidget key={name} label={name} items={values.map((v) => ({ value: v }))} />
                 );
               }
               return (

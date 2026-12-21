@@ -977,6 +977,10 @@
   }
   &__value { font-size: 13px; color: $accent; }
   &__idx { font-size: 9px; color: $fg-dim; }
+
+  // top of the stack is drawn on top
+  &--stack &__chips { flex-direction: column-reverse; align-items: stretch; width: fit-content; min-width: 64px; }
+  &--heap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 }
 
 .viz-trace {

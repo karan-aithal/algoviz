@@ -207,6 +207,30 @@ int main() {
 check("early return shows no garbage", out.result.steps.every((s) => s.variables.a === undefined), JSON.stringify(out.result.steps.map((s) => s.variables.a ?? null)));
 check("last declaration before } is shown", out.result.steps.at(-1).variables.last === 7, String(out.result.steps.at(-1).variables.last));
 
+out = await run(`int main() {
+  vector<int> v = {4, 1};
+  stack<int> st;
+  queue<int> q;
+  deque<int> dq;
+  priority_queue<int> pq;
+  for (int x : v) {
+    st.push(x);
+    q.push(x);
+    dq.push_front(x);
+    pq.push(x);
+  }
+  st.pop();
+  st.pop();
+}
+`);
+const shown = out.result.steps?.at(-1).variables.__namedArrays__ ?? [];
+const got = Object.fromEntries(shown.map((a) => [a.name, `${a.as ?? "list"}:${a.values}`]));
+check("containers keep their kind, emptied ones stay",
+  got.st === "stack:" && got.q === "queue:4,1" && got.dq === "deque:1,4" && got.pq === "heap:4,1", JSON.stringify(got));
+check("container is not taken for the main array", out.result.primaryArray === "v", out.result.primaryArray);
+const said = out.result.steps?.map((s) => s.message) ?? [];
+check("push and pop are named", said.includes("push 4 to st") && said.includes("pop 1 from st"), JSON.stringify(said));
+
 // ── Failures ─────────────────────────────────────────────────────────────────
 out = await run("void f(int arr[], int n) {\n  int x = 1\n  x++;\n}\n");
 // gcc reports a missing ";" where it notices it: the following line

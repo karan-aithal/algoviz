@@ -19,7 +19,7 @@ type Mem = Record<string, TraceValue>;
 
 type Shape =
   | { kind: "scalar"; value: Item }
-  | { kind: "seq"; items: Item[] }
+  | { kind: "seq"; items: Item[]; as?: string } // `as`: stack, queue, deque or heap
   | { kind: "matrix"; rows: Item[][] }
   | { kind: "map"; pairs: { key: Item; value: Item }[] }
   | { kind: "set"; items: Item[] }
@@ -34,6 +34,7 @@ function text(v: TraceValue): string {
   if (v === null) return "null";
   if (isItem(v)) return String(v);
   if (Array.isArray(v)) return `[${v.map(text).join(", ")}]`;
+  if ("$items" in v) return text(v.$items);
   if ("$map" in v) return `{${(v.$map as TraceValue[][]).map(([k, x]) => `${text(k)}: ${text(x)}`).join(", ")}}`;
   if ("$set" in v) return `{${(v.$set as TraceValue[]).map(text).join(", ")}}`;
   if ("$ref" in v) return `&${String(v.$ref).split("@")[0]}[${text(v.$off)}]`;
@@ -43,6 +44,17 @@ function text(v: TraceValue): string {
 }
 
 const item = (v: TraceValue): Item => (isItem(v) ? v : text(v));
+
+/** Values `to` holds beyond those of `from`, counting duplicates. */
+function extra(from: Item[], to: Item[]): Item[] {
+  const rest = [...from];
+  return to.filter((value) => {
+    const at = rest.indexOf(value);
+    if (at < 0) return true;
+    rest.splice(at, 1);
+    return false;
+  });
+}
 
 /** What a serialized value looks like on screen; undefined = not shown. */
 function shape(v: TraceValue | undefined, mem: Mem): Shape | undefined {
@@ -58,6 +70,7 @@ function shape(v: TraceValue | undefined, mem: Mem): Shape | undefined {
     return off > 0 ? { kind: "cursor", target, off } : shape(mem[target], mem);
   }
   if ("$ptr" in v) return undefined;
+  if ("$items" in v) return { kind: "seq", items: (v.$items as TraceValue[]).map(item), as: String(v.$as) };
   if ("$map" in v) {
     return { kind: "map", pairs: (v.$map as TraceValue[][]).map(([key, value]) => ({ key: item(key), value: item(value) })) };
   }
@@ -79,7 +92,8 @@ function pickPrimary(records: readonly TraceRecord[]): string | null {
   for (const r of records) {
     for (const [name, v] of visible(r)) {
       const s = shape(v, r.mem);
-      if (s?.kind !== "seq") continue;
+      // a queue or stack is never the main array, however often it changes
+      if (s?.kind !== "seq" || s.as) continue;
       const now = JSON.stringify(s.items);
       const before = last.get(name);
       changes.set(name, (changes.get(name) ?? 0) + (before !== undefined && before !== now ? 1 : 0));
@@ -315,13 +329,14 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
   const stateOf = (r: TraceRecord) => {
     const vars = visible(r);
     const out = displayAll(vars, r.mem);
-    const namedArrays: { name: string; values: Item[] }[] = [];
+    const namedArrays: { name: string; values: Item[]; as?: string }[] = [];
     const matrices: { name: string; rows: Item[][] }[] = [];
     const hashmaps: Record<string, { key: Item; value: Item }[]> = {};
     for (const [name, v] of vars) {
       const s = shape(v, r.mem);
       const aliasesPrimary = name === primary || (v !== null && isObject(v) && v.$ref === "av_arr");
-      if (s?.kind === "seq" && s.items.length && !aliasesPrimary) namedArrays.push({ name, values: s.items });
+      // an emptied stack or queue stays on screen
+      if (s?.kind === "seq" && (s.items.length || s.as) && !aliasesPrimary) namedArrays.push({ name, values: s.items, as: s.as });
       else if (s?.kind === "matrix") matrices.push({ name, rows: s.rows });
       else if (s?.kind === "map") hashmaps[name] = s.pairs;
       else if (s?.kind === "set") hashmaps[name] = s.items.map((x) => ({ key: x, value: x }));
@@ -444,6 +459,14 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
       const s = shape(v, next.mem);
       if (s?.kind === "scalar") changes.push(`${name} = ${s.value}`);
       else if (s?.kind === "map" || s?.kind === "set") changes.push(`${name} updated`);
+      else if (s?.kind === "seq" && s.as) {
+        const old = shape(before.get(name), prev.mem);
+        const was = old?.kind === "seq" ? old.items : [];
+        const pushed = extra(was, s.items);
+        const popped = extra(s.items, was);
+        if (pushed.length) changes.push(`push ${pushed.slice(0, 3).join(", ")} to ${name}`);
+        if (popped.length) changes.push(`pop ${popped.slice(0, 3).join(", ")} from ${name}`);
+      }
     }
     return changes.slice(0, 3).join(", ") || (rawLines[prev.line - 1] ?? "").trim();
   };
