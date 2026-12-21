@@ -309,8 +309,9 @@ function detectSets(facts: StaticFacts, freqMaps: { map: string; need?: string }
 const AGGREGATE_NAMES = new Set(["best", "res", "result", "count", "ans"]);
 
 function detectAggregates(facts: StaticFacts): string[] {
+  // `minIdx` is a position, not a result
   return facts.scalarNames.filter(
-    (n) => /^(max|min)/i.test(n) || AGGREGATE_NAMES.has(n.toLowerCase())
+    (n) => (/^(max|min)/i.test(n) && !/(Idx|Index|Pos)$/i.test(n)) || AGGREGATE_NAMES.has(n.toLowerCase())
   );
 }
 

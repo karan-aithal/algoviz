@@ -84,11 +84,110 @@ const DESCRIPTORS: Record<string, AlgoDescriptor> = {
       { line: "return -1  // not found" },
     ],
   },
+  TwoSum: {
+    description:
+      "Finds two elements that add up to a target in one pass, remembering each value's index in a hash map.",
+    complexity: { best: "O(1)", average: "O(n)", worst: "O(n²)", space: "O(n)" },
+    pseudocode: [
+      { line: "for i = 0 to n-1" },
+      { line: "  if target - A[i] in seen", highlight: true },
+      { line: "    return [seen[target - A[i]], i]" },
+      { line: "  seen[A[i]] = i" },
+    ],
+  },
+  Dedup: {
+    description: "Collects the distinct values of the list in a hash set, skipping any value seen before.",
+    complexity: { best: "O(n)", average: "O(n)", worst: "O(n²)", space: "O(n)" },
+    pseudocode: [
+      { line: "for i = 0 to n-1" },
+      { line: "  if A[i] in seen: skip", highlight: true },
+      { line: "  insert A[i] into seen" },
+    ],
+  },
+  LongestConsecutive: {
+    description:
+      "Finds the longest run of consecutive integers by counting upwards only from values that start a run.",
+    complexity: { best: "O(n)", average: "O(n)", worst: "O(n²)", space: "O(n)" },
+    pseudocode: [
+      { line: "set = all values" },
+      { line: "for num in set" },
+      { line: "  if num - 1 not in set", highlight: true },
+      { line: "    length = 1" },
+      { line: "    while num + length in set: length++" },
+      { line: "    best = max(best, length)" },
+    ],
+  },
+  Intersection: {
+    description:
+      "Puts the first half of the list in a hash set, then keeps each value of the second half that is in it.",
+    complexity: { best: "O(n)", average: "O(n)", worst: "O(n²)", space: "O(n)" },
+    pseudocode: [
+      { line: "setA = first half" },
+      { line: "for x in second half" },
+      { line: "  if x in setA", highlight: true },
+      { line: "    add x to result" },
+    ],
+  },
+  TopKFrequent: {
+    description: "Counts how often each value occurs, sorts by count and returns the k most frequent.",
+    complexity: { best: "O(n)", average: "O(n log n)", worst: "O(n²)", space: "O(n)" },
+    pseudocode: [
+      { line: "for x in A: counts[x]++", highlight: true },
+      { line: "sort (value, count) by count, descending" },
+      { line: "return first k values" },
+    ],
+  },
+  GroupAnagrams: {
+    description:
+      "Groups items that share a key in a hash map of lists. Numbers stand in for words here: the key is the value modulo 10.",
+    complexity: { best: "O(n)", average: "O(n)", worst: "O(n²)", space: "O(n)" },
+    pseudocode: [
+      { line: "for x in A" },
+      { line: "  buckets[x mod 10].append(x)", highlight: true },
+      { line: "return every bucket" },
+    ],
+  },
+  SlidingWindow: {
+    description:
+      "Finds the longest stretch without repeated values by growing a window and shrinking it from the left on a repeat.",
+    complexity: { best: "O(n)", average: "O(n)", worst: "O(n²)", space: "O(n)" },
+    pseudocode: [
+      { line: "for right = 0 to n-1" },
+      { line: "  while A[right] in window", highlight: true },
+      { line: "    remove A[left]; left++" },
+      { line: "  add A[right] to window" },
+      { line: "  best = max(best, right - left + 1)" },
+    ],
+  },
+  BinarySearch: {
+    description: "Finds a value in a sorted list by halving the search range after each comparison.",
+    complexity: { best: "O(1)", average: "O(log n)", worst: "O(log n)", space: "O(1)" },
+    pseudocode: [
+      { line: "while left <= right" },
+      { line: "  mid = (left + right) / 2" },
+      { line: "  if A[mid] == target: return mid", highlight: true },
+      { line: "  if A[mid] < target: left = mid + 1" },
+      { line: "  else: right = mid - 1" },
+      { line: "return -1" },
+    ],
+  },
+  Kadane: {
+    description:
+      "Finds the largest sum of a contiguous stretch by dropping the running sum whenever it turns negative.",
+    complexity: { best: "O(n)", average: "O(n)", worst: "O(n)", space: "O(1)" },
+    pseudocode: [
+      { line: "for i = 1 to n-1" },
+      { line: "  if current < 0: current = A[i]", highlight: true },
+      { line: "  else: current += A[i]" },
+      { line: "  best = max(best, current)" },
+    ],
+  },
 };
 
 export function InspectorPanel() {
   const selected = useAlgorithmStore((s) => s.selectedName);
-  const descriptor = (selected && DESCRIPTORS[selected]) || DESCRIPTORS.BubbleSort;
+  // unknown names (your own functions) get no description, not another algorithm's
+  const descriptor = selected ? DESCRIPTORS[selected] : undefined;
 
   return (
     <div className="inspector-panel">
@@ -97,39 +196,45 @@ export function InspectorPanel() {
         <section>
           <h3 className="inspector-panel__title">
             <span className="material-symbols-outlined">info</span>
-            {selected ?? "Bubble Sort"}
+            {selected ?? "No algorithm"}
           </h3>
-          <p className="inspector-panel__description">{descriptor.description}</p>
+          <p className="inspector-panel__description">
+            {descriptor?.description ?? (selected ? "No description for this function yet." : "Compile to see details.")}
+          </p>
         </section>
 
-        <section className="inspector-panel__complexity">
-          <div className="inspector-panel__complexity-item">
-            <span className="inspector-panel__complexity-label">Time</span>
-            <span className="inspector-panel__complexity-value">{descriptor.complexity.average}</span>
-          </div>
-          <span className="inspector-panel__complexity-dot">·</span>
-          <div className="inspector-panel__complexity-item">
-            <span className="inspector-panel__complexity-label">Space</span>
-            <span className="inspector-panel__complexity-value">{descriptor.complexity.space}</span>
-          </div>
-        </section>
-
-        <section>
-          <h4 className="inspector-panel__card-title">
-            <span className="material-symbols-outlined">code</span> Pseudocode
-          </h4>
-          <div className="inspector-panel__pseudocode">
-            {descriptor.pseudocode.map((row, idx) => (
-              <div
-                key={idx}
-                className={`inspector-panel__pseudo-line${row.highlight ? " inspector-panel__pseudo-line--active" : ""}`}
-                style={{ paddingLeft: `${(row.line.match(/^\s*/)?.[0].length ?? 0) * 4 + 8}px` }}
-              >
-                {row.line.trim()}
+        {descriptor && (
+          <>
+            <section className="inspector-panel__complexity">
+              <div className="inspector-panel__complexity-item">
+                <span className="inspector-panel__complexity-label">Time</span>
+                <span className="inspector-panel__complexity-value">{descriptor.complexity.average}</span>
               </div>
-            ))}
-          </div>
-        </section>
+              <span className="inspector-panel__complexity-dot">·</span>
+              <div className="inspector-panel__complexity-item">
+                <span className="inspector-panel__complexity-label">Space</span>
+                <span className="inspector-panel__complexity-value">{descriptor.complexity.space}</span>
+              </div>
+            </section>
+
+            <section>
+              <h4 className="inspector-panel__card-title">
+                <span className="material-symbols-outlined">code</span> Pseudocode
+              </h4>
+              <div className="inspector-panel__pseudocode">
+                {descriptor.pseudocode.map((row, idx) => (
+                  <div
+                    key={idx}
+                    className={`inspector-panel__pseudo-line${row.highlight ? " inspector-panel__pseudo-line--active" : ""}`}
+                    style={{ paddingLeft: `${(row.line.match(/^\s*/)?.[0].length ?? 0) * 4 + 8}px` }}
+                  >
+                    {row.line.trim()}
+                  </div>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </div>
   );

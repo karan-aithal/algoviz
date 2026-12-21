@@ -155,7 +155,7 @@ export async function runTrace(source: string, inputs: TraceInputs): Promise<Tra
       if (!line) return fail(`Could not read function signatures: ${listed.stderr.slice(0, 300)}`);
       const signature = pickEntry(JSON.parse(line.slice(5)) as Signature[], source);
       if (!signature) return fail("No function definition found.");
-      const harness = buildHarness(signature, inputs);
+      const harness = buildHarness(signature, inputs, source);
       if ("error" in harness) return fail(harness.error);
       await writeFile(join(job, "harness.cpp"), harness.code);
       ({ arrays, primaryArray, detectedInputs } = harness);

@@ -353,9 +353,12 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
       if (typeof v === "number" || typeof v === "boolean") aggregates[name] = Number(v);
     }
     const roles = Object.keys(profile.pointerRoles).length ? (profile.pointerRoles as VizHints["pointerRoles"]) : undefined;
-    if (!regions && !widgets.length && !Object.keys(aggregates).length && !roles) return undefined;
+    const target = vars.get("target");
+    const headerText = primary && typeof target === "number" ? `${primary} · target = ${target}` : undefined;
+    if (!regions && !widgets.length && !Object.keys(aggregates).length && !roles && !headerText) return undefined;
     return {
       version: 1,
+      headerText,
       regions,
       aggregates: Object.keys(aggregates).length ? aggregates : undefined,
       pointerRoles: roles,

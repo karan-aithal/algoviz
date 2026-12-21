@@ -129,7 +129,8 @@ const LINEAR_SEARCH_CPP = `int linearSearch(int arr[], int n, int target) {
     }
   }
   return -1; // Not found
-}`;
+}
+// @viz pointer i=i`;
 
 const TWO_SUM_CPP = `vector<int> twoSum(int nums[], int n, int target) {
   // hashmap: value -> index, one pass
@@ -223,7 +224,11 @@ const BINARY_SEARCH_CPP = `int binarySearch(int nums[], int n, int target) {
     else right = mid - 1;
   }
   return -1;
-}`;
+}
+// binary search needs sorted input: this sorts the array before the call
+// @viz sorted
+// @viz window left right
+// @viz pointer left=left right=right mid=mid`;
 
 const KADANE_CPP = `int kadane(int nums[], int n) {
   int currentSum = nums[0], maxSum = nums[0], start = 0;
@@ -233,7 +238,8 @@ const KADANE_CPP = `int kadane(int nums[], int n) {
     maxSum = max(maxSum, currentSum);
   }
   return maxSum;
-}`;
+}
+// @viz pointer i=i`;
 
 // ── Built-in files ────────────────────────────────────────────────────────────
 

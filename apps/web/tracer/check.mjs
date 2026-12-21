@@ -48,6 +48,42 @@ function mismatches(source, { trace, result }) {
 const store = readFileSync(root + "src/store/useFileStore.ts", "utf8");
 const builtins = [...store.matchAll(/const (\w+)_CPP = `([\s\S]*?)`;/g)].map((m) => [m[1], m[2]]);
 check("found 15 built-ins", builtins.length === 15, String(builtins.length));
+
+const SORTED = "Result: [1, 2, 3, 5, 8, 9]";
+// last message, then what the renderer is asked to draw beside the array
+const EXPECT = {
+  BUBBLE_SORT: [SORTED],
+  SELECTION_SORT: [SORTED],
+  INSERTION_SORT: [SORTED],
+  QUICK_SORT: [SORTED],
+  MERGE_SORT: [SORTED],
+  LINEAR_SEARCH: ["Result: 3", "header:arr · target = 1", "role:i"],
+  TWO_SUM: ["Result: [0, 1]", "header:nums · target = 7", "set:seen"],
+  DEDUP: ["Result: [5, 2, 8, 1, 9, 3]", "set:seen"],
+  LONGEST_CONSECUTIVE: ["Result: 3", "set:set", "agg:best"],
+  INTERSECTION: ["Result: []", "set:setA"],
+  TOP_K_FREQUENT: ["Result: [3, 9]", "freqmap:counts"],
+  // bucket order is libstdc++'s unordered_map order
+  GROUP_ANAGRAMS: ["Result: [[3], [9], [1], [8], [2], [5]]"],
+  SLIDING_WINDOW: ["Result: 6", "set:window", "agg:maxLen", "region", "role:left", "role:right"],
+  BINARY_SEARCH: ["Result: 3", "header:nums · target = 5", "region", "role:left", "role:right", "role:mid"],
+  KADANE: ["Result: 28", "agg:maxSum", "role:i"],
+};
+
+function drawn(steps) {
+  const found = new Set();
+  for (const { viz } of steps) {
+    for (const w of viz?.widgets ?? []) found.add(`${w.kind}:${w.target}`);
+    for (const name of Object.keys(viz?.aggregates ?? {})) found.add(`agg:${name}`);
+    for (const name of Object.keys(viz?.pointerRoles ?? {})) found.add(`role:${name}`);
+    if (viz?.regions?.length) found.add("region");
+    if (viz?.headerText) found.add(`header:${viz.headerText}`);
+  }
+  return [...found].sort();
+}
+
+const inspector = readFileSync(root + "src/components/layout/InspectorPanel.tsx", "utf8");
+
 for (const [name, source] of builtins) {
   const out = await run(source);
   const { result, trace } = out;
@@ -58,9 +94,23 @@ for (const [name, source] of builtins) {
   const bad = mismatches(source, out);
   check(name, trace.status === "done" && bad === 0,
     `${out.ms}ms steps=${result.steps.length} cmp=${result.steps.at(-1).runningStats.comparisons} swaps=${result.steps.at(-1).runningStats.swaps} ${lastMessage(result)}${bad ? ` MISMATCH=${bad}` : ""} ${trace.status}`);
-  if (name.endsWith("_SORT")) {
-    check(`${name} sorted`, JSON.stringify(values(result.steps.at(-1))) === "[1,2,3,5,8,9]", JSON.stringify(values(result.steps.at(-1))));
-  }
+  const [want, ...extras] = EXPECT[name] ?? [];
+  check(`${name} result`, lastMessage(result) === want, lastMessage(result));
+  const got = drawn(result.steps);
+  check(`${name} widgets`, JSON.stringify(got) === JSON.stringify(extras.sort()), JSON.stringify(got));
+  check(`${name} inspector text`, new RegExp(`^  ${result.algorithmName}: \\{`, "m").test(inspector), result.algorithmName);
+}
+
+// inputs where an empty or trivial answer would not do
+for (const [name, array, want] of [
+  ["INTERSECTION", [1, 2, 3, 2, 3, 4], "Result: [2, 3]"],
+  ["TOP_K_FREQUENT", [4, 4, 4, 7, 7, 1], "Result: [4, 7]"],
+  ["DEDUP", [2, 2, 3], "Result: [2, 2, 3]"],
+  ["SLIDING_WINDOW", [1, 2, 1, 3, 2], "Result: 3"],
+  ["BINARY_SEARCH", [9, 4, 7], "Result: 1"],
+]) {
+  const { result } = await run(builtins.find(([n]) => n === name)[1], { array });
+  check(`${name} on ${array}`, lastMessage(result) === want, lastMessage(result));
 }
 
 // ── Other program shapes ─────────────────────────────────────────────────────

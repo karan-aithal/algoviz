@@ -9,6 +9,8 @@ export function parseAnnotations(source: string): Partial<VizProfile> {
     const [cmd, ...args] = parts;
     switch (cmd) {
       case "off": out.off = true; break;
+      case "entry":
+      case "sorted": break; // read by the tracer harness
       case "window":
         if (args.length === 2) out.window = { left: args[0], right: args[1] };
         else console.warn(`@viz window expects 2 vars, got: ${m[1]}`);

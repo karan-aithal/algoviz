@@ -65,8 +65,10 @@ function stringLiteral(text: string): string {
 
 const numbers = (v: unknown): number[] => (Array.isArray(v) ? v.filter((n) => Number.isFinite(n)) : []);
 
-export function buildHarness(entry: Signature, inputs: TraceInputs): Harness | { error: string } {
+export function buildHarness(entry: Signature, inputs: TraceInputs, source = ""): Harness | { error: string } {
   const array = numbers(inputs.array);
+  // `// @viz sorted`: the code expects a sorted array (binary search)
+  if (/^\s*\/\/\s*@viz\s+sorted\b/m.test(source)) array.sort((a, b) => a - b);
   const primary = entry.params.find((p) => isArray(p.type));
   const scalars = entry.params.filter((p) => isScalar(p.type));
   const isRange = scalars.some((p) => LOW.test(p.name)) && scalars.some((p) => HIGH.test(p.name));
