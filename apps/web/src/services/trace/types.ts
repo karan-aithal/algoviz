@@ -16,8 +16,10 @@ export interface TraceInputs {
 }
 
 /** A serialized C++ value. Objects with a `$` key are tagged:
- *  `{$ref, $off}` pointer into a known array, `{$ptr}` other pointer,
- *  `{$map: [[k, v]]}`, `{$set: [...]}`. Other objects are struct fields. */
+ *  `{$ref, $off}` pointer into a known array, `{$node, $label}` pointer to a
+ *  list or tree node (`$node` null for nullptr), `{$ptr}` other pointer,
+ *  `{$map: [[k, v]]}`, `{$set: [...]}`, `{$as, $items}` stack, queue, deque,
+ *  heap or list. Other objects are struct fields. */
 export type TraceValue =
   | number
   | boolean
@@ -33,6 +35,17 @@ export interface TraceFrame {
   vars: Record<string, TraceValue>;
 }
 
+/** Pointer fields that lead backwards: they never decide order or layout. */
+export const BACK_LINKS: ReadonlySet<string> = new Set(["prev", "previous", "parent", "back"]);
+
+/** A struct that points to its own kind. */
+export interface TraceNode {
+  label: string;
+  tree: boolean;
+  /** [field name, id of the node it points to], nullptr links left out */
+  links: [string, string][];
+}
+
 /** State *before* `line` executes. `stack` is outermost first, user code only. */
 export interface TraceRecord {
   line: number;
@@ -40,6 +53,7 @@ export interface TraceRecord {
   globals: Record<string, TraceValue>;
   mem: Record<string, TraceValue>;
   returns: [string, TraceValue][];
+  heap?: Record<string, TraceNode>;
 }
 
 export interface TraceError {

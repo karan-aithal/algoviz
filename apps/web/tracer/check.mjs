@@ -231,6 +231,75 @@ check("container is not taken for the main array", out.result.primaryArray === "
 const said = out.result.steps?.map((s) => s.message) ?? [];
 check("push and pop are named", said.includes("push 4 to st") && said.includes("pop 1 from st"), JSON.stringify(said));
 
+const graphOf = (step) => step?.variables.__nodes__;
+const linksOf = (graph) => {
+  const label = Object.fromEntries(graph.nodes.map((n) => [n.id, n.label]));
+  return graph.nodes.map((n) => `${n.label}:${n.links.map(([name, to]) => `${name}=${label[to]}`)}`).join(" ");
+};
+const namesOf = (graph) =>
+  graph.nodes.flatMap((n) => (graph.pointers[n.id] ?? []).map((name) => `${name}=${n.label}`)).sort().join(" ");
+
+out = await run(`struct Node { int val; Node* next; };
+int main() {
+  Node* head = new Node{1, new Node{2, new Node{3, nullptr}}};
+  Node* prev = nullptr;
+  while (head) {
+    Node* next = head->next;
+    head->next = prev;
+    prev = head;
+    head = next;
+  }
+}
+`);
+let graphs = out.result.steps?.map(graphOf).filter(Boolean) ?? [];
+const last = graphs.at(-1);
+check("list is reversed in place", last && linksOf(graphs[0]) === "1:next=2 2:next=3 3:" && linksOf(last) === "1: 2:next=1 3:next=2",
+  last && `${linksOf(graphs[0])} -> ${linksOf(last)}`);
+check("list pointers are named, null shown as a value", last && namesOf(last) === "prev=3" && out.result.steps.at(-1).variables.head === "null", last && namesOf(last));
+check("relinking is described", out.result.steps.some((s) => s.message.startsWith("2.next = 1")), JSON.stringify(out.result.steps.map((s) => s.message)));
+
+out = await run(`struct Node { int val; Node* left; Node* right; };
+Node* insert(Node* root, int value) {
+  if (!root) return new Node{value, nullptr, nullptr};
+  if (value < root->val) root->left = insert(root->left, value);
+  else root->right = insert(root->right, value);
+  return root;
+}
+int main() {
+  Node* root = nullptr;
+  for (int x : {5, 3, 8}) root = insert(root, x);
+  queue<Node*> q;
+  q.push(root);
+}
+`);
+let end2 = out.result.steps?.at(-1);
+check("binary search tree", end2 && graphOf(end2).nodes.every((n) => n.tree) && linksOf(graphOf(end2)).split(" ").sort().join(" ") === "3: 5:left=3,right=8 8:", end2 && linksOf(graphOf(end2)));
+check("queue of nodes shows their values", JSON.stringify(end2?.variables.__namedArrays__) === '[{"name":"q","values":["5"],"as":"queue"}]', JSON.stringify(end2?.variables.__namedArrays__));
+
+out = await run(`struct Node { int val; Node* prev; Node* next; };
+int main() {
+  Node a{1, nullptr, nullptr};
+  Node b{2, &a, nullptr};
+  a.next = &b;
+  Node* head = &a;
+  Node* wild = (Node*)8;
+  b.next = head;
+}
+`);
+end2 = out.result.steps?.at(-1);
+check("doubly linked cycle is a list, wild pointer survives", end2 && out.trace.status === "done" && graphOf(end2).nodes.every((n) => !n.tree) && linksOf(graphOf(end2)) === "1:next=2 2:prev=1,next=1",
+  end2 && linksOf(graphOf(end2)));
+
+out = await run(`int main() {
+  list<int> ls = {4, 5};
+  vector<deque<int>> g = {{1, 2}, {3, 4}};
+  ls.push_front(3);
+}
+`);
+end2 = out.result.steps?.at(-1);
+check("std::list is drawn as a list", end2?.variables.__namedArrays__?.find((a) => a.name === "ls")?.as === "list", JSON.stringify(end2?.variables.__namedArrays__));
+check("rows of deques are still a grid", JSON.stringify(end2?.variables.__matrices__?.[0]?.rows) === "[[1,2],[3,4]]", JSON.stringify(end2?.variables.__matrices__));
+
 // ── Failures ─────────────────────────────────────────────────────────────────
 out = await run("void f(int arr[], int n) {\n  int x = 1\n  x++;\n}\n");
 // gcc reports a missing ";" where it notices it: the following line

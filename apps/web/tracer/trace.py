@@ -14,7 +14,69 @@ MAX_STEPS = int(os.environ.get("MAX_STEPS", "2000"))
 MAX_BYTES = 8 << 20
 SET_TYPE = re.compile(r"^std::(__cxx11::)?(unordered_)?(multi)?set<")
 # drawn by their access order, not as plain lists
-ADAPTER = re.compile(r"^std::(__cxx11::)?(stack|queue|priority_queue|deque)<")
+ADAPTER = re.compile(r"^std::(__cxx11::)?(stack|queue|priority_queue|deque|list|forward_list)<")
+AS = {"priority_queue": "heap", "forward_list": "list"}
+# links that point backwards do not decide between a list and a tree
+BACK_LINKS = {"prev", "previous", "parent", "back"}
+
+heap, pending, node_kinds = {}, [], {}  # list/tree nodes of the current record
+
+
+def node_kind(t):
+    """(data fields, link fields, is tree) of a struct that points to its own kind."""
+    if t.code != gdb.TYPE_CODE_STRUCT or not t.tag:
+        return None
+    if t.tag not in node_kinds:
+        def own(p):
+            p = p.strip_typedefs()
+            return p.code == gdb.TYPE_CODE_PTR and p.target().strip_typedefs().tag == t.tag
+
+        data, links, many = [], [], False
+        for f in t.fields():
+            if not f.name or not hasattr(f, "bitpos") or f.artificial or f.is_base_class:
+                continue
+            ft = f.type.strip_typedefs()
+            vector = (ft.tag or "").startswith("std::vector<") and own(ft.template_argument(0))
+            if own(ft):
+                links.append(f.name)
+            elif vector or (ft.code == gdb.TYPE_CODE_ARRAY and own(ft.target())):
+                links.append(f.name)
+                many = True
+            else:
+                data.append(f)
+        forward = [n for n in links if n not in BACK_LINKS]
+        tree = many or bool({"left", "right"} & set(links)) or ("next" not in forward and len(forward) > 1)
+        node_kinds[t.tag] = (data, links, tree) if links else None
+    return node_kinds[t.tag]
+
+
+def reach(addr, val, kind, depth, ranges):
+    """Registers the node at `addr`. None when it cannot be read or there are too many."""
+    key = hex(addr)
+    if key not in heap:
+        if len(heap) >= CAP:
+            return None
+        data, links, tree = kind
+        try:
+            obj = val.dereference()
+            obj.fetch_lazy()  # raises on a wild pointer
+        except gdb.error:
+            return None
+        parts = [ser(obj[f], depth + 1, ranges) for f in data]
+        label = ", ".join(p if isinstance(p, str) else json.dumps(p) for p in parts)
+        node = heap[key] = {"label": label[:12], "tree": tree, "links": []}
+        pending.append((node, obj, links))
+    return heap[key]
+
+
+def follow(ranges):
+    """Fills in links breadth first, so a long list does not recurse."""
+    for node, obj, links in pending:  # grows while iterating
+        for name in links:
+            value = ser(obj[name], 1, ranges)
+            for child in value if isinstance(value, list) else [value]:
+                if isinstance(child, dict) and child.get("$node"):
+                    node["links"].append([name, child["$node"]])
 
 
 def ser(val, depth=0, ranges=()):
@@ -44,6 +106,13 @@ def ser(val, depth=0, ranges=()):
             for name, base, size, esize in ranges:
                 if base <= addr < base + size:
                     return {"$ref": name, "$off": (addr - base) // esize}
+            kind = node_kind(t.target().strip_typedefs())
+            if kind:
+                if addr == 0:
+                    return {"$node": None}
+                node = reach(addr, val, kind, depth, ranges)
+                if node is not None:
+                    return {"$node": hex(addr), "$label": node["label"]}
             return {"$ptr": hex(addr)}
         if c == gdb.TYPE_CODE_ARRAY:
             lo, hi = t.range()
@@ -65,8 +134,7 @@ def ser(val, depth=0, ranges=()):
                 items = [ser(v, depth + 1, ranges) for _, v in itertools.islice(vis.children(), CAP)]
                 adapter = ADAPTER.match(t.tag or "")
                 if adapter:
-                    kind = adapter.group(2)
-                    return {"$as": "heap" if kind == "priority_queue" else kind, "$items": items}
+                    return {"$as": AS.get(adapter.group(2), adapter.group(2)), "$items": items}
                 return {"$set": items} if SET_TYPE.match(t.tag or "") else items
             return ser(vis.to_string(), depth + 1, ranges)
         if c in (gdb.TYPE_CODE_STRUCT, gdb.TYPE_CODE_UNION):
@@ -184,6 +252,8 @@ def closing_line(frame, end_of):
 def record(state, frames, end_of, out):
     """Appends one record. Returns False when the line was skipped."""
     ranges, values = memory(frames)
+    heap.clear()
+    pending.clear()
     del state.seen[len(frames):]
     stack = []
     for d, f in enumerate(frames):
@@ -229,8 +299,10 @@ def record(state, frames, end_of, out):
         for s in blk:
             if s.is_variable and s.symtab is not None and os.path.basename(s.symtab.filename) == USER:
                 glob[s.name] = ser(s.value(), 0, ranges)
+    mem = {n: ser(v) for n, v in values.items()}
+    follow(ranges)
     text = json.dumps({"line": stack[-1]["line"], "stack": stack, "globals": glob,
-                       "mem": {n: ser(v) for n, v in values.items()}, "returns": state.returns}) + "\n"
+                       "mem": mem, "returns": state.returns, **({"heap": heap} if heap else {})}) + "\n"
     state.returns.clear()
     state.written += len(text)
     out.write(text)

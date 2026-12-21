@@ -981,6 +981,21 @@
   // top of the stack is drawn on top
   &--stack &__chips { flex-direction: column-reverse; align-items: stretch; width: fit-content; min-width: 64px; }
   &--heap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  &--list &__chip + &__chip { position: relative; margin-left: 12px; }
+  &--list &__chip + &__chip::before { content: "→"; position: absolute; left: -15px; top: 6px; color: $fg-dim; }
+}
+
+.viz-nodes {
+  svg { display: block; overflow: visible; font-family: $font-code; }
+  &__node {
+    transition: transform 250ms ease-out;
+    rect { fill: $bg-1; stroke: rgba(245, 166, 35, 0.5); }
+    &--named rect { stroke: $accent; stroke-width: 2; }
+  }
+  &__value { fill: $accent; font-size: 13px; text-anchor: middle; }
+  &__names, &__null { fill: $fg-dim; font-size: 11px; text-anchor: middle; }
+  &__edge { fill: none; stroke: $fg-dim; stroke-width: 1.5; }
+  &__head { fill: $fg-dim; }
 }
 
 .viz-trace {

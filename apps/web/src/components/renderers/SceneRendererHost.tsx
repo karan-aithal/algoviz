@@ -2,7 +2,7 @@ import { Fragment, useRef, useState, useCallback, useMemo } from "react";
 import { usePlaybackStore } from "../../store/usePlaybackStore";
 import { useFlip } from "../../hooks/useFlip";
 import type { WidgetHint } from "@algoviz/core/models/VizHints";
-import { FreqCardsWidget, SetChipsWidget, ContainerWidget, TraceWidget, ChartWidget, BoardWidget, type ContainerKind } from "./VizWidgets";
+import { FreqCardsWidget, SetChipsWidget, ContainerWidget, NodeGraphWidget, TraceWidget, ChartWidget, BoardWidget, type ContainerKind, type GraphNode } from "./VizWidgets";
 import "../../styles/SceneRendererHost.scss";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -449,6 +449,10 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const matrix2D     = (variables.__matrix2D__     ?? []) as Array<{ name: string; rows: number[][] }>;
   const matrices = (variables.__matrices__ ?? []) as Array<{ name: string; rows: number[][] }>;
 
+  // List and tree nodes, with the variables that point at each one
+  const graph = variables.__nodes__ as { nodes: GraphNode[]; pointers: Record<string, string[]> } | undefined;
+  const nodeVars = new Set(Object.values(graph?.pointers ?? {}).flat());
+
   // Matrix overlays are driven by the live values in the step, not by annotations.
   const matrixWalls = detectWalls(variables as Record<string, unknown>);
 
@@ -524,7 +528,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const recenter  = () => { setPan({ x: 0, y: 0 }); setZoom(1); };
 
   // ── Render ──────────────────────────────────────────────────────────────
-  const hasContent = entries.length > 0 || Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrices.length > 0
+  const hasContent = !!graph || entries.length > 0 ||Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrices.length > 0
     || (primaryType === "hashmap" && primaryMapPairs.length > 0) || (primaryType === "hashset" && primarySetItems.length > 0);
 
   return (
@@ -675,6 +679,12 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
           </div>
         )}
 
+        {/* Linked lists and trees */}
+        {graph && [false, true].map((tree) => {
+          const nodes = graph.nodes.filter((n) => n.tree === tree);
+          return nodes.length > 0 && <NodeGraphWidget key={String(tree)} nodes={nodes} pointers={graph.pointers} tree={tree} />;
+        })}
+
         {/* Recursion tree */}
         {callTree.length > 0 && (
           <RecursionTreeWidget nodes={callTree} activePath={callPath} />
@@ -741,7 +751,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
           <div className="scene-host__variables-container">
             {Object.entries(variables)
               // Hide internal variables, and lists/maps that have their own widgets
-              .filter(([key, value]) => !key.startsWith("__") && typeof value !== "object")
+              .filter(([key, value]) => !key.startsWith("__") && typeof value !== "object" && !nodeVars.has(key))
               .map(([key, value]) =>
                 typeof value === "string" ? (
                   <StringWidget key={key} label={key} text={value} />

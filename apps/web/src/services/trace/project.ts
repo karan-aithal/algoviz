@@ -12,7 +12,7 @@ import { ExecutionGuard } from "@algoviz/core/runtime/executor/ExecutionGuard";
 import { OperationExecutor } from "@algoviz/core/runtime/executor/OperationExecutor";
 import { StepBuilder } from "@algoviz/core/runtime/builders/StepBuilder";
 import { buildProfile, parseAnnotations, type StaticFacts } from "@algoviz/parser";
-import type { TraceFrame, TraceRecord, TraceResult, TraceValue } from "./types";
+import { BACK_LINKS, type TraceFrame, type TraceNode, type TraceRecord, type TraceResult, type TraceValue } from "./types";
 
 type Item = number | string | boolean;
 type Mem = Record<string, TraceValue>;
@@ -24,6 +24,7 @@ type Shape =
   | { kind: "map"; pairs: { key: Item; value: Item }[] }
   | { kind: "set"; items: Item[] }
   | { kind: "cursor"; target: string; off: number }
+  | { kind: "node"; id: string | null; label: string } // list or tree node pointer
   | { kind: "text"; value: string };
 
 const isObject = (v: TraceValue): v is { [key: string]: TraceValue } =>
@@ -35,6 +36,7 @@ function text(v: TraceValue): string {
   if (isItem(v)) return String(v);
   if (Array.isArray(v)) return `[${v.map(text).join(", ")}]`;
   if ("$items" in v) return text(v.$items);
+  if ("$node" in v) return v.$node === null ? "null" : String(v.$label);
   if ("$map" in v) return `{${(v.$map as TraceValue[][]).map(([k, x]) => `${text(k)}: ${text(x)}`).join(", ")}}`;
   if ("$set" in v) return `{${(v.$set as TraceValue[]).map(text).join(", ")}}`;
   if ("$ref" in v) return `&${String(v.$ref).split("@")[0]}[${text(v.$off)}]`;
@@ -61,8 +63,10 @@ function shape(v: TraceValue | undefined, mem: Mem): Shape | undefined {
   if (v === undefined || v === null) return undefined;
   if (isItem(v)) return { kind: "scalar", value: v };
   if (Array.isArray(v)) {
-    const isGrid = v.length > 0 && v.every((row) => Array.isArray(row) && row.every(isItem));
-    return isGrid ? { kind: "matrix", rows: v as Item[][] } : { kind: "seq", items: v.map(item) };
+    // rows may be deques, stacks or lists (an adjacency list)
+    const rows = v.map((row) => (row !== null && isObject(row) && "$items" in row ? row.$items : row));
+    const isGrid = v.length > 0 && rows.every((row) => Array.isArray(row) && row.every(isItem));
+    return isGrid ? { kind: "matrix", rows: rows as Item[][] } : { kind: "seq", items: v.map(item) };
   }
   if ("$ref" in v) {
     const target = String(v.$ref);
@@ -70,6 +74,7 @@ function shape(v: TraceValue | undefined, mem: Mem): Shape | undefined {
     return off > 0 ? { kind: "cursor", target, off } : shape(mem[target], mem);
   }
   if ("$ptr" in v) return undefined;
+  if ("$node" in v) return { kind: "node", id: v.$node === null ? null : String(v.$node), label: text(v) };
   if ("$items" in v) return { kind: "seq", items: (v.$items as TraceValue[]).map(item), as: String(v.$as) };
   if ("$map" in v) {
     return { kind: "map", pairs: (v.$map as TraceValue[][]).map(([key, value]) => ({ key: item(key), value: item(value) })) };
@@ -257,6 +262,56 @@ class CallTree {
   }
 }
 
+// ── Lists and trees ──────────────────────────────────────────────────────────
+
+/** Updates the drawing order of the nodes. Nodes keep their place once drawn, so
+ *  reversing a list flips its arrows instead of shuffling the boxes. */
+function arrange(order: string[], heap: Record<string, TraceNode>) {
+  const kept = order.filter((id) => heap[id]);
+  const fresh = new Set(Object.keys(heap).filter((id) => !kept.includes(id)));
+  const forward = (id: string) => heap[id].links.filter(([name]) => !BACK_LINKS.has(name)).map(([, to]) => to);
+  const linked = new Set([...fresh].flatMap(forward));
+  // start at the heads of new chains; what is left after that is in a cycle
+  for (const start of [...[...fresh].filter((id) => !linked.has(id)), ...fresh]) {
+    const chain: string[] = [];
+    let id: string | undefined = start;
+    while (id && fresh.delete(id)) {
+      chain.push(id);
+      id = forward(id)[0];
+    }
+    if (!chain.length) continue;
+    // before the node the chain leads to, else after the one that leads to it
+    let at = id ? kept.indexOf(id) : -1;
+    if (at < 0) {
+      const from = kept.findIndex((k) => forward(k).includes(chain[0]));
+      at = from < 0 ? kept.length : from + 1;
+    }
+    kept.splice(at, 0, ...chain);
+  }
+  order.splice(0, order.length, ...kept);
+}
+
+/** What changed among the nodes between two records, in words. */
+function nodeChanges(before: Record<string, TraceNode>, after: Record<string, TraceNode>): string[] {
+  const changes: string[] = [];
+  for (const [id, node] of Object.entries(after)) {
+    const old = before[id];
+    if (!old) {
+      changes.push(`new node ${node.label}`);
+      continue;
+    }
+    if (old.label !== node.label) changes.push(`node ${old.label} = ${node.label}`);
+    if (node.tree && node.links.some(([name]) => name.includes("["))) continue;
+    const names = new Set([...old.links, ...node.links].map(([name]) => name));
+    for (const name of names) {
+      const was = old.links.find(([n]) => n === name)?.[1];
+      const now = node.links.find(([n]) => n === name)?.[1];
+      if (was !== now) changes.push(`${node.label}.${name} = ${now ? (after[now]?.label ?? "?") : "null"}`);
+    }
+  }
+  return changes;
+}
+
 // ── Projection ───────────────────────────────────────────────────────────────
 
 const INDEX_NAMES = ["i", "j", "k", "l", "r", "m", "p", "q", "lo", "hi", "mid", "low", "high",
@@ -312,6 +367,7 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
       case "matrix": return s.rows;
       case "map": return s.pairs;
       case "cursor": return `${shownName(s.target)}[${s.off}]`;
+      case "node": return s.id === null ? "null" : `→ ${s.label}`;
       case "text": return s.value;
       default: return undefined;
     }
@@ -324,6 +380,8 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     }
     return out;
   };
+
+  const nodeOrder: string[] = [];
 
   /** Variables plus the `__` channels the renderer draws widgets from. */
   const stateOf = (r: TraceRecord) => {
@@ -344,6 +402,16 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     if (namedArrays.length) out.__namedArrays__ = namedArrays;
     if (matrices.length) out.__matrices__ = matrices;
     out.__hashmaps__ = hashmaps;
+    const nodes = r.heap ?? {};
+    arrange(nodeOrder, nodes);
+    if (nodeOrder.length) {
+      const pointers: Record<string, string[]> = {};
+      for (const [name, v] of vars) {
+        const s = shape(v, r.mem);
+        if (s?.kind === "node" && s.id && nodes[s.id]) (pointers[s.id] ??= []).push(name);
+      }
+      out.__nodes__ = { nodes: nodeOrder.map((id) => ({ id, ...nodes[id] })), pointers };
+    }
     if (recursive && tree.nodes.length <= MAX_TREE_NODES) {
       out.__callTree__ = tree.nodes;
       out.__callPath__ = tree.path.map((p) => p.id);
@@ -453,11 +521,12 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
       return `Return from ${shortName(fn)}${value === undefined ? "" : ` → ${text(value)}`}`;
     }
     const before = visible(prev);
-    const changes: string[] = [];
+    const changes = nodeChanges(prev.heap ?? {}, next.heap ?? {});
     for (const [name, v] of visible(next)) {
       if (JSON.stringify(before.get(name)) === JSON.stringify(v)) continue;
       const s = shape(v, next.mem);
       if (s?.kind === "scalar") changes.push(`${name} = ${s.value}`);
+      else if (s?.kind === "node") changes.push(`${name} = ${s.label}`);
       else if (s?.kind === "map" || s?.kind === "set") changes.push(`${name} updated`);
       else if (s?.kind === "seq" && s.as) {
         const old = shape(before.get(name), prev.mem);

@@ -1,4 +1,6 @@
 // Rich viz widgets — data in, DOM out. No algorithm knowledge.
+import { BACK_LINKS } from "../../services/trace/types";
+
 const SKY = "#00a5ef";
 const ROLE_COLOR: Record<string, string> = {
   left: "#3080ff", slow: "#3080ff",
@@ -79,7 +81,122 @@ export function SetChipsWidget({ label, items }: {
   );
 }
 
-export type ContainerKind = "stack" | "queue" | "deque" | "heap";
+export interface GraphNode {
+  id: string;
+  label: string;
+  tree: boolean;
+  links: [string, string][];
+}
+
+const CELL = 76;
+const LEVEL = 74;
+
+/** Where each node goes: lists in one row by their given order, trees by level. */
+function place(nodes: GraphNode[], tree: boolean) {
+  const at = new Map<string, { x: number; y: number }>();
+  if (!tree) {
+    nodes.forEach((n, i) => at.set(n.id, { x: i, y: 0 }));
+    return at;
+  }
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  let slot = 0;
+  const visit = (node: GraphNode, depth: number): number => {
+    at.set(node.id, { x: slot, y: depth });
+    const xs: number[] = [];
+    const links = node.links.filter(([name]) => !BACK_LINKS.has(name));
+    const sides = links.some(([name]) => name === "left" || name === "right");
+    // a lone child keeps to its side: a missing one still takes room beside it
+    const gap = (side: string) => {
+      if (!sides || links.some(([name]) => name === side)) return;
+      xs.push(slot);
+      slot += 0.6;
+    };
+    gap("left");
+    for (const [, to] of links) {
+      const child = byId.get(to);
+      if (child && !at.has(to)) xs.push(visit(child, depth + 1));
+    }
+    gap("right");
+    const x = xs.length ? (xs[0] + xs[xs.length - 1]) / 2 : slot++;
+    at.set(node.id, { x, y: depth });
+    return x;
+  };
+  const children = new Set(nodes.flatMap((n) => n.links.filter(([name]) => !BACK_LINKS.has(name)).map(([, to]) => to)));
+  // roots first; whatever is left afterwards only sits in a cycle
+  for (const n of [...nodes.filter((n) => !children.has(n.id)), ...nodes]) if (!at.has(n.id)) visit(n, 0);
+  return at;
+}
+
+/** Linked list or tree nodes with arrows along their pointers. */
+export function NodeGraphWidget({ nodes, pointers, tree }: {
+  nodes: GraphNode[];
+  pointers: Record<string, string[]>;
+  tree: boolean;
+}) {
+  const at = place(nodes, tree);
+  const spots = [...at.values()];
+  const width = (Math.max(...spots.map((p) => p.x)) + 1) * CELL;
+  // room above a list for arrows that skip over nodes, and below every node for its names
+  const top = tree ? 24 : 58;
+  const height = top + Math.max(...spots.map((p) => p.y)) * LEVEL + 58;
+  const xy = (id: string) => {
+    const p = at.get(id)!;
+    return { x: p.x * CELL + CELL / 2, y: top + p.y * LEVEL };
+  };
+
+  const edges = nodes.flatMap((node) =>
+    node.links.flatMap(([name, to]) => {
+      if (!at.has(to) || (tree && BACK_LINKS.has(name))) return [];
+      const a = xy(node.id);
+      const b = xy(to);
+      let d: string;
+      if (!tree && to !== node.id && Math.abs(b.x - a.x) === CELL) {
+        // neighbours: a straight arrow, shifted when the two point at each other
+        const both = nodes.some((n) => n.id === to && n.links.some(([, back]) => back === node.id));
+        const side = Math.sign(b.x - a.x);
+        const y = a.y + (both ? side * -5 : 0);
+        d = `M ${a.x + side * 22} ${y} L ${b.x - side * 23} ${y}`;
+      } else if (!tree) {
+        const lift = 26 + Math.min(24, Math.abs(b.x - a.x) / 12);
+        d = `M ${a.x} ${a.y - 17} C ${a.x} ${a.y - 17 - lift}, ${b.x + 8} ${b.y - 17 - lift}, ${b.x + 8} ${b.y - 18}`;
+      } else {
+        const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const trim = (from: number) => `${a.x + ((b.x - a.x) * from) / length} ${a.y + ((b.y - a.y) * from) / length}`;
+        d = `M ${trim(20)} L ${trim(length - 22)}`;
+      }
+      return [<path key={`${node.id}-${name}-${to}`} className="viz-nodes__edge" d={d} markerEnd="url(#viz-arrow)" />];
+    }),
+  );
+
+  return (
+    <div className="viz-nodes">
+      <div className="viz-widget-header"><span className="viz-widget-label">{tree ? "tree" : "linked list"}</span></div>
+      <svg width={width} height={height}>
+        <defs>
+          <marker id="viz-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 0 L 8 4 L 0 8 z" className="viz-nodes__head" />
+          </marker>
+        </defs>
+        {edges}
+        {nodes.map((node) => {
+          const { x, y } = xy(node.id);
+          const names = pointers[node.id];
+          const ends = !tree && !node.links.some(([name]) => name === "next");
+          return (
+            <g key={node.id} className={`viz-nodes__node${names ? " viz-nodes__node--named" : ""}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
+              <rect x={-21} y={-17} width={42} height={34} rx={tree ? 17 : 4} />
+              <text className="viz-nodes__value" dy="4">{node.label}</text>
+              {ends && <text className="viz-nodes__null" x={28} y={-9}>∅</text>}
+              {names && <text className="viz-nodes__names" dy="31">{names.join(", ")}</text>}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+export type ContainerKind = "stack" | "queue" | "deque" | "heap" | "list";
 
 /** Stack, queue, deque or priority_queue, drawn by the order it gives elements out. */
 export function ContainerWidget({ label, kind, values }: {
@@ -95,7 +212,7 @@ export function ContainerWidget({ label, kind, values }: {
     const tags: string[] = [];
     if (kind === "stack" && i === values.length - 1) tags.push("top");
     if (kind === "heap" && i === 0) tags.push("top");
-    if (kind === "queue" || kind === "deque") {
+    if (kind === "queue" || kind === "deque" || kind === "list") {
       if (i === 0) tags.push("front");
       if (i === values.length - 1) tags.push("back");
     }
