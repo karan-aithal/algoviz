@@ -5,8 +5,6 @@ export * from "./array/bubble-sort/BubbleSort";
 // export * from "./array/insertion-sort/InsertionSort";
 // export * from "./array/quick-sort/QuickSort";
 // export * from "./array/linear-search/LinearSearch";
-// export * from "./stack/balanced-parens/BalancedParens";
-export * from "./queue/bfs/QueueTraversal";
 export * from "./hashmap/two-sum/TwoSum";
 export * from "./hashset/dedup/Dedup";
 export * from "./hashset/longest-consecutive";

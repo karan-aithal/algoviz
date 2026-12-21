@@ -481,6 +481,20 @@ check("weighted matrix", edgesOf(graphAt(out, "adjMatrix")) === "0-1:5 2>1:2", e
 check("annotated name", edgesOf(graphAt(out, "roads")) === "0-1", edgesOf(graphAt(out, "roads")));
 check("a grid stays a grid", out.result.steps.at(-1).variables.__matrices__.map((m) => m.name).join() === "grid");
 
+// ── Fallback, for when there is no tracer ────────────────────────────────────
+const { CppCompilerService } = await server.ssrLoadModule("/src/services/CppCompilerService.ts");
+const { useFileStore } = await server.ssrLoadModule("/src/store/useFileStore.ts");
+const entries = INPUT.map((value, i) => ({ id: `n${i}`, value }));
+for (const file of useFileStore.getState().files.filter((f) => f.isBuiltIn)) {
+  // untouched plays the hand-written animation, edited goes to the interpreter
+  for (const [how, source] of [["untouched", file.content], ["edited", `${file.content}\n`]]) {
+    const result = new CppCompilerService().compile(source, entries);
+    const last = result.steps?.at(-1);
+    const sorted = !file.name.endsWith("_sort.cpp") || (last && JSON.stringify(values(last)) === "[1,2,3,5,8,9]");
+    check(`fallback ${file.name} ${how}`, result.ok && !!last && sorted, result.ok ? "" : result.errors.at(-1)?.message);
+  }
+}
+
 // ── Failures ─────────────────────────────────────────────────────────────────
 out = await run("void f(int arr[], int n) {\n  int x = 1\n  x++;\n}\n");
 // gcc reports a missing ";" where it notices it: the following line

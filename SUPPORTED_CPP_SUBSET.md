@@ -1,4 +1,45 @@
-# Supported C++ Subset
+# Supported C++
+
+## What runs
+
+With the local tracer (Linux with `g++`, `gdb` and `bwrap`), code is compiled
+as C++20 with `#include <bits/stdc++.h>` and `using namespace std;` already in
+place. Anything `g++` accepts runs, within the limits in `ARCH.md`.
+
+Code with its own `main()` runs as written. If it reads standard input, a
+`stdin` field appears.
+
+Code without a `main()` gets one. The entry point is the last defined function,
+or the one named by `// @viz entry <name>`. These parameter types are filled in
+for you and can be edited:
+
+- numbers, `bool`, `char` and `string`
+- arrays and vectors of numbers, `bool` or `char`, and grids of them
+- pointers to linked list or binary tree nodes
+- graphs: a grid parameter with a graph name gets a default graph
+
+A method of a class works when the class can be default-constructed. For any
+other parameter type, add a `main()`.
+
+Without the tracer (a deployed build, or a machine missing the tools), the
+built-in interpreter runs instead. It covers only part of C++.
+
+## What gets drawn
+
+With the tracer, the value and the name of a variable decide the widget:
+
+| Data | Drawn as |
+|---|---|
+| array, `vector` | array |
+| `vector` of vectors, 2D array | grid |
+| `stack`, `queue`, `deque`, `priority_queue`, `list` | by access order |
+| `map`, `set` | key and value table |
+| pointers to `next` or `left`/`right` nodes | linked list or tree |
+| `graph`, `adj*`, `*Graph`: adjacency list, map, weighted pairs or square matrix | nodes and edges |
+| recursion | call tree |
+
+Graphs of more than 50 nodes stay a grid. Edge lists and grids read as graphs
+(islands problems) are not drawn as graphs.
 
 ## `@viz` annotations
 
@@ -18,19 +59,24 @@ Grammar:
 // @viz board <matrixVar> [box=<n>]
 // @viz aggregate <var> [<var> ...]
 // @viz off
+// @viz entry <function>     tracer only: which function to run
+// @viz sorted               tracer only: sort the input array first
+// @viz graph <var>          tracer only: draw this adjacency list or matrix
 ```
 
-When no annotation is present, the parser walks the AST and applies these
-heuristics (in priority order, first match wins per construct):
+When no annotation is present, these heuristics apply (in priority order, first
+match wins per construct). The tracer reads the facts from the running program;
+the interpreter reads them from the parsed source.
 
 1. An int index pair named (`left`,`right`) | (`l`,`r`) | (`lo`,`hi`) |
    (`start`,`end`), both used to subscript the same array/string, becomes a
    window region plus pointer roles — only if exactly one such pair exists.
 2. Variables named `slow`/`fast` become pointer roles.
 3. A hashmap written only via `++`/`+= 1` on a subscript becomes a freqmap
-   hint. If there are exactly two such maps and one is populated only before
-   the main loop from a parameter (then only read), it becomes the
-   `needTarget` of the other.
+   hint. In the interpreter, if there are exactly two such maps and one is
+   populated only before the main loop from a parameter (then only read), it
+   becomes the `needTarget` of the other. With the tracer, say so with
+   `// @viz freq <map> need=<map>`.
 4. A hashset, or any map/set named `seen`/`visited`/`used`, becomes a set
    hint.
 5. Scalars named `max*`/`min*`/`best`/`res`/`result`/`count`/`ans`

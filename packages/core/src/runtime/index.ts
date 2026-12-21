@@ -7,7 +7,6 @@ export * from "./hashmap/HashMapCollection";
 export * from "./hashset/HashSetCollection";
 export * from "./factory/RuntimeFactory";
 export * from "./callstack/CallStack";
-export * from "./variables/VariableStore";
 export * from "./statistics/StatisticsCollector";
 export * from "./executor/ExecutionGuard";
 export * from "./executor/OperationExecutor";
