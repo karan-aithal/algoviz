@@ -286,7 +286,9 @@ def record(state, frames, end_of, out):
 
 def main():
     for cmd in ("set pagination off", "set confirm off", "set print elements 200",
-                "skip -rfunction ^std::", "skip -rfunction ^__gnu_cxx::"):
+                "skip -rfunction ^std::", "skip -rfunction ^__gnu_cxx::",
+                "skip -file leetcode.hpp"):  # node types we supplied
+
         gdb.execute(cmd, to_string=True)
     crash = []
     gdb.events.stop.connect(lambda e: crash.append(e.stop_signal)

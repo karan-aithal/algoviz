@@ -129,12 +129,48 @@ async function readJobFile(path: string, limit: number): Promise<string> {
 const stripCode = (source: string) =>
   source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ");
 
+/** LeetCode leaves these two to its judge and shows them only as a comment. */
+const NODE_TYPES = {
+  ListNode: `struct ListNode {
+  int val;
+  ListNode *next;
+  ListNode() : val(0), next(nullptr) {}
+  ListNode(int x) : val(x), next(nullptr) {}
+  ListNode(int x, ListNode *next) : val(x), next(next) {}
+};
+`,
+  TreeNode: `struct TreeNode {
+  int val;
+  TreeNode *left;
+  TreeNode *right;
+  TreeNode() : val(0), left(nullptr), right(nullptr) {}
+  TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
+  TreeNode(int x, TreeNode *left, TreeNode *right) : val(x), left(left), right(right) {}
+};
+`,
+};
+
+/** Definitions for the node types `code` (comments stripped) uses but does not define. */
+function missingTypes(code: string): string {
+  return Object.entries(NODE_TYPES)
+    .filter(([name]) => new RegExp(`\\b${name}\\b`).test(code))
+    .filter(([name]) => !new RegExp(
+      `\\b(struct|class)\\s+${name}\\b\\s*(final\\s*)?[:{]|\\}\\s*${name}\\s*;|\\busing\\s+${name}\\s*=`,
+    ).test(code))
+    .map(([, definition]) => definition)
+    .join("");
+}
+
 export async function runTrace(source: string, inputs: TraceInputs): Promise<TraceResponse> {
   const pch = await ensurePch();
   const job = await mkdtemp(join(tmpdir(), "algoviz-"));
   try {
     await writeFile(join(job, "solution.cpp"), source);
     const code = stripCode(source);
+    // a separate header, so the line numbers of the user's file do not move
+    const types = missingTypes(code);
+    if (types) await writeFile(join(job, "leetcode.hpp"), types);
+    const given = types ? ["-include", "leetcode.hpp"] : [];
     let entry = "main";
     let unit = "solution.cpp";
     let primaryArray: string | null = null;
@@ -148,7 +184,7 @@ export async function runTrace(source: string, inputs: TraceInputs): Promise<Tra
         detectedInputs = [{ name: "stdin", kind: "string", values: [], text: stdin }];
       }
     } else {
-      const object = await compile(job, pch, ["-shared", "-fkeep-inline-functions", "solution.cpp", "-o", "sig.so"]);
+      const object = await compile(job, pch, [...given, "-shared", "-fkeep-inline-functions", "solution.cpp", "-o", "sig.so"]);
       if (object.code !== 0) return { ok: false, errors: diagnostics(object.stderr) };
       const listed = await box(job, ["gdb", "-batch", "-nx", "-x", "/tracer/sig.py", "sig.so"]);
       const line = listed.stdout.split("\n").find((l) => l.startsWith("SIGS "));
@@ -163,7 +199,7 @@ export async function runTrace(source: string, inputs: TraceInputs): Promise<Tra
       unit = "harness.cpp";
     }
 
-    const built = await compile(job, pch, [unit, "-o", "prog"]);
+    const built = await compile(job, pch, [...given, unit, "-o", "prog"]);
     if (built.code !== 0) return { ok: false, errors: diagnostics(built.stderr), detectedInputs, primaryArray };
     const warnings = built.stderr.includes('"kind": "warning"')
       ? diagnostics(built.stderr).filter((e) => e.severity === "warning")

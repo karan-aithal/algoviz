@@ -388,6 +388,49 @@ ListNode* mergeTwoLists(ListNode* a, ListNode* b) {
 `, { values: { b: [4, 6] } });
 check("two lists", lastMessage(out.result) === "Result: [1, 2, 3, 4, 5, 6, 8, 9]", failure(out));
 
+// LeetCode pastes the definition as a comment
+out = await run(`/**
+ * Definition for singly-linked list.
+ * struct ListNode {
+ *     int val;
+ *     ListNode *next;
+ * };
+ */
+class Solution {
+public:
+  ListNode* addOne(ListNode* head) {
+    ListNode* first = new ListNode(1, head);
+    return first;
+  }
+};
+`, { values: { head: [2, 3] } });
+check("ListNode is supplied", lastMessage(out.result) === "Result: [1, 2, 3]", failure(out));
+check("supplied types keep line numbers and are not stepped into",
+  out.result.ok && out.result.steps.every((s) => s.lineRef.line >= 10 && s.lineRef.line <= 14) &&
+    out.result.steps.filter((s) => s.lineRef.line === 12).length === 1,
+  JSON.stringify(out.result.steps?.map((s) => s.lineRef.line)));
+
+out = await run(`bool isSameTree(TreeNode* p, TreeNode* q) {
+  if (!p || !q) return p == q;
+  return p->val == q->val && isSameTree(p->left, q->left) && isSameTree(p->right, q->right);
+}
+`);
+check("TreeNode is supplied", lastMessage(out.result) === "Result: true", failure(out));
+
+out = await run(`int main() {
+  TreeNode* root = new TreeNode(2, new TreeNode(1), new TreeNode(3));
+  ListNode* head = new ListNode(9);
+}
+`);
+check("own main gets both types", out.result.ok && graphOf(out.result.steps.at(-1)).nodes.length === 4, failure(out));
+
+out = await run(`typedef struct Item { long val; struct Item* next; } ListNode;
+long first(ListNode* head) {
+  return head->val;
+}
+`);
+check("own ListNode is kept", lastMessage(out.result) === "Result: 5", failure(out));
+
 // ── Failures ─────────────────────────────────────────────────────────────────
 out = await run("void f(int arr[], int n) {\n  int x = 1\n  x++;\n}\n");
 // gcc reports a missing ";" where it notices it: the following line
