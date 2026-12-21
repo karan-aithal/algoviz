@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const server = await createServer({ root, server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "error" });
+const server = await createServer({ root, server: { middlewareMode: true, hmr: false, watch: null }, appType: "custom", logLevel: "error" });
 const { runTrace, allowed } = await server.ssrLoadModule("/tracer/plugin.ts");
 const { toCompileResult } = await server.ssrLoadModule("/src/services/trace/visualize.ts");
 
@@ -430,6 +430,56 @@ long first(ListNode* head) {
 }
 `);
 check("own ListNode is kept", lastMessage(out.result) === "Result: 5", failure(out));
+
+// ── Graphs ───────────────────────────────────────────────────────────────────
+const graphAt = (out, name) => out.result.steps?.at(-1).variables.__graphs__?.find((g) => g.name === name);
+const edgesOf = (g) => g?.edges.map((e) => `${e.from}${e.both ? "-" : ">"}${e.to}${e.weight ? ":" + e.weight : ""}`).sort().join(" ");
+
+const bfs = `void bfs(vector<vector<int>>& graph, int start) {
+  vector<bool> visited(graph.size());
+  queue<int> q;
+  q.push(start);
+  visited[start] = true;
+  while (!q.empty()) {
+    int u = q.front();
+    q.pop();
+    for (int v : graph[u]) {
+      if (!visited[v]) {
+        visited[v] = true;
+        q.push(v);
+      }
+    }
+  }
+}
+`;
+out = await run(bfs);
+check("graph parameter gets a default graph", edgesOf(graphAt(out, "graph")) === "0-1 0-2 1-3 2-3 3-4", failure(out) + " " + edgesOf(graphAt(out, "graph")));
+check("visited nodes are marked", graphAt(out, "graph")?.nodes.every((n) => n.visited), JSON.stringify(graphAt(out, "graph")?.nodes));
+check("bool array shows as 1 and 0", out.result.steps.at(-1).variables.__namedArrays__.find((a) => a.name === "visited")?.values.join("") === "11111");
+check("graph is not also drawn as a grid", !out.result.steps.at(-1).variables.__matrices__);
+check("node in hand and its edge are lit",
+  out.result.steps.some((s) => s.variables.__graphs__?.[0].edges.some((e) => e.active) && s.variables.__graphs__[0].nodes.some((n) => n.names.includes("u"))));
+out = await run(bfs, { matrices: { graph: [[1], [0], []] } });
+check("edited graph keeps an isolated node", graphAt(out, "graph")?.nodes.map((n) => `${n.id}${n.visited ? "*" : ""}`).join(" ") === "0* 1* 2", failure(out));
+
+out = await run(`int main() {
+  vector<pair<int, int>> adj[3];
+  adj[0].push_back({1, 4});
+  adj[1].push_back({2, 7});
+  vector<int> dist(3, INT_MAX);
+  dist[0] = 0;
+  map<string, vector<string>> routeGraph = {{"a", {"b"}}, {"b", {"a"}}};
+  int adjMatrix[3][3] = {{0, 5, 0}, {5, 0, 0}, {0, 2, 0}};
+  // @viz graph roads
+  vector<set<int>> roads = {{1}, {0}};
+  vector<vector<int>> grid = {{1, 2}, {3, 4}};
+}
+`);
+check("weighted list with distances", edgesOf(graphAt(out, "adj")) === "0>1:4 1>2:7" && graphAt(out, "adj").nodes.map((n) => n.note).join() === "0,∞,∞", edgesOf(graphAt(out, "adj")) + " " + JSON.stringify(graphAt(out, "adj")?.nodes));
+check("map with string nodes", edgesOf(graphAt(out, "routeGraph")) === "a-b", edgesOf(graphAt(out, "routeGraph")));
+check("weighted matrix", edgesOf(graphAt(out, "adjMatrix")) === "0-1:5 2>1:2", edgesOf(graphAt(out, "adjMatrix")));
+check("annotated name", edgesOf(graphAt(out, "roads")) === "0-1", edgesOf(graphAt(out, "roads")));
+check("a grid stays a grid", out.result.steps.at(-1).variables.__matrices__.map((m) => m.name).join() === "grid");
 
 // ── Failures ─────────────────────────────────────────────────────────────────
 out = await run("void f(int arr[], int n) {\n  int x = 1\n  x++;\n}\n");

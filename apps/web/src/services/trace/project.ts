@@ -12,7 +12,8 @@ import { ExecutionGuard } from "@algoviz/core/runtime/executor/ExecutionGuard";
 import { OperationExecutor } from "@algoviz/core/runtime/executor/OperationExecutor";
 import { StepBuilder } from "@algoviz/core/runtime/builders/StepBuilder";
 import { buildProfile, parseAnnotations, type StaticFacts } from "@algoviz/parser";
-import { BACK_LINKS, type TraceFrame, type TraceNode, type TraceRecord, type TraceResult, type TraceValue } from "./types";
+import { buildGraph, type GraphData } from "./graph";
+import { BACK_LINKS, graphNames, type TraceFrame, type TraceNode, type TraceRecord, type TraceResult, type TraceValue } from "./types";
 
 type Item = number | string | boolean;
 type Mem = Record<string, TraceValue>;
@@ -45,7 +46,8 @@ function text(v: TraceValue): string {
   return `{${Object.entries(v).map(([k, x]) => `${k}: ${text(x)}`).join(", ")}}`;
 }
 
-const item = (v: TraceValue): Item => (isItem(v) ? v : text(v));
+// cells print numbers and strings only: true/false show as 1/0, as cout would
+const item = (v: TraceValue): Item => (typeof v === "boolean" ? Number(v) : isItem(v) ? v : text(v));
 
 /** Values `to` holds beyond those of `from`, counting duplicates. */
 function extra(from: Item[], to: Item[]): Item[] {
@@ -66,7 +68,7 @@ function shape(v: TraceValue | undefined, mem: Mem): Shape | undefined {
     // rows may be deques, stacks or lists (an adjacency list)
     const rows = v.map((row) => (row !== null && isObject(row) && "$items" in row ? row.$items : row));
     const isGrid = v.length > 0 && rows.every((row) => Array.isArray(row) && row.every(isItem));
-    return isGrid ? { kind: "matrix", rows: rows as Item[][] } : { kind: "seq", items: v.map(item) };
+    return isGrid ? { kind: "matrix", rows: (rows as TraceValue[][]).map((row) => row.map(item)) } : { kind: "seq", items: v.map(item) };
   }
   if ("$ref" in v) {
     const target = String(v.$ref);
@@ -91,14 +93,14 @@ function visible(r: TraceRecord): Map<string, TraceValue> {
 }
 
 /** For programs with their own main(): the list that changes most. */
-function pickPrimary(records: readonly TraceRecord[]): string | null {
+function pickPrimary(records: readonly TraceRecord[], isGraph: (name: string) => boolean): string | null {
   const last = new Map<string, string>();
   const changes = new Map<string, number>();
   for (const r of records) {
     for (const [name, v] of visible(r)) {
       const s = shape(v, r.mem);
       // a queue or stack is never the main array, however often it changes
-      if (s?.kind !== "seq" || s.as) continue;
+      if (s?.kind !== "seq" || s.as || isGraph(name)) continue;
       const now = JSON.stringify(s.items);
       const before = last.get(name);
       changes.set(name, (changes.get(name) ?? 0) + (before !== undefined && before !== now ? 1 : 0));
@@ -339,7 +341,8 @@ const MAX_TREE_NODES = 200;
 
 export function project(source: string, trace: TraceResult, input: Entry<number>[]): { steps: Step[]; primaryArray: string | null } {
   const { records } = trace;
-  const primary = trace.primaryArray ?? (trace.entry === "main" ? pickPrimary(records) : null);
+  const isGraph = graphNames(source);
+  const primary = trace.primaryArray ?? (trace.entry === "main" ? pickPrimary(records, isGraph) : null);
   const code = stripSource(source);
   const lines = code.split("\n");
   const rawLines = source.split("\n");
@@ -409,7 +412,13 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     const namedArrays: { name: string; values: Item[]; as?: string }[] = [];
     const matrices: { name: string; rows: Item[][] }[] = [];
     const hashmaps: Record<string, { key: Item; value: Item }[]> = {};
+    const graphs: GraphData[] = [];
     for (const [name, v] of vars) {
+      const graph = isGraph(name) ? buildGraph(name, v, vars, r.mem) : null;
+      if (graph) {
+        graphs.push(graph);
+        continue; // drawn once, as a graph
+      }
       const s = shape(v, r.mem);
       const aliasesPrimary = name === primary || (v !== null && isObject(v) && v.$ref === "av_arr");
       // an emptied stack or queue stays on screen
@@ -421,6 +430,7 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     if (namedArrays.length) out.__namedArrays__ = namedArrays;
     if (matrices.length) out.__matrices__ = matrices;
     out.__hashmaps__ = hashmaps;
+    if (graphs.length) out.__graphs__ = graphs;
     const nodes = r.heap ?? {};
     arrange(nodeOrder, nodes);
     if (nodeOrder.length) {

@@ -996,6 +996,10 @@
   &__names, &__null { fill: $fg-dim; font-size: 11px; text-anchor: middle; }
   &__edge { fill: none; stroke: $fg-dim; stroke-width: 1.5; }
   &__head { fill: $fg-dim; }
+  &__node circle { fill: $bg-1; stroke: rgba(245, 166, 35, 0.5); transition: fill 250ms; }
+  &__node--visited circle { fill: rgba(245, 166, 35, 0.28); }
+  &__node--named circle { stroke: $accent; stroke-width: 2.5; }
+  &__link--active &__edge { stroke: $accent; stroke-width: 3; }
 }
 
 .viz-trace {

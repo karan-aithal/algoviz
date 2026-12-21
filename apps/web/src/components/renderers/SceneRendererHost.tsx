@@ -2,7 +2,8 @@ import { Fragment, useRef, useState, useCallback, useMemo } from "react";
 import { usePlaybackStore } from "../../store/usePlaybackStore";
 import { useFlip } from "../../hooks/useFlip";
 import type { WidgetHint } from "@algoviz/core/models/VizHints";
-import { FreqCardsWidget, SetChipsWidget, ContainerWidget, NodeGraphWidget, TraceWidget, ChartWidget, BoardWidget, type ContainerKind, type GraphNode } from "./VizWidgets";
+import { FreqCardsWidget, SetChipsWidget, ContainerWidget, NodeGraphWidget, GraphWidget,TraceWidget, ChartWidget, BoardWidget, type ContainerKind, type GraphNode } from "./VizWidgets";
+import type { GraphData } from "../../services/trace/graph";
 import "../../styles/SceneRendererHost.scss";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -449,6 +450,8 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const matrix2D     = (variables.__matrix2D__     ?? []) as Array<{ name: string; rows: number[][] }>;
   const matrices = (variables.__matrices__ ?? []) as Array<{ name: string; rows: number[][] }>;
 
+  const graphs = (variables.__graphs__ ?? []) as GraphData[];
+
   // List and tree nodes, with the variables that point at each one
   const graph = variables.__nodes__ as { nodes: GraphNode[]; pointers: Record<string, string[]> } | undefined;
   const nodeVars = new Set(Object.values(graph?.pointers ?? {}).flat());
@@ -528,7 +531,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const recenter  = () => { setPan({ x: 0, y: 0 }); setZoom(1); };
 
   // ── Render ──────────────────────────────────────────────────────────────
-  const hasContent = !!graph || entries.length > 0 ||Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrices.length > 0
+  const hasContent = !!graph || graphs.length > 0 || entries.length > 0 ||Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrices.length > 0
     || (primaryType === "hashmap" && primaryMapPairs.length > 0) || (primaryType === "hashset" && primarySetItems.length > 0);
 
   return (
@@ -678,6 +681,8 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
             })}
           </div>
         )}
+
+        {graphs.map((g) => <GraphWidget key={g.name} {...g} />)}
 
         {/* Linked lists and trees */}
         {graph && [false, true].map((tree) => {

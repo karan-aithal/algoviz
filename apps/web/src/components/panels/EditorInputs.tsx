@@ -17,14 +17,15 @@ function parseMatrixText(raw: string): number[][] | null {
       if (Array.isArray(parsed) && parsed.every(Array.isArray)) {
         return (parsed as unknown[][]).map(row =>
           (row as unknown[]).map(v => (typeof v === "number" ? Math.trunc(v) : parseInt(String(v), 10))).filter(n => !isNaN(n))
-        ).filter(row => row.length > 0);
+        );
       }
     } catch { /* fall through to row-separator format */ }
   }
-  // Row-separator format: "1,1,1; 1,0,1; 1,1,1"
-  const rows = trimmed.split(/\s*[;\n]\s*/).map(r =>
+  // Row-separator format: "1,1,1; 1,0,1; 1,1,1". A "-" row is an empty one
+  // (a graph node with no edges), so rows keep their numbers.
+  const rows = trimmed.split(/\s*[;\n]\s*/).filter(r => r.trim() !== "").map(r =>
     r.split(/[,\s]+/).map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n))
-  ).filter(r => r.length > 0);
+  );
   return rows.length > 0 ? rows : null;
 }
 
@@ -38,7 +39,7 @@ interface MatrixFieldProps {
 
 function MatrixInputField({ di, committedRows, onMatrixOverrideChange }: MatrixFieldProps) {
   const rowsToText = (rows: number[][]) =>
-    rows.length > 0 ? rows.map(r => r.join(", ")).join(";\n") : "";
+    rows.length > 0 ? rows.map(r => r.join(", ") || "-").join(";\n") : "";
 
   const [text, setText] = useState<string>(rowsToText(committedRows));
   const prevRows = useRef(committedRows);

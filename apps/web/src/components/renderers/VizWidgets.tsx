@@ -1,4 +1,5 @@
 // Rich viz widgets — data in, DOM out. No algorithm knowledge.
+import type { GraphData } from "../../services/trace/graph";
 import { BACK_LINKS } from "../../services/trace/types";
 
 const SKY = "#00a5ef";
@@ -172,11 +173,7 @@ export function NodeGraphWidget({ nodes, pointers, tree }: {
     <div className="viz-nodes">
       <div className="viz-widget-header"><span className="viz-widget-label">{tree ? "tree" : "linked list"}</span></div>
       <svg width={width} height={height}>
-        <defs>
-          <marker id="viz-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-            <path d="M 0 0 L 8 4 L 0 8 z" className="viz-nodes__head" />
-          </marker>
-        </defs>
+        <ArrowHead />
         {edges}
         {nodes.map((node) => {
           const { x, y } = xy(node.id);
@@ -196,7 +193,71 @@ export function NodeGraphWidget({ nodes, pointers, tree }: {
   );
 }
 
-export type ContainerKind = "stack" | "queue" | "deque" | "heap" | "list";
+const R = 18;
+
+/** Nodes on a circle, so they stay put while edges and colours change.
+ *  ponytail: no force or layered layout; add one if real graphs tangle. */
+export function GraphWidget({ name, nodes, edges }: GraphData) {
+  const radius = Math.max(70, (nodes.length * 64) / (2 * Math.PI));
+  const size = radius * 2 + 104;
+  const at = new Map(nodes.map((node, i) => {
+    const angle = (2 * Math.PI * i) / nodes.length - Math.PI / 2;
+    return [node.id, { x: size / 2 + radius * Math.cos(angle), y: size / 2 + radius * Math.sin(angle) }];
+  }));
+
+  return (
+    <div className="viz-nodes">
+      <div className="viz-widget-header"><span className="viz-widget-label">{name === "graph" ? name : `${name} · graph`}</span></div>
+      <svg width={size} height={size}>
+        <ArrowHead />
+        {edges.map((edge) => {
+          const a = at.get(edge.from)!;
+          const b = at.get(edge.to)!;
+          const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          const ux = (b.x - a.x) / length;
+          const uy = (b.y - a.y) / length;
+          const bend = edge.paired ? 26 : 0;
+          const mid = { x: (a.x + b.x) / 2 - uy * bend, y: (a.y + b.y) / 2 + ux * bend };
+          const d = edge.from === edge.to
+            ? `M ${a.x - 8} ${a.y - R} C ${a.x - 32} ${a.y - 52}, ${a.x + 32} ${a.y - 52}, ${a.x + 9} ${a.y - R - 2}`
+            : `M ${a.x + ux * R} ${a.y + uy * R} Q ${mid.x} ${mid.y} ${b.x - ux * (R + 2)} ${b.y - uy * (R + 2)}`;
+          return (
+            <g key={`${edge.from} ${edge.to} ${edge.weight}`} className={edge.active ? "viz-nodes__link viz-nodes__link--active" : "viz-nodes__link"}>
+              <path className="viz-nodes__edge" d={d} markerEnd={edge.both ? undefined : "url(#viz-arrow)"} />
+              {edge.weight !== undefined && (
+                <text className="viz-nodes__names" x={(a.x + b.x) / 2 - uy * (bend / 2 + 9)} y={(a.y + b.y) / 2 + ux * (bend / 2 + 9) + 4}>{edge.weight}</text>
+              )}
+            </g>
+          );
+        })}
+        {nodes.map((node) => {
+          const { x, y } = at.get(node.id)!;
+          const state = `${node.visited ? " viz-nodes__node--visited" : ""}${node.names.length ? " viz-nodes__node--named" : ""}`;
+          return (
+            <g key={node.id} className={`viz-nodes__node${state}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
+              <circle r={R} />
+              <text className="viz-nodes__value" dy="4">{node.id}</text>
+              {node.note !== undefined && <text className="viz-nodes__names" dy={-R - 6}>d={node.note}</text>}
+              {node.names.length > 0 && <text className="viz-nodes__names" dy={R + 14}>{node.names.join(", ")}</text>}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function ArrowHead() {
+  return (
+    <defs>
+      <marker id="viz-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto">
+        <path d="M 0 0 L 8 4 L 0 8 z" className="viz-nodes__head" />
+      </marker>
+    </defs>
+  );
+}
+
+export type ContainerKind ="stack" | "queue" | "deque" | "heap" | "list";
 
 /** Stack, queue, deque or priority_queue, drawn by the order it gives elements out. */
 export function ContainerWidget({ label, kind, values }: {

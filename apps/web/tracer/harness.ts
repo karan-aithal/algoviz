@@ -1,5 +1,9 @@
 // Generates a main() for code that has none, and reports which inputs it used.
-import type { DetectedInput, TraceInputs } from "../src/services/trace/types";
+import { graphNames, type DetectedInput, type TraceInputs } from "../src/services/trace/types";
+
+/** Default graph parameters: five nodes, and the same shape as a 0/1 matrix. */
+const GRAPH_LIST = [[1, 2], [0, 3], [0, 3], [1, 2, 4], [3]];
+const GRAPH_MATRIX = GRAPH_LIST.map((row) => GRAPH_LIST.map((_, j) => (row.includes(j) ? 1 : 0)));
 
 export interface ParamType {
   k: "bool" | "int" | "char" | "float" | "ptr" | "vector" | "string" | "node" | "other";
@@ -133,7 +137,18 @@ export function buildHarness(entry: Signature, inputs: TraceInputs, source = "")
   // `T arr[], int x`: a lone scalar beside a C array is its size
   const loneSize = primary?.type.k === "ptr" && scalars.length === 1 && !/^(target|key|k|x)$/.test(scalars[0].name);
 
+  const isGraph = graphNames(source);
+  const rowsOf = (name: string): number[][] => {
+    const given = inputs.matrices?.[name];
+    if (given?.length) return given.map(numbers);
+    if (isGraph(name)) return /matrix/i.test(name) ? GRAPH_MATRIX : GRAPH_LIST;
+    return [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  };
+  const graph = entry.params.find((p) => isMatrix(p.type) && isGraph(p.name));
+  const graphSize = graph ? rowsOf(graph.name).length : 0;
+
   const fromArray = (name: string): number | undefined => {
+    if (graphSize && /^(n|V|numNodes)$/.test(name)) return graphSize;
     if (!primary) return undefined;
     if (SIZE.test(name) || loneSize) return array.length;
     if (isRange && LOW.test(name)) return 0;
@@ -142,6 +157,8 @@ export function buildHarness(entry: Signature, inputs: TraceInputs, source = "")
   };
   const hasNodes = entry.params.some((p) => p.type.k === "node");
   const fallback = (name: string): number => {
+    // on a graph a lone number is a node: start at the first, aim for the last
+    if (graphSize && !primary) return /^(target|dest|destination|end)$/.test(name) ? graphSize - 1 : 0;
     if (!primary && !hasNodes) return 5;
     if (name === "target" || name === "key" || name === "x" || name === "val") {
       return /sum|pair/i.test(entry.name)
@@ -189,8 +206,7 @@ export function buildHarness(entry: Signature, inputs: TraceInputs, source = "")
       }
       arrays.push(id); // traced too, so the whole structure stays on screen
     } else if (isMatrix(type)) {
-      const given = inputs.matrices?.[name];
-      const rows = given?.length ? given.map(numbers) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      const rows = rowsOf(name);
       const elem = type.of!.of!;
       decls.push(`${spell(type)} ${id} = {${rows.map((r) => `{${r.map((v) => literal(elem, v)).join(", ")}}`).join(", ")}};`);
       detectedInputs.push({ name, kind: "matrix", values: [], rows });
