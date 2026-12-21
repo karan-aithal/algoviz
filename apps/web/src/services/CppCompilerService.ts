@@ -29,6 +29,7 @@ import { OperationExecutor } from "@algoviz/core/runtime/executor/OperationExecu
 import { StepBuilder } from "@algoviz/core/runtime/builders/StepBuilder";
 import { CallStack } from "@algoviz/core/runtime/callstack/CallStack";
 import { DEFAULT_MAX_STEPS } from "@algoviz/shared";
+import { BUILT_IN_SOURCES } from "../store/useFileStore";
 
 export type { DetectedInput };
 
@@ -256,9 +257,12 @@ export class CppCompilerService {
       if (matched) break;
     }
 
-    if (!matched) {
-      // ── Fallback: run through the general-purpose C++ interpreter ──────────
-      return this.interpretGeneral(source, input, syntaxErrors, inputOverrides, matrixOverrides, stringOverrides);
+    // The hand-written versions animate their own logic, not the source, so they
+    // only stand in for an untouched built-in. Anything edited or custom runs as written.
+    if (!matched || !BUILT_IN_SOURCES.has(source)) {
+      const result = this.interpretGeneral(source, input, syntaxErrors, inputOverrides, matrixOverrides, stringOverrides);
+      // Keep the inspector's description for an edited built-in
+      return matched && result.ok ? { ...result, algorithmName: matched.factory().descriptor.name } : result;
     }
 
     // 3. Run pipeline
@@ -472,6 +476,11 @@ export class CppCompilerService {
           idByPos.set(pa, bId);
           idByPos.set(pb, aId);
         }
+
+      } else if (op.kind === "write" && result.hasArrayInput && op.arrayId === result.primaryArray) {
+        // indices[0] is the slot written; values[0] is what it holds afterwards
+        const id = idByPos.get(op.indices[0]);
+        if (id && op.values.length > 0) executor.execute({ type: "Set", id, value: op.values[0] });
       }
 
       const a0 = highlight[0]?.targetId ?? "n0";

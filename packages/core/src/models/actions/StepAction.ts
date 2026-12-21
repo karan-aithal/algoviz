@@ -27,9 +27,16 @@ export interface ErrorOccurredAction {
   readonly code: string;
 }
 
+export interface SetAction {
+  readonly type: "Set";
+  readonly id: string;
+  readonly value: unknown;
+}
+
 export type StepAction =
   | CompareAction
   | SwapAction
+  | SetAction
   | InsertAction
   | DeleteAction
   | ErrorOccurredAction;

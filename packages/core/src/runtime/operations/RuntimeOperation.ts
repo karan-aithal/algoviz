@@ -10,6 +10,13 @@ export interface SwapOp {
   readonly bId: string;
 }
 
+/** Overwrite one entry's value; the entry keeps its id and position. */
+export interface SetOp {
+  readonly type: "Set";
+  readonly id: string;
+  readonly value: unknown;
+}
+
 export interface InsertOp {
   readonly type: "Insert";
   readonly id: string;
@@ -22,4 +29,4 @@ export interface DeleteOp {
   readonly id: string;
 }
 
-export type RuntimeOperation = CompareOp | SwapOp | InsertOp | DeleteOp;
+export type RuntimeOperation = CompareOp | SwapOp | SetOp | InsertOp | DeleteOp;

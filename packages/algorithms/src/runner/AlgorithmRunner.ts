@@ -139,6 +139,7 @@ function toStepAction(op: RuntimeOperation): StepAction {
   switch (op.type) {
     case "Compare": return { type: "Compare", a: op.aId, b: op.bId };
     case "Swap": return { type: "Swap", a: op.aId, b: op.bId };
+    case "Set": return { type: "Set", id: op.id, value: op.value };
     case "Insert": return { type: "Insert", id: op.id, value: op.value };
     case "Delete": return { type: "Delete", id: op.id };
   }

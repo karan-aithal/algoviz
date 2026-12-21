@@ -32,6 +32,11 @@ export class ArrayCollection implements IRuntimeCollection<number> {
         this.indexOf(op.bId);
         return;
       }
+      case "Set": {
+        // Replace, never mutate: earlier snapshots share these entry objects
+        this.items[this.indexOf(op.id)] = { id: op.id, value: op.value as number };
+        return;
+      }
       case "Insert": {
         const idx = op.atIndex ?? this.items.length;
         if (idx < 0 || idx > this.items.length) {

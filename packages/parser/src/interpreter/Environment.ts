@@ -55,6 +55,8 @@ export class Environment {
       for (const [name, val] of this.scopes[i]) {
         if (val.type === "int" || val.type === "bool" || val.type === "str") {
           vars[name] = val.v;
+        } else if (val.type === "iter") {
+          if (Number.isFinite(val.key)) vars[name] = val.key; // hide end()
         } else if (resolve) {
           const expanded = resolve(val);
           if (expanded !== undefined) vars[name] = expanded;

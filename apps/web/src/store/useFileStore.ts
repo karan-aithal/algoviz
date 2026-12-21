@@ -255,6 +255,8 @@ const BUILT_IN_FILES: VirtualFile[] = [
   { id: "builtin-kadane",        name: "kadane.cpp",               content: KADANE_CPP,               isBuiltIn: true },
 ];
 
+export const BUILT_IN_SOURCES: ReadonlySet<string> = new Set(BUILT_IN_FILES.map((f) => f.content));
+
 /** Built-ins are never persisted (local or cloud) — they are regenerated from
  *  source on every load and re-prepended to whatever user files came back. */
 export function mergeWithBuiltIns(userFiles: VirtualFile[]): VirtualFile[] {

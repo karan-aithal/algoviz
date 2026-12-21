@@ -2,8 +2,8 @@ import type {
   Program, FuncDecl, Stmt, Expr,
   VarDeclStmt, IfStmt, ForStmt, RangeForStmt, WhileStmt, DoWhileStmt,
   BinaryExpr, BinaryOp, UnaryExpr, PostfixExpr,
-  AssignExpr, IndexExpr, CallExpr, LambdaExpr,
-} from "../ast/ASTNode";import type { RuntimeValue } from "./Value";
+  AssignExpr, IndexExpr, CallExpr, LambdaExpr, MemberExpr,
+} from "../ast/ASTNode";import type { RuntimeValue, IterValue } from "./Value";
 import { intVal, boolVal, strVal, charVal, VOID, toNumber, toBool } from "./Value";
 import type { MatrixRef } from "./Value";
 import { Environment } from "./Environment";
@@ -75,6 +75,22 @@ class BreakSignal    {}
 class ContinueSignal {}
 
 const MAX_STEPS = 2000;
+
+/** main(), else the first function no other function calls. Helpers such as
+ *  partition() or merge() are declared first, so position alone picks wrong. */
+function pickEntry(functions: readonly FuncDecl[]): FuncDecl | undefined {
+  const called = new Set<string>();
+  const walk = (node: unknown, self: string): void => {
+    if (!node || typeof node !== "object") return;
+    const { kind, callee } = node as { kind?: string; callee?: { kind: string; name: string } };
+    if (kind === "CallExpr" && callee?.kind === "Identifier" && callee.name !== self) called.add(callee.name);
+    for (const child of Object.values(node)) walk(child, self);
+  };
+  for (const f of functions) walk(f.body, f.name);
+  return functions.find((f) => f.name === "main")
+    ?? functions.find((f) => !called.has(f.name))
+    ?? functions[0];
+}
 
 // ── Interpreter ────────────────────────────────────────────────────────────────
 
@@ -174,7 +190,7 @@ export class CppInterpreter {
 
     let detectedInputs = this.extractDetectedInputs(program);
 
-    const mainFn = program.functions.find((f) => f.name === "main") ?? program.functions[0];
+    const mainFn = pickEntry(program.functions);
     if (!mainFn) return this.fail("No function definitions found.");
 
     const matrixParams  = mainFn.params.filter((p) => p.typeSpec.isMatrix && p.name);
@@ -221,11 +237,23 @@ export class CppInterpreter {
     //   3. array length      — legacy (T arr[], int n): a lone unset scalar beside an
     //                          array defaults to the length so classic size params still work
     const legacySizeFallback = !!arrayParam && scalarParams.length === 1;
+    // Params that describe the array itself are filled from it, even beside k or
+    // target: a size by name, and lo/hi only when both ends of a range are present.
+    // ponytail: name-based; an unrelated `int n` next to an array would be filled too.
+    const LOW = /^(lo|low|l|left|start)$/, HIGH = /^(hi|high|r|right|end)$/;
+    const isRange = scalarParams.some((p) => LOW.test(p.name!)) && scalarParams.some((p) => HIGH.test(p.name!));
+    const fromArray = (name: string): number | undefined => {
+      if (!hasArrayInput) return undefined;
+      if (/^(n|size|len|length|numsSize|arrSize)$/.test(name)) return inputValues.length;
+      if (isRange && LOW.test(name)) return 0;
+      if (isRange && HIGH.test(name)) return inputValues.length - 1;
+      return undefined;
+    };
     scalarParams.forEach((p, i) => {
       const override   = this.cinOverrides.get(p.name!)?.[0];
       const positional = arrayParam ? undefined : inputValues[i];
       const fallback   = legacySizeFallback ? inputValues.length : 0;
-      this.env.define(p.name!, intVal(override ?? positional ?? fallback));
+      this.env.define(p.name!, intVal(override ?? fromArray(p.name!) ?? positional ?? fallback));
     });
 
     // Initialize std::string params from stringOverrides (UI text fields)
@@ -345,7 +373,8 @@ export class CppInterpreter {
           if (p.name === finalPrimary) return false;
           if (p.typeSpec.isMatrix || p.typeSpec.isVector) return true;
           if (p.typeSpec.isArray) return false;
-          return true;
+          // Not an input: a pre-filled field would be fed back and go stale
+          return p.typeSpec.isString || fromArray(p.name) === undefined;
         })
         .map(p => {
           if (p.typeSpec.isMatrix) {
@@ -594,8 +623,17 @@ export class CppInterpreter {
         this.namedArrays.add(d.name);
       } else if (stmt.typeSpec?.isMap) {
         // std::unordered_map<int,int> m
-        this.hashmaps.set(d.name, new Map<number, number>());
-        this.env.define(d.name, { type: "map", mapId: d.name });
+        const map = new Map<number, number>();
+        // set<int> s(nums.begin(), nums.end())
+        if (d.ctorArgs?.length === 2) {
+          const hid = this.findArrayHeapId(d.ctorArgs[0]);
+          if (hid && this.heap.has(hid)) {
+            const [from, to] = d.ctorArgs.map((a) => toNumber(this.evalExpr(a)));
+            for (const v of this.heap.get(hid).values.slice(from, to)) map.set(v, v);
+          }
+        }
+        this.hashmaps.set(d.name, map);
+        this.env.define(d.name, { type: "map", mapId: d.name, isSet: !!stmt.typeSpec.typeName?.endsWith("set") });
       } else if (stmt.typeSpec?.isString) {
         // std::string s  or  std::string s = "abc" / other-string-expr
         const val = d.init && !Array.isArray(d.init) ? this.evalExpr(d.init) : strVal("");
@@ -695,6 +733,22 @@ export class CppInterpreter {
       } finally { this.env.pop(); }
       return;
     }
+    if (containerVal.type === "map") {
+      const { mapId, isSet } = containerVal;
+      for (let it = this.iterFrom(mapId, -Infinity, 1); it.key !== Infinity; it = this.iterFrom(mapId, it.key, 1)) {
+        this.pushOp("compare", [], `range-for ${stmt.elemName}=${it.key}`, stmt.line, this.primaryArray ?? "_arr");
+        this.env.push();
+        try {
+          // a set yields its key; a map yields an entry with .first / .second
+          this.env.define(stmt.elemName, isSet ? intVal(it.key) : it);
+          this.execStmt(stmt.body);
+        } catch (e) {
+          if (e instanceof BreakSignal) break;
+          if (!(e instanceof ContinueSignal)) throw e;
+        } finally { this.env.pop(); }
+      }
+      return;
+    }
     if (containerVal.type !== "array") return; // not a known array — skip silently
     const heapId = containerVal.heapId;
     if (!this.heap.has(heapId)) return;
@@ -778,7 +832,7 @@ export class CppInterpreter {
       case "AssignExpr":    return this.evalAssign(expr);
       case "IndexExpr":     return this.evalIndex(expr);
       case "CallExpr":      return this.evalCall(expr);
-      case "MemberExpr":    return expr.member === "npos" ? intVal(-1) : intVal(0);
+      case "MemberExpr":    return this.evalMember(expr);
       case "TernaryExpr":   return toBool(this.evalExpr(expr.condition))
                               ? this.evalExpr(expr.consequent)
                               : this.evalExpr(expr.alternate);
@@ -978,18 +1032,50 @@ export class CppInterpreter {
     return VOID;
   }
 
+  private evalMember(expr: MemberExpr): RuntimeValue {
+    if (expr.member === "npos") return intVal(-1);
+    // it->first / it->second on a map iterator
+    if (expr.member === "first" || expr.member === "second") {
+      const it = this.evalExpr(expr.object);
+      if (it.type === "iter") {
+        return intVal(expr.member === "first" ? it.key : this.hashmaps.get(it.mapId)?.get(it.key) ?? 0);
+      }
+    }
+    return intVal(0);
+  }
+
+  /** Iterator at the smallest key above `key` (dir 1) or the largest below it (dir -1),
+   *  in sorted order as std::set / std::map walk. */
+  private iterFrom(mapId: string, key: number, dir: 1 | -1): IterValue {
+    const keys = [...(this.hashmaps.get(mapId)?.keys() ?? [])].filter((k) => (k - key) * dir > 0);
+    const next = dir === 1 ? Math.min(Infinity, ...keys) : keys.length ? Math.max(...keys) : key;
+    return { type: "iter", mapId, key: next };
+  }
+
+  private stepValue(v: RuntimeValue, dir: 1 | -1): RuntimeValue {
+    return v.type === "iter" ? this.iterFrom(v.mapId, v.key, dir) : intVal(toNumber(v) + dir);
+  }
+
   private evalUnary(expr: UnaryExpr): RuntimeValue {
-    if (expr.op === "++") { const v = toNumber(this.evalExpr(expr.operand)); this.setLValue(expr.operand, intVal(v + 1)); return intVal(v + 1); }
-    if (expr.op === "--") { const v = toNumber(this.evalExpr(expr.operand)); this.setLValue(expr.operand, intVal(v - 1)); return intVal(v - 1); }
+    if (expr.op === "++" || expr.op === "--") {
+      const next = this.stepValue(this.evalExpr(expr.operand), expr.op === "++" ? 1 : -1);
+      this.setLValue(expr.operand, next);
+      return next;
+    }
+    if (expr.op === "*") {
+      const v = this.evalExpr(expr.operand);
+      return v.type === "iter" ? intVal(v.key) : v;
+    }
     if (expr.op === "-")  return intVal(-toNumber(this.evalExpr(expr.operand)));
     if (expr.op === "!")  return boolVal(!toBool(this.evalExpr(expr.operand)));
     return this.evalExpr(expr.operand);
   }
 
   private evalPostfix(expr: PostfixExpr): RuntimeValue {
-    const old = toNumber(this.evalExpr(expr.operand));
-    this.setLValue(expr.operand, intVal(expr.op === "++" ? old + 1 : old - 1));
-    return intVal(old);
+    const value = this.evalExpr(expr.operand);
+    const old = value.type === "iter" ? value : intVal(toNumber(value));
+    this.setLValue(expr.operand, this.stepValue(old, expr.op === "++" ? 1 : -1));
+    return old;
   }
 
   private evalAssign(expr: AssignExpr): RuntimeValue {
@@ -1170,10 +1256,10 @@ export class CppInterpreter {
             const key = toNumber(this.evalExpr(expr.args[0]));
             const found = map.has(key);
             this.pushOp("compare", [], `map.find(${key}) → ${found ? "found" : "not found"}`, expr.line, this.primaryArray ?? "_arr");
-            return found ? intVal(1) : intVal(-1); // -1 = end sentinel
+            return { type: "iter", mapId: mid, key: found ? key : Infinity };
           }
-          case "end":  return intVal(-1); // end sentinel
-          case "begin": return intVal(0);
+          case "end":   return { type: "iter", mapId: mid, key: Infinity };
+          case "begin": return this.iterFrom(mid, -Infinity, 1);
           case "size": return intVal(map.size);
           case "empty": return boolVal(map.size === 0);
           case "count": {
@@ -1195,9 +1281,10 @@ export class CppInterpreter {
             return VOID;
           }
           case "erase": {
-            const key = toNumber(this.evalExpr(expr.args[0]));
+            const arg = this.evalExpr(expr.args[0]);
+            const key = toNumber(arg);
             map.delete(key);
-            return VOID;
+            return arg.type === "iter" ? this.iterFrom(mid, key, 1) : VOID; // it = s.erase(it)
           }
           case "operator[]": case "at": {
             const key = toNumber(this.evalExpr(expr.args[0]));
@@ -1350,11 +1437,18 @@ export class CppInterpreter {
       const heapId = arrRef.heapId;
       const value  = toNumber(val);
 
-      // Detect "arr[j] = tmp" completing a swap
+      // Detect "arr[j] = tmp" completing a swap: only when the write just before it
+      // was arr[tmpSlot] = arr[j]. Otherwise (shifting, merging) it is a plain write.
+      let w = this.ops.length - 1;
+      while (this.ops[w]?.kind === "call") w--; // skip the "→ value" echo of the last statement
+      const prev = this.ops[w];
       if (srcExpr?.kind === "Identifier"
           && this.pendingTmpName === srcExpr.name
           && this.pendingTmpSrc?.heapId === heapId
-          && this.pendingTmpSrc.index !== idx) {
+          && this.pendingTmpSrc.index !== idx
+          && this.pendingTmpSrc.origValue === value
+          && prev?.kind === "write" && prev.arrayId === heapId
+          && prev.indices[0] === this.pendingTmpSrc.index && prev.indices[1] === idx) {
         const si = this.pendingTmpSrc.index;
         const { origValue, origEntryId } = this.pendingTmpSrc;
         this.pendingTmpName = null;
@@ -1363,11 +1457,9 @@ export class CppInterpreter {
         this.heap.setElement(heapId, si, origValue, origEntryId);
         // Now perform clean swap: si↔idx
         this.heap.swap(heapId, si, idx);
-        // Pop the preceding intermediate write op (arr[si] <- arr[idx]) if present
-        if (this.ops.length > 0 && this.ops[this.ops.length - 1].kind === "write") {
-          this.ops.pop();
-          this.opCount--;
-        }
+        // Pop the intermediate write op (arr[si] <- arr[idx]); the swap replaces it
+        this.ops.splice(w, 1);
+        this.opCount--;
         const a = this.heap.get(heapId);
         this.pushOp("swap", [si, idx], `Swap ${a.values[si]}, ${a.values[idx]}`,
           target.line > 0 ? target.line : this.currentLine, heapId);

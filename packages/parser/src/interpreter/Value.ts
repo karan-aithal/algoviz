@@ -9,6 +9,7 @@ export type RuntimeValue =
   | MatrixRef
   | MapRef
   | PointerValue
+  | IterValue
   | VoidValue;
 
 export interface IntValue     { type: "int";     v: number; }
@@ -18,8 +19,12 @@ export interface CharValue    { type: "char";    v: number; } // char code
 export interface VoidValue    { type: "void"; }
 export interface ArrayRef    { type: "array";   heapId: string; }
 export interface MatrixRef  { type: "matrix";  matrixId: string; rowHeapIds: string[]; }
-export interface MapRef      { type: "map";     mapId: string; }
+export interface MapRef      { type: "map";     mapId: string; isSet?: boolean; }
 export interface PointerValue { type: "pointer"; heapId: string; index: number; }
+
+/** set/map iterator: holds the key it points at (not a position, so it survives
+ *  inserts and erases). end() is Infinity. */
+export interface IterValue { type: "iter"; mapId: string; key: number; }
 
 export function intVal(v: number):   IntValue   { return { type: "int",  v: Math.trunc(v) }; }
 export function boolVal(v: boolean): BoolValue  { return { type: "bool", v }; }
@@ -30,6 +35,7 @@ export const VOID: VoidValue = { type: "void" };
 export function toNumber(val: RuntimeValue): number {
   if (val.type === "int")  return val.v;
   if (val.type === "char") return val.v;
+  if (val.type === "iter") return val.key;
   if (val.type === "bool") return val.v ? 1 : 0;
   if (val.type === "str")  return parseFloat(val.v) || 0;
   return 0;
