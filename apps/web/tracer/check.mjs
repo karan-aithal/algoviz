@@ -594,7 +594,7 @@ check("rejects remote client", !allowed(request({}, "192.168.1.20")));
 // ── The model's guess, with the model faked ──────────────────────────────────
 const { explain } = await server.ssrLoadModule("/tracer/explain.ts");
 const realFetch = globalThis.fetch;
-const answering = (response) => { globalThis.fetch = async () => ({ ok: true, json: async () => ({ response }) }); };
+const answering = (content) => { globalThis.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content } }] }) }); };
 answering('{"name":"Kadane","reason":"running best"}');
 check("guess is read", (await explain("int main() {}"))?.name === "Kadane");
 for (const bad of ['{"name":"unknown","reason":"x"}', "not json", '{"name":5,"reason":"x"}']) {
@@ -603,6 +603,11 @@ for (const bad of ['{"name":"unknown","reason":"x"}', "not json", '{"name":5,"re
 }
 globalThis.fetch = async () => { throw new Error("refused"); };
 check("no guess without a model", (await explain("int main() {}")) === null);
+globalThis.fetch = async (url) => {
+  if (url.includes(":1234/")) throw new Error("refused");
+  return { ok: true, json: async () => ({ choices: [{ message: { content: '{"name":"BFS","reason":"queue"}' } }] }) };
+};
+check("guess falls back to llama-server", (await explain("int main() {}"))?.name === "BFS");
 globalThis.fetch = realFetch;
 
 await server.close();

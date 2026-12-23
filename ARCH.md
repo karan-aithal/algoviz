@@ -119,8 +119,15 @@ from function or variable names, and lists the lines that show it. When no rule
 matches, `POST /api/explain` (`tracer/explain.ts`, same guard as the tracer)
 asks a model on this machine and the Inspector labels the answer a guess.
 
-The model needs Ollama on `127.0.0.1:11434` with `qwen2.5-coder:7b`, or the name
-in `ALGOVIZ_MODEL`. Without it the app works, with no guess.
+The model server is LM Studio (`127.0.0.1:1234`) or llama.cpp `llama-server`
+(`127.0.0.1:8080`). `ALGOVIZ_LLM_PORT` picks another local port. The model is
+`qwen/qwen3.5-4b`, which LM Studio loads on first use; `ALGOVIZ_MODEL` changes it. Without a server the app works, with no guess.
+
+```bash
+lms server start
+# or
+llama-server -m model.gguf --host 127.0.0.1 --port 8080 --jinja
+```
 
 Rules are scored by `tracer/recognize.check.mjs` on the programs in
 `tracer/corpus`: a wrong label fails, a missed one is counted. A loop written on
