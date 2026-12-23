@@ -23,12 +23,10 @@ import { useFileStore } from "./store/useFileStore";
 import { useAlgorithmStore } from "./store/useAlgorithmStore";
 import { useWorkspaceStore } from "./store/useWorkspaceStore";
 import { useEngineBridge } from "./hooks/useEngineBridge";
-import { CppCompilerService, type CompileError, type DetectedInput } from "./services/CppCompilerService";
+import type { CompileError, DetectedInput } from "./services/CppCompilerService";
 import { visualize } from "./services/trace/visualize";
 import type { OnMount } from "@monaco-editor/react";
 import "./styles/App.scss";
-
-const compiler = new CppCompilerService();
 
 // Fallback array used when the user hasn't typed one and the code has no
 // main() to auto-detect inputs from — keeps custom class-based snippets from
@@ -153,7 +151,9 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
     setBusy(false);
     if (!result) {
       // no local tracer: fall back to the in-browser engine, and say so
-      result = compiler.compile(...args);
+      const { CppCompilerService } = await import("./services/CppCompilerService");
+      if (id !== runId.current) return;
+      result = new CppCompilerService().compile(...args);
       result.errors = [...result.errors, {
         line: 1, col: 1, severity: "warning",
         message: "Local tracer unavailable: using the built-in engine, which supports only part of C++.",
