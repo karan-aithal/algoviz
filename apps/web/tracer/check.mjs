@@ -1,8 +1,15 @@
 // End-to-end check of the tracer and projector. Needs g++, gdb and bwrap.
 // Run from apps/web: node tracer/check.mjs
-import { readFileSync } from "node:fs";
+import fs, { readFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { syncBuiltinESMExports } from "node:module";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+
+// Nothing here needs file watching, and Vite still starts a watcher despite
+// `watch: null`, which crashes (EMFILE) on a machine out of inotify instances.
+fs.watch = () => Object.assign(new EventEmitter(), { close() {}, ref() { return this; }, unref() { return this; } });
+syncBuiltinESMExports();
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const server = await createServer({ root, server: { middlewareMode: true, hmr: false, watch: null }, appType: "custom", logLevel: "error" });
@@ -520,6 +527,17 @@ out = await run(`int main() {
 }
 `);
 check("cannot read host files", out.result.outputLines.join() === "00", out.result.outputLines.join());
+
+// bounded at 400, so a missing limit fails the check without harming the machine
+out = await run(`#include <unistd.h>
+int main() {
+  int kids = 0;
+  for (int i = 0; i < 400; i++) { pid_t p = fork(); if (p == 0) { sleep(3); _exit(0); } if (p > 0) kids++; }
+  cout << kids << endl;
+}
+`);
+const kids = Number(out.result.outputLines?.join());
+check("process count is capped", kids > 0 && kids < 256, `children=${kids}`);
 
 out = await run(`#include <unistd.h>
 int main() {

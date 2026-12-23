@@ -38,8 +38,9 @@ function box(job: string, command: string[], { env = {}, ms = 30_000, fsize = 64
     ...(pch ? ["--ro-bind", pch, "/pch"] : []),
     "--bind", job, "/job", "--chdir", "/job",
     ...Object.entries(env).flatMap(([k, v]) => ["--setenv", k, v]),
-    // ponytail: no process-count cap; a fork bomb lives until the wall timeout
-    "prlimit", `--as=${4 * 1024 ** 3}`, "--cpu=20", `--fsize=${fsize}`, "--", ...command,
+    // nproc is counted per user namespace from Linux 5.14, so the user's own
+    // processes outside do not count. It includes threads (gdb starts one per core).
+    "prlimit", `--as=${4 * 1024 ** 3}`, "--cpu=20", "--nproc=256", `--fsize=${fsize}`, "--", ...command,
   ];
   return new Promise((resolve, reject) => {
     execFile("bwrap", args, { timeout: ms, killSignal: "SIGKILL", maxBuffer: 8 << 20 }, (error, stdout, stderr) => {

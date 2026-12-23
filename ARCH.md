@@ -68,8 +68,8 @@ The endpoint runs code, so it accepts only JSON `POST` requests from a loopback
 address, with a loopback `Host` and a matching `Origin`.
 
 Limits: 2000 steps, 200 elements per container, nesting depth 4, 15 s run time,
-30 s per compile, 4 GB memory. There is no process-count limit: a fork bomb
-lasts until the time limit.
+30 s per compile, 4 GB memory per process, 256 processes and threads per
+sandbox (needs Linux 5.14 or later; older kernels count all of your processes).
 
 ## Projector
 
