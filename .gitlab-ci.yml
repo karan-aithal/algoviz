@@ -1,0 +1,9 @@
+# Tracer checks (pnpm test) are not run here: they need bwrap with user
+# namespaces, which usual Docker runners block.
+check:
+  image: node:24
+  script:
+    - corepack enable
+    - pnpm install --frozen-lockfile
+    - pnpm --filter @algoviz/web lint
+    - pnpm --filter @algoviz/web build
