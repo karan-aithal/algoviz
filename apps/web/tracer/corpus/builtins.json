@@ -1,0 +1,62 @@
+{
+ "BUBBLE_SORT": {
+  "expect": "sorting:Bubble sort",
+  "allow": ""
+ },
+ "SELECTION_SORT": {
+  "expect": "sorting:Selection sort",
+  "allow": ""
+ },
+ "INSERTION_SORT": {
+  "expect": "sorting:Insertion sort",
+  "allow": ""
+ },
+ "QUICK_SORT": {
+  "expect": "sorting:Quick sort",
+  "allow": ""
+ },
+ "MERGE_SORT": {
+  "expect": "sorting:Merge sort",
+  "allow": ""
+ },
+ "LINEAR_SEARCH": {
+  "expect": "",
+  "allow": ""
+ },
+ "TWO_SUM": {
+  "expect": "hash-lookup",
+  "allow": ""
+ },
+ "DEDUP": {
+  "expect": "hash-lookup",
+  "allow": ""
+ },
+ "LONGEST_CONSECUTIVE": {
+  "expect": "",
+  "allow": "hash-lookup"
+ },
+ "INTERSECTION": {
+  "expect": "",
+  "allow": "hash-lookup"
+ },
+ "TOP_K_FREQUENT": {
+  "expect": "frequency",
+  "allow": "top-k hash-lookup"
+ },
+ "GROUP_ANAGRAMS": {
+  "expect": "",
+  "allow": "frequency hash-lookup"
+ },
+ "SLIDING_WINDOW": {
+  "expect": "",
+  "allow": "sliding-window hash-lookup"
+ },
+ "BINARY_SEARCH": {
+  "expect": "binary-search",
+  "allow": ""
+ },
+ "KADANE": {
+  "expect": "",
+  "allow": ""
+ }
+}

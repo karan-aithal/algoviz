@@ -13,12 +13,13 @@ import { OperationExecutor } from "@algoviz/core/runtime/executor/OperationExecu
 import { StepBuilder } from "@algoviz/core/runtime/builders/StepBuilder";
 import { buildProfile, parseAnnotations, type StaticFacts } from "@algoviz/parser";
 import { buildGraph, type GraphData } from "./graph";
+import { recognize, type Finding, type Snapshot } from "./recognize";
 import { BACK_LINKS, graphNames, type TraceFrame, type TraceNode, type TraceRecord, type TraceResult, type TraceValue } from "./types";
 
 type Item = number | string | boolean;
 type Mem = Record<string, TraceValue>;
 
-type Shape =
+export type Shape =
   | { kind: "scalar"; value: Item }
   | { kind: "seq"; items: Item[]; as?: string } // `as`: stack, queue, deque or heap
   | { kind: "matrix"; rows: Item[][] }
@@ -339,7 +340,7 @@ const INDEX_NAMES = ["i", "j", "k", "l", "r", "m", "p", "q", "lo", "hi", "mid", 
   "left", "right", "start", "end", "ptr", "idx", "pos", "cur", "prev", "next", "head", "tail"];
 const MAX_TREE_NODES = 200;
 
-export function project(source: string, trace: TraceResult, input: Entry<number>[]): { steps: Step[]; primaryArray: string | null } {
+export function project(source: string, trace: TraceResult, input: Entry<number>[]): { steps: Step[]; primaryArray: string | null; findings: Finding[] } {
   const { records } = trace;
   const isGraph = graphNames(source);
   const primary = trace.primaryArray ?? (trace.entry === "main" ? pickPrimary(records, isGraph) : null);
@@ -365,6 +366,15 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
   const builder = new StepBuilder();
 
   const facts = traceFacts(records, code, trace);
+  const findings = recognize(code, records.map((r): Snapshot => ({
+    line: r.line,
+    fns: r.stack.map((f) => f.fn),
+    vars: new Map([...visible(r)].flatMap(([name, v]) => {
+      const s = shape(v, r.mem);
+      return s ? [[name, s] as const] : [];
+    })),
+    nodes: r.heap ?? {},
+  })));
   const profile = buildProfile(facts, parseAnnotations(source));
   const widgets: WidgetHint[] = [
     ...profile.freqMaps.map((f): WidgetHint => ({ target: f.map, kind: "freqmap", needTarget: f.need })),
@@ -699,5 +709,5 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     });
   }
 
-  return { steps, primaryArray: primary };
+  return { steps, primaryArray: primary, findings };
 }

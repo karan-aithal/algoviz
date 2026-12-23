@@ -21,6 +21,7 @@ import { CppParser } from "@algoviz/parser";
 import { CppInterpreter } from "@algoviz/parser";
 import type { InterpretResult, DetectedInput } from "@algoviz/parser";
 import type { Step } from "@algoviz/core/models/Step";
+import type { Finding } from "./trace/recognize";
 import type { HighlightKind } from "@algoviz/core/models/Highlight";
 import { RuntimeFactory } from "@algoviz/core/runtime/factory/RuntimeFactory";
 import { StatisticsCollector } from "@algoviz/core/runtime/statistics/StatisticsCollector";
@@ -44,6 +45,8 @@ export interface CompileResult {
   ok: boolean;
   steps?: readonly Step[];
   algorithmName?: string;
+  /** what the run was recognised as; tracer only */
+  findings?: Finding[];
   errors: CompileError[];
   detectedInputs?: DetectedInput[];
   outputLines?: string[];
