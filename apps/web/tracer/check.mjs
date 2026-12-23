@@ -591,6 +591,36 @@ check("rejects rebound host", !allowed(request({ host: "evil.example", origin: "
 check("rejects form post", !allowed(request({ "content-type": "text/plain" })));
 check("rejects remote client", !allowed(request({}, "192.168.1.20")));
 
+// ── Arrays sized at run time ────────────────────────────────────────────────
+for (const open of [" {", "\n{"]) {
+  out = await run(`int main()${open}
+  int n = 4;
+  int a[n];
+  for (int i = 0; i < n; i++) {
+    a[i] = i * i;
+  }
+  cout << a[3];
+}
+`);
+  check("array sized at run time is traced", out.result.steps?.length > 8 && JSON.stringify(out.result.steps).includes("9"), failure(out));
+}
+
+// ── Members of a class ───────────────────────────────────────────────────────
+out = await run(`class Bag {
+  vector<int> kept;
+public:
+  void put(int x) {
+    kept.push_back(x);
+    kept.push_back(x + 1);
+  }
+};
+int main() {
+  Bag bag;
+  bag.put(4);
+}
+`);
+check("class members are shown", out.result.steps?.some((s) => JSON.stringify(s).includes("kept") && JSON.stringify(s).includes("[4,5]") || JSON.stringify(s.payload ?? s).includes("4, 5")), failure(out));
+
 // ── The model's guess, with the model faked ──────────────────────────────────
 const { explain } = await server.ssrLoadModule("/tracer/explain.ts");
 const realFetch = globalThis.fetch;

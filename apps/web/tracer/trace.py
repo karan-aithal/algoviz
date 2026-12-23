@@ -226,6 +226,37 @@ def closing_line(frame, end_of):
     return end_of(function.line) if function is not None else 0
 
 
+def entering(frame, end):
+    """On the closing line, but before any of the body: how `int a[n];` starts."""
+    try:
+        block = frame.block()
+        while block.function is None:
+            block = block.superblock
+        rows = [r for r in frame.find_sal().symtab.linetable() if block.start <= r.pc < block.end]
+        header = min(rows, key=lambda r: r.pc).line
+        body = [r.pc for r in rows if r.line not in (0, header, end)]
+        return bool(body) and frame.pc() < min(body)
+    except Exception:
+        return False
+
+
+def members(frame, ranges):
+    """The fields of `this`, so a class keeps its data in view like a function does."""
+    try:
+        this = frame.read_var("this").dereference()
+        own = this.type.strip_typedefs().unqualified()
+        if (frame.name() or "").split("(")[0].split("::")[-1].lstrip("~") == str(own.tag).split("::")[-1]:
+            return {}  # being built or torn down: fields may be garbage
+        fields = [x for x in own.fields() if x.name and not x.is_base_class and hasattr(x, "bitpos")]
+        for x in fields:
+            t = x.type.strip_typedefs()
+            if t.code == gdb.TYPE_CODE_PTR and t.target().strip_typedefs().unqualified() == own:
+                return {}  # a list or tree node, drawn as one
+        return {x.name: ser(this[x], 0, ranges) for x in fields}
+    except Exception:
+        return {}  # not a member function
+
+
 def record(state, frames, end_of, out):
     """Appends one record. Returns False when the line was skipped."""
     ranges, values = memory(frames)
@@ -260,6 +291,8 @@ def record(state, frames, end_of, out):
             except Exception as e:
                 local[s.name] = "?" + type(e).__name__
         entry[1] = set(local)  # what left scope is forgotten
+        for name, value in members(f, ranges).items():
+            local.setdefault(name, value)
         entry[3] = line
         stack.append({"fn": f.name(), "line": line, "args": args, "vars": local})
 
@@ -268,6 +301,8 @@ def record(state, frames, end_of, out):
     if top[2]:
         return False
     if stack[-1]["line"] == closing_line(frames[-1], end_of):
+        if entering(frames[-1], stack[-1]["line"]):
+            return False
         top[2] = True
 
     glob = {}
