@@ -38,11 +38,14 @@ export interface TraceFrame {
 /** Pointer fields that lead backwards: they never decide order or layout. */
 export const BACK_LINKS: ReadonlySet<string> = new Set(["prev", "previous", "parent", "back"]);
 
+/** Names under which rows of `[from, to]` or `[from, to, weight]` are read. */
+export const EDGE_LIST = /^(edges|flights|roads|connections|prerequisites)$/;
+
 /** Which variables are drawn as graphs: those named like one, and those named
  *  by `// @viz graph x`. */
 export function graphNames(source: string): (name: string) => boolean {
   const annotated = new Set([...source.matchAll(/^\s*\/\/\s*@viz\s+graph\s+(\w+)/gm)].map((m) => m[1]));
-  return (name) => annotated.has(name) || /^(graph|adj(_?list|_?matrix|List|Matrix)?|\w+(Graph|_graph))$/.test(name);
+  return (name) => annotated.has(name) || EDGE_LIST.test(name) || /^(graph|adj(_?list|_?matrix|List|Matrix)?|\w+(Graph|_graph))$/.test(name);
 }
 
 /** A struct that points to its own kind. */

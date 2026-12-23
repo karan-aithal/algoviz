@@ -376,6 +376,13 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     nodes: r.heap ?? {},
   })));
   const profile = buildProfile(facts, parseAnnotations(source));
+  // what was recognised decides which indexes are drawn as pointers
+  const pair = findings.find((f) => f.pointers)?.pointers;
+  if (pair && !profile.off) {
+    profile.pointerRoles[pair.left] ??= "left";
+    profile.pointerRoles[pair.right] ??= "right";
+    if (pair.window) profile.window ??= { left: pair.left, right: pair.right };
+  }
   const widgets: WidgetHint[] = [
     ...profile.freqMaps.map((f): WidgetHint => ({ target: f.map, kind: "freqmap", needTarget: f.need })),
     ...profile.sets.map((s): WidgetHint => ({ target: s, kind: "set" })),
@@ -440,6 +447,15 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     if (namedArrays.length) out.__namedArrays__ = namedArrays;
     if (matrices.length) out.__matrices__ = matrices;
     out.__hashmaps__ = hashmaps;
+    // union find: each item points at its parent, so the sets show as trees
+    // ponytail: drawn on the graph circle; a forest layout if it reads badly
+    for (const f of findings) {
+      if (f.id !== "union-find") continue;
+      const s = shape(vars.get(f.variables[0]), r.mem);
+      if (s?.kind !== "seq") continue;
+      const forest = buildGraph(f.variables[0], s.items.map((p, i) => (p === i ? [] : [Number(p)])), new Map(), r.mem);
+      if (forest) graphs.push(forest);
+    }
     if (graphs.length) out.__graphs__ = graphs;
     const nodes = r.heap ?? {};
     arrange(nodeOrder, nodes);
@@ -477,7 +493,8 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     const roles = Object.keys(profile.pointerRoles).length ? (profile.pointerRoles as VizHints["pointerRoles"]) : undefined;
     const target = vars.get("target");
     const headerText = primary && typeof target === "number" ? `${primary} · target = ${target}` : undefined;
-    if (!regions && !widgets.length && !Object.keys(aggregates).length && !roles && !headerText) return undefined;
+    const cursors = pair && { target: findings.find((f) => f.pointers)!.variables[0], names: [pair.left, pair.right] };
+    if (!cursors && !regions && !widgets.length && !Object.keys(aggregates).length && !roles && !headerText) return undefined;
     return {
       version: 1,
       headerText,
@@ -485,6 +502,7 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
       aggregates: Object.keys(aggregates).length ? aggregates : undefined,
       pointerRoles: roles,
       widgets: widgets.length ? widgets : undefined,
+      cursors,
     };
   };
 

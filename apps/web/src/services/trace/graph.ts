@@ -1,6 +1,6 @@
 // Reads an adjacency list or matrix out of traced values, with what the program
 // is doing to it: visited nodes, the node in hand, distances.
-import type { TraceValue } from "./types";
+import { EDGE_LIST, type TraceValue } from "./types";
 
 export interface GraphNode2D {
   id: string;
@@ -98,9 +98,24 @@ function adjacency(value: TraceValue): Map<string, Link[]> | null {
   return graph;
 }
 
+function edgeList(value: TraceValue): Map<string, Link[]> | null {
+  const rows = elements(value)?.map(elements);
+  const width = rows?.[0]?.length;
+  if (!rows || (width !== 2 && width !== 3)) return null;
+  if (!rows.every((row) => row?.length === width && row.every((x) => typeof x === "number"))) return null;
+  const graph = new Map<string, Link[]>();
+  for (const row of rows) {
+    const [from, to, weight] = row!.map(String);
+    graph.set(from, [...(graph.get(from) ?? []), { to, weight }]);
+  }
+  return graph;
+}
+
 /** Null when `value` does not read as a graph, or is too big to draw. */
 export function buildGraph(name: string, value: TraceValue, vars: Map<string, TraceValue>, mem: Mem): GraphData | null {
-  const graph = adjacency(resolve(value, mem) ?? null);
+  const resolved = resolve(value, mem) ?? null;
+  // under these names a list may still be an adjacency list
+  const graph = (EDGE_LIST.test(name) ? edgeList(resolved) : null) ?? adjacency(resolved);
   if (!graph) return null;
   const ids = new Set(graph.keys());
   for (const links of graph.values()) for (const l of links) ids.add(l.to);

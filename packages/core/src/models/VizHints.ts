@@ -26,4 +26,6 @@ export interface VizHints {
   readonly aggregates?: Readonly<Record<string, string | number>>;
   readonly pointerRoles?: Readonly<Record<string, PointerRole>>;
   readonly widgets?: readonly WidgetHint[];
+  /** index variables drawn under the characters of the string `target` */
+  readonly cursors?: { readonly target: string; readonly names: readonly string[] };
 }

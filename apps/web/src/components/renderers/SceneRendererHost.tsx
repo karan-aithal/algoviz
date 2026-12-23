@@ -260,7 +260,7 @@ function MatrixWidget({
   );
 }
 
-function StringWidget({ label, text }: { label: string; text: string }) {
+function StringWidget({ label, text, marks }: { label: string; text: string; marks?: Map<number, string> }) {
   return (
     <div className="scene-host__string-widget">
       <span className="scene-host__string-label">{label.toUpperCase()}</span>
@@ -269,7 +269,10 @@ function StringWidget({ label, text }: { label: string; text: string }) {
           <span className="scene-host__array-empty">empty</span>
         ) : (
           [...text].map((ch, i) => (
-            <div key={i} className="scene-host__string-char">{ch}</div>
+            <div key={i} className={`scene-host__string-char${marks?.has(i) ? " scene-host__string-char--marked" : ""}`}>
+              {ch}
+              {marks?.has(i) && <span className="scene-host__string-mark">{marks.get(i)}</span>}
+            </div>
           ))
         )}
       </div>
@@ -485,6 +488,17 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   // maps/arrays claimed purely as another hint's needTarget render nowhere (folded into the FreqCards widget)
   const needTargetNames = new Set(hints.filter((h) => h.needTarget).map((h) => h.needTarget as string));
   const pointerRoles = (step?.viz?.pointerRoles ?? {}) as Record<string, string>;
+  /** position -> the index variables standing on it, for the string `name` */
+  const marksFor = (name: string) => {
+    const cursors = step?.viz?.cursors;
+    if (cursors?.target !== name) return undefined;
+    const marks = new Map<number, string>();
+    for (const variable of cursors.names) {
+      const at = variables[variable];
+      if (typeof at === "number") marks.set(at, [marks.get(at), variable].filter(Boolean).join(", "));
+    }
+    return marks;
+  };
 
   // Primary-channel hints always target "array" by convention (see Task A4)
   const primaryHint = hintFor("array");
@@ -760,7 +774,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
               .filter(([key, value]) => !key.startsWith("__") && typeof value !== "object" && !nodeVars.has(key))
               .map(([key, value]) =>
                 typeof value === "string" ? (
-                  <StringWidget key={key} label={key} text={value} />
+                  <StringWidget key={key} label={key} text={value} marks={marksFor(key)} />
                 ) : (
                   <div key={key} className="scene-host__variable-card">
                     <div className="scene-host__variable-label">{key.toUpperCase()}</div>

@@ -165,7 +165,11 @@ export function NodeGraphWidget({ nodes, pointers, tree }: {
         const trim = (from: number) => `${a.x + ((b.x - a.x) * from) / length} ${a.y + ((b.y - a.y) * from) / length}`;
         d = `M ${trim(20)} L ${trim(length - 22)}`;
       }
-      return [<path key={`${node.id}-${name}-${to}`} className="viz-nodes__edge" d={d} markerEnd="url(#viz-arrow)" />];
+      const letter = name.match(/\[([a-z])\]$/)?.[1];
+      return [
+        <path key={`${node.id}-${name}-${to}`} className="viz-nodes__edge" d={d} markerEnd="url(#viz-arrow)" />,
+        letter && <text key={`${node.id}-${name}-letter`} className="viz-nodes__names" x={(a.x + b.x) / 2 + 9} y={(a.y + b.y) / 2 + 4}>{letter}</text>,
+      ];
     }),
   );
 

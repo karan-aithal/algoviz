@@ -488,6 +488,25 @@ check("weighted matrix", edgesOf(graphAt(out, "adjMatrix")) === "0-1:5 2>1:2", e
 check("annotated name", edgesOf(graphAt(out, "roads")) === "0-1", edgesOf(graphAt(out, "roads")));
 check("a grid stays a grid", out.result.steps.at(-1).variables.__matrices__.map((m) => m.name).join() === "grid");
 
+out = await run(`struct Trie { Trie* child[26] = {}; bool end = false; };
+int main() {
+  Trie* root = new Trie();
+  root->child[1] = new Trie();
+  vector<vector<int>> flights = {{0, 1, 100}, {1, 2, 50}, {2, 0, 7}};
+  string s = "abba";
+  int left = 0, right = 3;
+  while (left < right) {
+    if (s[left] != s[right]) break;
+    left++;
+    right--;
+  }
+}
+`);
+const trieEnd = out.result.steps?.at(-1);
+check("trie edges carry letters", trieEnd?.variables.__nodes__.nodes.some((n) => n.links[0]?.[0] === "child[b]"));
+check("edge list is a graph", edgesOf(graphAt(out, "flights")) === "0>1:100 1>2:50 2>0:7", edgesOf(graphAt(out, "flights")));
+check("pointers on a string", out.result.steps?.some((s) => s.viz?.cursors?.target === "s" && s.viz.cursors.names.join() === "left,right"));
+
 // ── Fallback, for when there is no tracer ────────────────────────────────────
 const { CppCompilerService } = await server.ssrLoadModule("/src/services/CppCompilerService.ts");
 const { useFileStore } = await server.ssrLoadModule("/src/store/useFileStore.ts");

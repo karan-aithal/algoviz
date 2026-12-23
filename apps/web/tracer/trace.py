@@ -48,9 +48,12 @@ def follow(ranges):
     for node, obj, links in pending:  # grows while iterating
         for name in links:
             value = ser(obj[name], 1, ranges)
-            for child in value if isinstance(value, list) else [value]:
+            children = value if isinstance(value, list) else [value]
+            for i, child in enumerate(children):
                 if isinstance(child, dict) and child.get("$node"):
-                    node["links"].append([name, child["$node"]])
+                    # 26 children is a trie: the slot is the letter
+                    link = f"{name}[{chr(97 + i)}]" if len(children) == 26 else name
+                    node["links"].append([link, child["$node"]])
 
 
 def ser(val, depth=0, ranges=()):

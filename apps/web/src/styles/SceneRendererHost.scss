@@ -372,6 +372,21 @@
     font-size: $size-body-sm;
     color: rgba($fg-dim, 0.6);
     background: $bg-2;
+    position: relative;
+
+    &--marked {
+      border-color: #f5a623;
+      color: $fg;
+      margin-bottom: 14px;
+    }
+  }
+
+  &__string-mark {
+    position: absolute;
+    top: 100%;
+    font-size: 10px;
+    color: #f5a623;
+    white-space: nowrap;
   }
 
   // ── Matrix 2D widget ─────────────────────────────────────────────────────
