@@ -519,6 +519,12 @@ check("long loop hits step limit", out.result.ok && /step limit/.test(out.result
 out = await run("void f(list<int>& a) {\n  a.clear();\n}\n");
 check("unsupported parameter is explained", !out.result.ok && /not supported yet/.test(out.result.errors[0].message), out.result.errors[0]?.message);
 
+// the second run of the same source reuses its signatures
+const twice = "int total(vector<int>& a) {\n  int s = 0;\n  for (int x : a) s += x;\n  cout << s << endl;\n  return s;\n}\n";
+const first = await run(twice);
+out = await run(twice, { array: [10, 20] });
+check("same source, new input", first.result.outputLines?.join() === "28" && out.result.outputLines?.join() === "30", `${first.ms}ms then ${out.ms}ms`);
+
 // ── Containment ──────────────────────────────────────────────────────────────
 out = await run(`int main() {
   ifstream a("/etc/passwd");

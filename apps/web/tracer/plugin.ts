@@ -79,6 +79,9 @@ function ensurePch(): Promise<string> {
   return pchReady;
 }
 
+/** Signatures by source, so changing only the inputs skips a compile and a gdb run. */
+const signatures = new Map<string, Signature[]>();
+
 function compile(job: string, pch: string, extra: string[]): Promise<Run> {
   return box(job, ["g++", ...FLAGS, "-include", "/pch/prelude.hpp", "-Winvalid-pch", "-fdiagnostics-format=json", ...extra], { pch });
 }
@@ -185,12 +188,19 @@ export async function runTrace(source: string, inputs: TraceInputs): Promise<Tra
         detectedInputs = [{ name: "stdin", kind: "string", values: [], text: stdin }];
       }
     } else {
-      const object = await compile(job, pch, [...given, "-shared", "-fkeep-inline-functions", "solution.cpp", "-o", "sig.so"]);
-      if (object.code !== 0) return { ok: false, errors: diagnostics(object.stderr) };
-      const listed = await box(job, ["gdb", "-batch", "-nx", "-x", "/tracer/sig.py", "sig.so"]);
-      const line = listed.stdout.split("\n").find((l) => l.startsWith("SIGS "));
-      if (!line) return fail(`Could not read function signatures: ${listed.stderr.slice(0, 300)}`);
-      const signature = pickEntry(JSON.parse(line.slice(5)) as Signature[], source);
+      let found = signatures.get(source);
+      if (!found) {
+        const object = await compile(job, pch, [...given, "-shared", "-fkeep-inline-functions", "solution.cpp", "-o", "sig.so"]);
+        if (object.code !== 0) return { ok: false, errors: diagnostics(object.stderr) };
+        const listed = await box(job, ["gdb", "-batch", "-nx", "-x", "/tracer/sig.py", "sig.so"]);
+        const line = listed.stdout.split("\n").find((l) => l.startsWith("SIGS "));
+        if (!line) return fail(`Could not read function signatures: ${listed.stderr.slice(0, 300)}`);
+        found = JSON.parse(line.slice(5)) as Signature[];
+        // ponytail: drop everything when full; LRU if people juggle that many sources
+        if (signatures.size >= 100) signatures.clear();
+        signatures.set(source, found);
+      }
+      const signature = pickEntry(found, source);
       if (!signature) return fail("No function definition found.");
       const harness = buildHarness(signature, inputs, source);
       if ("error" in harness) return fail(harness.error);
