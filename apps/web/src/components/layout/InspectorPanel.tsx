@@ -198,9 +198,10 @@ const DESCRIBED: Record<string, string> = {
 export function InspectorPanel() {
   const selected = useAlgorithmStore((s) => s.selectedName);
   const findings = useAlgorithmStore((s) => s.findings);
+  const guess = useAlgorithmStore((s) => s.guess);
   // what the run did counts for more than what the function is called; unknown
   // names get no description, not another algorithm's
-  const key = findings.length ? DESCRIBED[findings[0].name] : selected;
+  const key = findings.length ? DESCRIBED[findings[0].name] : guess ? undefined : selected;
   const descriptor = key ? DESCRIPTORS[key] : undefined;
 
   return (
@@ -210,7 +211,7 @@ export function InspectorPanel() {
         <section>
           <h3 className="inspector-panel__title">
             <span className="material-symbols-outlined">info</span>
-            {findings.length ? `Detected: ${findings[0].name}` : (selected ?? "No algorithm")}
+            {findings.length ? `Detected: ${findings[0].name}` : guess ? `Guess: ${guess.name}` : (selected ?? "No algorithm")}
           </h3>
           {findings.map((f, i) => (
             <p key={f.id} className="inspector-panel__description">
@@ -219,7 +220,8 @@ export function InspectorPanel() {
               {f.lines.length > 0 && ` Line${f.lines.length > 1 ? "s" : ""} ${f.lines.join(", ")}.`}
             </p>
           ))}
-          {(descriptor || !findings.length) && (
+          {guess && <p className="inspector-panel__description">{guess.reason} A local model&apos;s guess, not checked.</p>}
+          {(descriptor || (!findings.length && !guess)) && (
             <p className="inspector-panel__description">
               {descriptor?.description ?? (selected ? "Not recognised." : "Compile to see details.")}
             </p>

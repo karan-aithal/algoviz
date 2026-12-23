@@ -111,3 +111,17 @@ fallback.
 | `pnpm build` | repository root | production build |
 
 See `SUPPORTED_CPP_SUBSET.md` for what runs and for the `// @viz` directives.
+
+## Recognition
+
+`services/trace/recognize.ts` names the algorithm from what the run did, not
+from function or variable names, and lists the lines that show it. When no rule
+matches, `POST /api/explain` (`tracer/explain.ts`, same guard as the tracer)
+asks a model on this machine and the Inspector labels the answer a guess.
+
+The model needs Ollama on `127.0.0.1:11434` with `qwen2.5-coder:7b`, or the name
+in `ALGOVIZ_MODEL`. Without it the app works, with no guess.
+
+Rules are scored by `tracer/recognize.check.mjs` on the programs in
+`tracer/corpus`: a wrong label fails, a missed one is counted. A loop written on
+one line is traced as a single step, so rules can miss it.

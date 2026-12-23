@@ -95,3 +95,9 @@ export interface TraceFailure {
 }
 
 export type TraceResponse = TraceResult | TraceFailure;
+
+/** A local model's name for what the rules did not recognise. */
+export interface Guess {
+  name: string;
+  reason: string;
+}

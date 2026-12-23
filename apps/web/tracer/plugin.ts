@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import type { TraceError, TraceInputs, TraceRecord, TraceResponse } from "../src/services/trace/types";
 import { buildHarness, pickEntry, type Signature } from "./harness";
+import { explain } from "./explain";
 
 const TRACER_DIR = fileURLToPath(new URL(".", import.meta.url));
 const FLAGS = ["-g", "-O0", "-std=c++20", "-D_GLIBCXX_ASSERTIONS", "-fPIC"];
@@ -267,17 +268,30 @@ function send(res: ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
-async function handle(req: IncomingMessage, res: ServerResponse) {
-  if (req.method !== "POST" || !allowed(req)) return send(res, 403, { error: "forbidden" });
-  try {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of req) {
-      size += (chunk as Buffer).length;
-      if (size > MAX_BODY) return send(res, 413, { error: "source too large" });
-      chunks.push(chunk as Buffer);
+/** The JSON body of an allowed request; null once an error has been sent. */
+async function body(req: IncomingMessage, res: ServerResponse): Promise<Record<string, unknown> | null> {
+  if (req.method !== "POST" || !allowed(req)) {
+    send(res, 403, { error: "forbidden" });
+    return null;
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY) {
+      send(res, 413, { error: "source too large" });
+      return null;
     }
-    const { source, inputs } = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { source: unknown; inputs: TraceInputs };
+    chunks.push(chunk as Buffer);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+}
+
+async function handle(req: IncomingMessage, res: ServerResponse) {
+  try {
+    const sent = await body(req, res);
+    if (!sent) return;
+    const { source, inputs } = sent as { source: unknown; inputs: TraceInputs };
     if (typeof source !== "string" || !inputs) return send(res, 400, { error: "bad request" });
     send(res, 200, await runTrace(source, inputs));
   } catch (e) {
@@ -286,10 +300,22 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
+async function handleExplain(req: IncomingMessage, res: ServerResponse) {
+  try {
+    const sent = await body(req, res);
+    if (!sent) return;
+    if (typeof sent.source !== "string") return send(res, 400, { error: "bad request" });
+    send(res, 200, { guess: await explain(sent.source) });
+  } catch {
+    send(res, 400, { error: "bad request" });
+  }
+}
+
 export function tracer(): Plugin {
   const mount = (server: { middlewares: { use(path: string, fn: (req: IncomingMessage, res: ServerResponse) => void): unknown } }) => {
     if (process.platform !== "linux") return; // the app falls back to its built-in engine
     server.middlewares.use("/api/trace", (req, res) => void handle(req, res));
+    server.middlewares.use("/api/explain", (req, res) => void handleExplain(req, res));
   };
   return { name: "algoviz-tracer", configureServer: mount, configurePreviewServer: mount };
 }

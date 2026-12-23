@@ -25,6 +25,7 @@ import { useWorkspaceStore } from "./store/useWorkspaceStore";
 import { useEngineBridge } from "./hooks/useEngineBridge";
 import type { CompileError, DetectedInput } from "./services/CppCompilerService";
 import { visualize } from "./services/trace/visualize";
+import { fetchGuess } from "./services/trace/explain";
 import type { OnMount } from "@monaco-editor/react";
 import "./styles/App.scss";
 
@@ -63,6 +64,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
 
   const setSelectedAlgo = useAlgorithmStore((s) => s.setSelected);
   const setFindings = useAlgorithmStore((s) => s.setFindings);
+  const setGuess = useAlgorithmStore((s) => s.setGuess);
 
   // A public workspace you don't own is viewable and runnable, but not editable.
   // Outside a workspace route (no id loaded) editing is always allowed.
@@ -168,6 +170,10 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
     const detected = result.detectedInputs ?? [];
     setDetectedInputs(detected);
     setFindings(result.findings ?? []);
+    // the tracer ran and no rule matched: ask the local model, without waiting
+    if (result.ok && result.findings?.length === 0) {
+      void fetchGuess(activeFile.content).then((guess) => { if (id === runId.current) setGuess(guess); });
+    }
     setHasArrayInput(result.hasArrayInput ?? true);
     const detectedNames = new Set(detected.map((di) => di.name));
     // Seed overrides for newly-detected vars not yet overridden (don't clobber
@@ -221,7 +227,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
       setCompileStatus("error");
       setIsCompiled(false);
     }
-  }, [activeFile, inputArrayRaw, inputOverrides, matrixOverrides, stringOverrides, setSteps, engineRef, setSelectedAlgo, setFindings]);
+  }, [activeFile, inputArrayRaw, inputOverrides, matrixOverrides, stringOverrides, setSteps, engineRef, setSelectedAlgo, setFindings, setGuess]);
 
   // ── Run: always recompile with current inputs, then play ──────────────────
   // This ensures changed input values are picked up without a separate Compile click.

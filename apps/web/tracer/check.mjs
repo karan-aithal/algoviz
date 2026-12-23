@@ -591,6 +591,20 @@ check("rejects rebound host", !allowed(request({ host: "evil.example", origin: "
 check("rejects form post", !allowed(request({ "content-type": "text/plain" })));
 check("rejects remote client", !allowed(request({}, "192.168.1.20")));
 
+// ── The model's guess, with the model faked ──────────────────────────────────
+const { explain } = await server.ssrLoadModule("/tracer/explain.ts");
+const realFetch = globalThis.fetch;
+const answering = (response) => { globalThis.fetch = async () => ({ ok: true, json: async () => ({ response }) }); };
+answering('{"name":"Kadane","reason":"running best"}');
+check("guess is read", (await explain("int main() {}"))?.name === "Kadane");
+for (const bad of ['{"name":"unknown","reason":"x"}', "not json", '{"name":5,"reason":"x"}']) {
+  answering(bad);
+  check(`no guess from ${bad.slice(0, 20)}`, (await explain("int main() {}")) === null);
+}
+globalThis.fetch = async () => { throw new Error("refused"); };
+check("no guess without a model", (await explain("int main() {}")) === null);
+globalThis.fetch = realFetch;
+
 await server.close();
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
