@@ -46,13 +46,14 @@ export function toCompileResult(source: string, response: TraceResponse, input: 
     return { ...base, ok: false, errors: [...response.warnings, stopped(response)] };
   }
 
-  const { steps, primaryArray, findings } = project(source, response, input);
+  const { steps, primaryArray, findings, uses } = project(source, response, input);
   const name = response.entry.split("::").at(-1)!;
   return {
     ...base,
     ok: true,
     steps,
     findings,
+    uses,
     primaryArray: primaryArray ?? undefined,
     // matches the inspector's descriptor keys (BubbleSort, TwoSum, ...)
     algorithmName: name.charAt(0).toUpperCase() + name.slice(1),

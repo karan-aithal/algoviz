@@ -305,7 +305,8 @@ async function handleExplain(req: IncomingMessage, res: ServerResponse) {
     const sent = await body(req, res);
     if (!sent) return;
     if (typeof sent.source !== "string") return send(res, 400, { error: "bad request" });
-    send(res, 200, { guess: await explain(sent.source) });
+    const seen = Array.isArray(sent.seen) ? sent.seen.filter((s): s is string => typeof s === "string") : [];
+    send(res, 200, { guess: await explain(sent.source, seen) });
   } catch {
     send(res, 400, { error: "bad request" });
   }

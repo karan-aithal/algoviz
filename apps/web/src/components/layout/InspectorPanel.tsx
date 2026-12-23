@@ -199,6 +199,7 @@ export function InspectorPanel() {
   const selected = useAlgorithmStore((s) => s.selectedName);
   const findings = useAlgorithmStore((s) => s.findings);
   const guess = useAlgorithmStore((s) => s.guess);
+  const uses = useAlgorithmStore((s) => s.uses);
   // what the run did counts for more than what the function is called; unknown
   // names get no description, not another algorithm's
   const key = findings.length ? DESCRIBED[findings[0].name] : guess ? undefined : selected;
@@ -223,7 +224,7 @@ export function InspectorPanel() {
           {guess && <p className="inspector-panel__description">{guess.reason} A local model&apos;s guess, not checked.</p>}
           {(descriptor || (!findings.length && !guess)) && (
             <p className="inspector-panel__description">
-              {descriptor?.description ?? (selected ? "Not recognised." : "Compile to see details.")}
+              {descriptor?.description ?? (uses.length ? `Algorithm not recognised. It uses: ${uses.join(", ")}.` : selected ? "Not recognised." : "Compile to see details.")}
             </p>
           )}
         </section>

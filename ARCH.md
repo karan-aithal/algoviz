@@ -117,7 +117,8 @@ See `SUPPORTED_CPP_SUBSET.md` for what runs and for the `// @viz` directives.
 `services/trace/recognize.ts` names the algorithm from what the run did, not
 from function or variable names, and lists the lines that show it. When no rule
 matches, `POST /api/explain` (`tracer/explain.ts`, same guard as the tracer)
-asks a model on this machine and the Inspector labels the answer a guess.
+asks a model on this machine, with the data structures the run used, and the
+Inspector labels the answer a guess. With no answer it lists those structures.
 
 The model server is LM Studio (`127.0.0.1:1234`) or llama.cpp `llama-server`
 (`127.0.0.1:8080`). `ALGOVIZ_LLM_PORT` picks another local port. The model is

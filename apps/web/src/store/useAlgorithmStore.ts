@@ -7,11 +7,13 @@ interface AlgorithmStoreState {
   availableNames: readonly string[];
   /** what the last run was recognised as */
   findings: readonly Finding[];
+  /** data structures the run used */
+  uses: readonly string[];
   /** a model's guess, only when no rule matched */
   guess: Guess | null;
   setSelected(name: string): void;
   setGuess(guess: Guess | null): void;
-  setFindings(findings: readonly Finding[]): void;
+  setFindings(findings: readonly Finding[], uses?: readonly string[]): void;
   setAvailable(names: readonly string[]): void;
 }
 
@@ -21,7 +23,8 @@ export const useAlgorithmStore = create<AlgorithmStoreState>((set) => ({
   findings: [],
   setSelected: (selectedName) => set({ selectedName }),
   // a new result makes an old guess wrong
-  setFindings: (findings) => set({ findings, guess: null }),
+  uses: [],
+  setFindings: (findings, uses = []) => set({ findings, uses, guess: null }),
   guess: null,
   setGuess: (guess) => set({ guess }),
   setAvailable: (availableNames) => set({ availableNames }),

@@ -13,7 +13,7 @@ import { OperationExecutor } from "@algoviz/core/runtime/executor/OperationExecu
 import { StepBuilder } from "@algoviz/core/runtime/builders/StepBuilder";
 import { buildProfile, parseAnnotations, type StaticFacts } from "@algoviz/parser";
 import { buildGraph, type GraphData } from "./graph";
-import { recognize, type Finding, type Snapshot } from "./recognize";
+import { recognize, structures, type Finding, type Snapshot } from "./recognize";
 import { BACK_LINKS, graphNames, type TraceFrame, type TraceNode, type TraceRecord, type TraceResult, type TraceValue } from "./types";
 
 type Item = number | string | boolean;
@@ -340,7 +340,7 @@ const INDEX_NAMES = ["i", "j", "k", "l", "r", "m", "p", "q", "lo", "hi", "mid", 
   "left", "right", "start", "end", "ptr", "idx", "pos", "cur", "prev", "next", "head", "tail"];
 const MAX_TREE_NODES = 200;
 
-export function project(source: string, trace: TraceResult, input: Entry<number>[]): { steps: Step[]; primaryArray: string | null; findings: Finding[] } {
+export function project(source: string, trace: TraceResult, input: Entry<number>[]): { steps: Step[]; primaryArray: string | null; findings: Finding[]; uses: string[] } {
   const { records } = trace;
   const isGraph = graphNames(source);
   const primary = trace.primaryArray ?? (trace.entry === "main" ? pickPrimary(records, isGraph) : null);
@@ -366,7 +366,7 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
   const builder = new StepBuilder();
 
   const facts = traceFacts(records, code, trace);
-  const findings = recognize(code, records.map((r): Snapshot => ({
+  const shots = records.map((r): Snapshot => ({
     line: r.line,
     fns: r.stack.map((f) => f.fn),
     vars: new Map([...visible(r)].flatMap(([name, v]) => {
@@ -374,7 +374,8 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
       return s ? [[name, s] as const] : [];
     })),
     nodes: r.heap ?? {},
-  })));
+  }));
+  const findings = recognize(code, shots);
   const profile = buildProfile(facts, parseAnnotations(source));
   // what was recognised decides which indexes are drawn as pointers
   const pair = findings.find((f) => f.pointers)?.pointers;
@@ -727,5 +728,5 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     });
   }
 
-  return { steps, primaryArray: primary, findings };
+  return { steps, primaryArray: primary, findings, uses: structures(shots) };
 }

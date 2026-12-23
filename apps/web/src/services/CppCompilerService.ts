@@ -47,6 +47,8 @@ export interface CompileResult {
   algorithmName?: string;
   /** what the run was recognised as; tracer only */
   findings?: Finding[];
+  /** data structures the run used */
+  uses?: string[];
   errors: CompileError[];
   detectedInputs?: DetectedInput[];
   outputLines?: string[];
