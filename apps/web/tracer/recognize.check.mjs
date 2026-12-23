@@ -1,5 +1,6 @@
 // Runs labelled programs through the tracer and scores the recogniser.
-// A wrong label fails; a missed one is only counted. Run: node tracer/recognize.check.mjs
+// A wrong label fails; a missed one is only counted.
+// Run: node tracer/recognize.check.mjs [folder of other labelled programs]
 import fs, { readFileSync, readdirSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { syncBuiltinESMExports } from "node:module";
@@ -14,11 +15,12 @@ const server = await createServer({ root, server: { middlewareMode: true, hmr: f
 const { runTrace } = await server.ssrLoadModule("/tracer/plugin.ts");
 const { toCompileResult } = await server.ssrLoadModule("/src/services/trace/visualize.ts");
 
-const corpus = root + "tracer/corpus/";
+const other = process.argv[2];
+const corpus = other ? `${other}/` : root + "tracer/corpus/";
 const list = (s) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const store = readFileSync(root + "src/store/useFileStore.ts", "utf8");
 const builtins = Object.fromEntries([...store.matchAll(/const (\w+)_CPP = `([\s\S]*?)`;/g)].map((m) => [m[1], m[2]]));
-const labels = JSON.parse(readFileSync(corpus + "builtins.json", "utf8"));
+const labels = other ? {} : JSON.parse(readFileSync(corpus + "builtins.json", "utf8"));
 
 const cases = readdirSync(corpus).filter((f) => f.endsWith(".cpp")).sort().map((file) => {
   const source = readFileSync(corpus + file, "utf8");
@@ -37,16 +39,16 @@ const renamed = (source) =>
   RENAME.filter((name) => !(source.includes("TreeNode") && /^(left|right)$/.test(name)))
     .filter((name) => /\bint main\b/.test(source) || !/^(lo|hi)$/.test(name))
     .reduce((s, name, i) => s.replace(new RegExp(`(?<!\\.|->|\\w)${name}(?!\\w)`, "g"), `zz${i}`), source);
-cases.push(...cases.map((c) => ({ ...c, name: `${c.name} (renamed)`, source: renamed(c.source) })));
+if (!other) cases.push(...cases.map((c) => ({ ...c, name: `${c.name} (renamed)`, source: renamed(c.source) })));
 
 let hit = 0, missed = 0, wrong = 0, broken = 0;
-for (const { name, source, expect, allow } of cases) {
+async function score({ name, source, expect, allow }) {
   const trace = await runTrace(source, { array: [5, 2, 8, 1, 9, 3] });
   const result = toCompileResult(source, trace, []);
   if (!result.ok) {
     broken++;
     console.log(`BROKEN ${name}  ${result.errors[0]?.message}`);
-    continue;
+    return;
   }
   const got = (result.findings ?? []).map((f) => (f.id === "sorting" ? `sorting:${f.name}` : f.id));
   const lost = expect.filter((e) => !got.includes(e));
@@ -57,6 +59,9 @@ for (const { name, source, expect, allow } of cases) {
   if (lost.length) console.log(`missed ${name}  ${lost.join(", ")}`);
   if (extra.length) console.log(`WRONG  ${name}  ${extra.join(", ")}`);
 }
-console.log(`${cases.length} programs: ${hit} right, ${missed} missed, ${wrong} wrong, ${broken} broken`);
+const total = cases.length;
+await score(cases.shift()); // builds the precompiled header once
+await Promise.all(Array.from({ length: 6 }, async () => { while (cases.length) await score(cases.shift()); }));
+console.log(`${total} programs: ${hit} right, ${missed} missed, ${wrong} wrong, ${broken} broken`);
 await server.close();
 process.exit(wrong || broken ? 1 : 0);

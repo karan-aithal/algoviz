@@ -1,4 +1,4 @@
-// expect: 
+// expect: prim
 #include <bits/stdc++.h>
 using namespace std;
 int main() {

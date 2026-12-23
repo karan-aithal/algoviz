@@ -1,4 +1,4 @@
-// expect: 
+// expect: bellman-ford
 #include <bits/stdc++.h>
 using namespace std;
 int main() {

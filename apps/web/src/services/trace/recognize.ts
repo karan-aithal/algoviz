@@ -38,6 +38,147 @@ function sequence(s: Shape | undefined): Item[] | undefined {
 }
 const number = (s: Shape | undefined) => (s?.kind === "scalar" && typeof s.value === "number" ? s.value : undefined);
 
+const numbers = (s: Shape | undefined) =>
+  s?.kind === "seq" && !s.as && s.items.length >= 3 && s.items.every((v) => typeof v === "number") ? (s.items as number[]) : undefined;
+
+/** Arrays with a cost per node: unreachable at first, then only falling. */
+function nodeCosts(shots: Snapshot[], names: string[]): string[] {
+  return names.filter((name) => {
+    const all = distinct(shots.map(({ vars }) => numbers(vars.get(name))).filter((a) => a !== undefined));
+    // where most cells are out of reach; the last such state, because an
+    // uninitialised array passes through others first (cell 0 may be unused)
+    const far = all.map((a) => { const top = Math.max(...a); return top >= 1000 ? a.filter((v) => v === top).length : 0; });
+    const most = Math.max(0, ...far);
+    const start = most >= Math.max(2, (all[0]?.length ?? 0) - 2) ? far.lastIndexOf(most) : -1;
+    const run = all.slice(start);
+    return start >= 0 && run.length >= 3 && run.every((a, i) => i === 0 || (a.length === run[0].length && a.every((v, j) => v <= run[i - 1][j])));
+  });
+}
+
+const escape = (names: string[]) => names.map((n) => n.replace(/\$/g, "\\$")).join("|");
+
+/**
+ * Nodes settled one at a time, cheapest first: Dijkstra (`path`) or Prim. The
+ * run shows the order; the two differ only in what a new cost is made of.
+ */
+function cheapestFirst(code: string, shots: Snapshot[], names: string[], costs: string[]): { path: boolean; cost?: string; by?: string; lines: number[] } | null {
+  // nodes marked one at a time, by flag or by joining a set
+  const marked = (s: Shape | undefined): number[] | undefined => {
+    if (s?.kind === "set") return s.items.every((v) => typeof v === "number") ? (s.items as number[]) : undefined;
+    const flags = numbers(s);
+    return flags?.every((v) => v === 0 || v === 1) ? flags.flatMap((v, i) => (v ? [i] : [])) : undefined;
+  };
+  const marks = names.filter((n) => shots.some(({ vars }) => marked(vars.get(n))?.length === 0));
+  const heaps = names.filter((n) => shots.some(({ vars }) => { const s = vars.get(n); return s?.kind === "seq" && s.as === "heap"; }));
+
+  /** Nodes in the order `mark` took them, with the snapshot of each. */
+  const taken = (mark: string) => {
+    let before: number[] = [];
+    return shots.flatMap((shot) => {
+      const now = marked(shot.vars.get(mark));
+      if (!now) return [];
+      const fresh = now.filter((v) => !before.includes(v));
+      const open = before;
+      before = now;
+      return fresh.length === 1 ? [{ node: fresh[0], shot, open }] : [];
+    });
+  };
+  /** What left the heap, as the numbers in it, with the snapshot of each. */
+  const popped = (heap: string) => {
+    let before: Item[] = [];
+    return shots.flatMap((shot) => {
+      const s = shot.vars.get(heap);
+      if (s?.kind !== "seq") return [];
+      const gone = before.length > s.items.length ? before.filter((v) => !s.items.includes(v)) : [];
+      before = s.items;
+      return gone.length ? [{ shot, parts: (String(gone[0]).match(/-?\d+/g) ?? []).map(Number) }] : [];
+    });
+  };
+
+  const flat = code.replace(/\[[^[\]]*\]/g, "").replace(/\[[^[\]]*\]/g, "");
+  /** Is a new cost built from the cost so far? undefined = cannot tell. */
+  const isPath = (heap: string | undefined, cost: string | undefined): boolean | undefined => {
+    const soFar = new Set<string>();
+    if (heap) {
+      const from = new RegExp(`(?:\\[([^\\]]+)\\]|\\btie\\s*\\(([^)]+)\\)|\\b(\\w+))\\s*=\\s*-?\\s*${heap}\\s*\\.\\s*top\\b`, "g");
+      for (const m of code.matchAll(from)) (m[1] ?? m[2] ?? m[3]).split(",").forEach((n) => soFar.add(n.trim()));
+      for (const n of [...soFar]) {
+        for (const m of code.matchAll(new RegExp(`\\b(\\w+)\\s*=\\s*-?\\s*${n}\\s*\\.`, "g"))) soFar.add(m[1]);
+      }
+    }
+    const all = [...soFar, ...(cost ? [cost] : [])];
+    if (!all.length) return undefined;
+    const into = [
+      ...(cost ? [...flat.matchAll(new RegExp(`\\b${cost}\\s*=(?!=)([^;]*);`, "g"))].map((m) => m[1]) : []),
+      ...(heap ? [...flat.matchAll(new RegExp(`\\b${heap}\\s*\\.\\s*(?:push|emplace)\\s*\\(([^;]*)\\)\\s*;`, "g"))].map((m) => m[1]) : []),
+    ];
+    // look through one temporary: `int next = d + w; heap.push({next, v})`
+    const through = into.flatMap((e) => [e, ...[...e.matchAll(/\b[A-Za-z_]\w*\b/g)].filter(([n]) => !all.includes(n))
+      .flatMap(([n]) => [...flat.matchAll(new RegExp(`\\b${n}\\s*=(?!=)([^;]*);`, "g"))].map((m) => m[1]))]);
+    const any = `(?:${escape(all)})(?:(?:\\.|->)\\w+)*`;
+    if (through.some((e) => new RegExp(`\\b${any}\\s*\\+(?!\\+)|\\+\\s*${any}\\b`).test(e))) return true;
+    // the cost so far goes in some other way, such as max(): neither of the two
+    const other = [...soFar];
+    if (other.length && through.some((e) => new RegExp(`\\b(?:${escape(other)})\\b`).test(e))) return undefined;
+    return through.length ? false : undefined;
+  };
+  const answer = (heap: string | undefined, cost: string | undefined, mark: string | undefined) => {
+    const path = isPath(heap, cost);
+    if (path === undefined) return null;
+    const by = heap ?? cost;
+    const used = new RegExp(`\\b(${escape([heap, cost, mark].filter((n) => n !== undefined))})\\b\\s*(\\[[^\\]]*\\]\\s*=[^=]|\\.\\s*(push|emplace|pop|insert)\\b)`);
+    return { path, cost, by, lines: code.split("\n").flatMap((l, i) => (used.test(l) ? [i + 1] : [])).slice(0, 8) };
+  };
+
+  for (const heap of heaps) {
+    const out = popped(heap);
+    if (out.length < 3 || out.some(({ parts }) => parts.length < 2)) continue;
+    // every marked node had just left the heap
+    const mark = marks.find((m) => {
+      const order = taken(m).filter(({ shot }) => shots.indexOf(shot) >= shots.indexOf(out[0].shot));
+      return order.length >= 3 && order.every(({ node, shot }) =>
+        out.findLast((o) => shots.indexOf(o.shot) <= shots.indexOf(shot))?.parts.includes(node));
+    });
+    // or the heap holds each node with its cost
+    const cost = costs.find((c) => out.filter(({ parts, shot }) => {
+      const now = numbers(shot.vars.get(c));
+      return now && parts.some((p, i) => parts.some((q, j) => i !== j && now[q] === Math.abs(p)));
+    }).length >= 3);
+    const result = mark || cost ? answer(heap, cost, mark) : null;
+    if (result) return result;
+  }
+  // no heap: each marked node was the cheapest one left
+  for (const cost of costs) {
+    const mark = marks.find((m) => {
+      const order = taken(m);
+      const ever = new Set(order.map(({ node }) => node)); // cell 0 may be unused
+      return order.length >= 3 && order.every(({ node, shot, open }) => {
+        const now = numbers(shot.vars.get(cost));
+        return now && now[node] === Math.min(...now.filter((_, i) => ever.has(i) && !open.includes(i)));
+      });
+    });
+    const result = mark ? answer(undefined, cost, mark) : null;
+    if (result) return result;
+  }
+  return null;
+}
+
+const KINDS: Partial<Record<Shape["kind"], string>> = { seq: "array", matrix: "grid or adjacency list", map: "map", set: "set" };
+
+/** The data structures a run used, for when no rule names the algorithm. */
+export function structures(shots: Snapshot[]): string[] {
+  const used = new Set<string>();
+  for (const { vars, nodes, fns } of shots) {
+    for (const [name, s] of vars) {
+      const kind = s.kind === "seq" ? (s.as ?? KINDS.seq) : KINDS[s.kind];
+      if (kind) used.add(`${kind} ${name}`);
+    }
+    for (const n of Object.values(nodes)) used.add(n.tree ? "tree" : "linked nodes");
+    if (new Set(fns).size < fns.length) used.add("recursion");
+  }
+  return [...used];
+}
+
 export function recognize(code: string, shots: Snapshot[]): Finding[] {
   const lines = code.split("\n");
   const found: Finding[] = [];
@@ -69,27 +210,39 @@ export function recognize(code: string, shots: Snapshot[]): Finding[] {
     const last = all.at(-1);
     if (!first || !last || first.length < 4 || all.length < 3 || !first.every((v) => typeof v === "number")) continue;
     const order = (a: Item[]) => [...a].sort((x, y) => Number(x) - Number(y));
+    if (new Set(first).size < 3) continue; // two values: a partition
     // a library sort gets there in one step and is not an algorithm of this code
     if (!rising(last as number[]) || rising(first as number[]) || !same(order(first), last)) continue;
     // exchanges, seen between states that hold the original values
     const whole = all.filter((a) => a.length === first.length && same(order(a), last));
     const swaps: [number, number][] = [];
     let rotated = false; // three or more moved at once: a run being merged
+    let inserted = 0; // of those, one value moved left past the others
     for (let k = 1; k < whole.length; k++) {
       const changed = whole[k].flatMap((v, i) => (v === whole[k - 1][i] ? [] : [i]));
       if (changed.length === 2) swaps.push([changed[0], changed[1]]);
-      if (changed.length > 2) rotated = true;
+      if (changed.length > 2) {
+        rotated = true;
+        const [from, to] = [changed[0], changed.at(-1)!];
+        if (whole[k][from] === whole[k - 1][to] && changed.slice(1).every((i) => whole[k][i] === whole[k - 1][i - 1])) inserted++;
+      }
     }
     const adjacent = swaps.length > 0 && swaps.every(([a, b]) => b === a + 1);
     let kind = "Sorting";
+    // a heap hands its top to the end, then to the cell before it, and so on
+    const tops = swaps.filter(([a]) => a === 0).map(([, b]) => b);
+    let end = first.length - 1;
+    for (const b of tops) if (b === end) end--;
     // an exchange through a temporary breaks the set of values for one state
     // only; merging keeps it broken for longer
     const merging = all.some((a, k) => k > 0 && !same(order(a), last) && !same(order(all[k - 1]), last));
-    if (recursive) {
+    if (end <= 1 && first.length >= 5) kind = "Heap sort";
+    else if (recursive) {
       // partitioning exchanges cells that are apart; if it never does, say less
       if (merging || rotated || !swaps.length) kind = "Merge sort";
       else if (swaps.some(([a, b]) => b > a + 1)) kind = "Quick sort";
     }
+    else if (inserted) kind = "Insertion sort";
     else if (adjacent && swaps.length > 1) {
       // bubble sort moves right within a pass, insertion sort walks left
       const left = swaps.filter(([a], k) => k > 0 && a === swaps[k - 1][0] - 1).length;
@@ -117,16 +270,13 @@ export function recognize(code: string, shots: Snapshot[]): Finding[] {
         for (const hi of scalars) {
           if (halving.length || lo === hi || lo === mid || hi === mid) continue;
           const seen: [number, number, number][] = [];
-          let previous: number | undefined;
           let wrong = false;
-          for (const { vars } of shots) {
-            const [l, h, m] = [number(vars.get(lo)), number(vars.get(hi)), number(vars.get(mid))];
-            if (m === undefined) { previous = undefined; continue; }
-            if (m !== previous && l !== undefined && h !== undefined) {
-              if (Math.abs(m - (l + h) / 2) > 0.5 || h < l) wrong = true;
-              else seen.push([l, h, m]);
-            }
-            previous = m;
+          for (let k = 1; k < shots.length && !wrong; k++) {
+            if (!new RegExp(`\\b${mid}\\s*=[^=]`).test(lines[shots[k - 1].line - 1] ?? "")) continue;
+            const [l, h, m] = [lo, hi, mid].map((n) => number(shots[k].vars.get(n)));
+            if (l === undefined || h === undefined || m === undefined) continue;
+            if (Math.abs(m - (l + h) / 2) > 0.5 || h < l) wrong = true;
+            else seen.push([l, h, m]);
           }
           const widths = seen.map(([l, h]) => h - l);
           if (wrong || seen.length < 2 || !falling(widths) || widths[0] === widths.at(-1)) continue;
@@ -137,29 +287,188 @@ export function recognize(code: string, shots: Snapshot[]): Finding[] {
     }
   }
 
-  // two indexes over one unchanged sequence
+  // one pointer moves twice as fast as the other
+  const fast = code.match(/\b(\w+)\s*=\s*(?:\1\s*->\s*(\w+)\s*->\s*\2|(\w+)\s*\[\s*\3\s*\[\s*\1\s*\]\s*\])\s*;/);
+  if (fast) {
+    const step = fast[2] ? `\\b(?!${fast[1]}\\b)(\\w+)\\s*=\\s*\\1\\s*->\\s*${fast[2]}\\s*;` : `\\b(?!${fast[1]}\\b)(\\w+)\\s*=\\s*${fast[3]}\\s*\\[\\s*\\1\\s*\\]\\s*;`;
+    const slow = code.match(new RegExp(step));
+    const at = [...linesWith(new RegExp(`\\b${fast[1]}\\s*=\\s*${fast[2] ? `${fast[1]}\\s*->` : `${fast[3]}\\s*\\[\\s*${fast[3]}`}`)), ...(slow ? linesWith(new RegExp(step)) : [])];
+    if (slow && shots.filter((s) => at.includes(s.line)).length >= 3) {
+      add({ id: "fast-slow", name: "Fast and slow pointers", why: `\`${fast[1]}\` moves two steps for each step of \`${slow[1]}\``, lines: at, variables: [slow[1], fast[1]] });
+    }
+  }
+
+  // two indexes, in every state they were in together
+  const together = (p: string, q: string) => distinct(shots.flatMap(({ vars }) => {
+    const a = number(vars.get(p));
+    const b = number(vars.get(q));
+    return a === undefined || b === undefined ? [] : [[a, b] as [number, number]];
+  }));
+  const moves = (a: number[]) => new Set(a).size;
   for (const [array, indexes] of indexed) {
     const values = distinct(states(array).flatMap((s) => sequence(s) ? [sequence(s)!] : []));
-    if (sorted || values.length !== 1 || values[0].length < 3) continue;
-    for (const p of indexes) {
+    if (sorted || !values.length || values[0].length < 3) continue;
+    const n = values[0].length;
+    // the left edge of a window may show only in its length: `end - start + 1`
+    const edges = scalars.filter((p) => !indexes.has(p) && [...indexes].some((q) => new RegExp(`\\b${q}\\s*-\\s*${p}\\s*\\+\\s*1\\b`).test(code)));
+    for (const p of [...indexes, ...edges]) {
       for (const q of indexes) {
-        if (p === q || halving.includes(p) || halving.includes(q)) continue;
-        const pairs = distinct(shots.flatMap(({ vars }) => {
-          const a = number(vars.get(p));
-          const b = number(vars.get(q));
-          return a === undefined || b === undefined ? [] : [[a, b] as [number, number]];
-        }));
+        if (p === q || [p, q].some((v) => halving.includes(v) || found.some((f) => f.id === "fast-slow" && f.variables.includes(v)))) continue;
+        const pairs = together(p, q);
         if (pairs.length < 3) continue;
         const ps = pairs.map(([a]) => a);
         const qs = pairs.map(([, b]) => b);
-        const moves = (a: number[]) => new Set(a).size;
-        const n = values[0].length;
-        if (ps[0] === 0 && qs[0] === n - 1 && rising(ps) && falling(qs) && moves(ps) > 1 && moves(qs) > 1) {
-          add({ id: "two-pointers", name: "Two pointers", why: `\`${p}\` and \`${q}\` start at both ends of \`${array}\` and move inward`, lines: uses([p, q]), variables: [array, p, q], pointers: { left: p, right: q, window: false } });
-        } else if (ps[0] === 0 && qs[0] <= 1 && rising(ps) && rising(qs) && moves(ps) > 1 && moves(qs) > 2 &&
+
+        // inward: `p` up and `q` down until they meet, maybe more than once
+        const runs: [number, number][][] = [];
+        for (const pair of pairs) {
+          const last = runs.at(-1)?.at(-1);
+          if (last && pair[0] >= last[0] && pair[1] <= last[1]) runs.at(-1)!.push(pair);
+          else runs.push([pair]);
+        }
+        const compared = new RegExp(`\\b${p}\\s*(<=?|!=)\\s*${q}\\b|\\b${q}\\s*(>=?|!=)\\s*${p}\\b`).test(code);
+        const inward = compared && runs.some((run) => {
+          const [a0, b0] = run[0];
+          const [a, b] = run.at(-1)!;
+          const single = run.filter((v, i) => i > 0 && Math.abs(v[0] - run[i - 1][0]) <= 1 && Math.abs(v[1] - run[i - 1][1]) <= 1).length;
+          // a bound that jumps is a search, not a walk
+          if (a0 >= b0 || run.length < 3 || single < 0.7 * (run.length - 1)) return false;
+          return (a > a0 && b < b0) || (a0 === 0 && b0 === n - 1 && a === b);
+        });
+        if (inward) {
+          add({ id: "two-pointers", name: "Two pointers", why: `\`${p}\` and \`${q}\` start at both ends of a part of \`${array}\` and move inward`, lines: uses([p, q]), variables: [array, p, q], pointers: { left: p, right: q, window: false } });
+        } else if (values.length === 1 && ps[0] === 0 && qs[0] <= 1 && rising(ps) && rising(qs) && moves(ps) > 1 && moves(qs) > 2 &&
+            // not just the place of the best value so far
+            new RegExp(`\\b${p}\\s*\\+\\+|\\+\\+\\s*${p}\\b|\\b${q}\\s*-\\s*${p}\\b`).test(code) &&
             pairs.every(([a, b]) => a <= b + 1) && Math.max(...pairs.map(([a, b]) => b - a)) >= 2) {
           add({ id: "sliding-window", name: "Sliding window", why: `\`${p}\` and \`${q}\` bound a part of \`${array}\` that only moves forward`, lines: uses([p, q]), variables: [array, p, q], pointers: { left: p, right: q, window: true } });
+        } else if (values.length > 1 && rising(ps) && rising(qs) && moves(ps) > 1 && moves(qs) > 2 && pairs.every(([a, b]) => a <= b + 1)) {
+          // one index reads every cell, the other says where the next kept one goes
+          const cell = (v: string) => `${array}\\s*\\[\\s*(?:\\+\\+)?\\s*${v}\\s*(?:\\+\\+|\\+\\s*1)?\\s*\\]`;
+          const kept = linesWith(new RegExp(`${cell(p)}\\s*=(?!=).*${cell(q)}|swap\\s*\\(\\s*(${cell(p)}\\s*,\\s*${cell(q)}|${cell(q)}\\s*,\\s*${cell(p)})`));
+          if (kept.length) add({ id: "two-pointers", name: "Two pointers (read and write)", why: `\`${q}\` reads \`${array}\` while \`${p}\` marks where the next kept value goes`, lines: kept, variables: [array, p, q], pointers: { left: p, right: q, window: false } });
         }
+      }
+    }
+    // a window of fixed size: the value that falls out sits a fixed way back
+    for (const i of indexes) {
+      const back = linesWith(new RegExp(`\\b${array}\\s*\\[\\s*${i}\\s*-\\s*\\w+\\s*\\]`))
+        .filter((l) => new RegExp(`-=?\\s*${array}\\s*\\[\\s*${i}\\s*-`).test(lines[l - 1]));
+      if (back.length && values.length === 1 && shots.filter((s) => back.includes(s.line)).length >= 2) {
+        add({ id: "sliding-window", name: "Sliding window", why: `each step adds a value of \`${array}\` and drops the one that falls out`, lines: back, variables: [array, i] });
+      }
+    }
+  }
+  // one index each over two sequences, compared cell by cell
+  for (const [a, ofA] of indexed) {
+    for (const [b, ofB] of indexed) {
+      if (a === b || sorted) continue;
+      for (const p of ofA) {
+        for (const q of ofB) {
+          const test = linesWith(new RegExp(`\\b${a}\\s*\\[\\s*${p}\\s*\\]\\s*(<=?|>=?|==|!=)\\s*${b}\\s*\\[\\s*${q}\\s*\\]`));
+          if (p === q || !test.length) continue;
+          const pairs = together(p, q);
+          const [ps, qs] = [pairs.map(([x]) => x), pairs.map(([, y]) => y)];
+          if (moves(ps) < 3 || moves(qs) < 3 || !((rising(ps) && rising(qs)) || (falling(ps) && falling(qs)))) continue;
+          add({ id: "two-pointers", name: "Two pointers over two sequences", why: `\`${p}\` walks \`${a}\` and \`${q}\` walks \`${b}\`, one step at a time`, lines: test, variables: [a, p, b, q] });
+        }
+      }
+    }
+  }
+
+  // ── numbers ───────────────────────────────────────────────────────────────
+  const follows = (all: unknown[], wanted: unknown[]) => {
+    let k = 0;
+    for (const v of all) if (k < wanted.length && same(v, wanted[k])) k++;
+    return k === wanted.length;
+  };
+  // Kadane: a scalar holds, after each value, the best sum ending there
+  for (const array of names) {
+    const all = states(array).flatMap((s) => numbers(s) ? [numbers(s)!] : []);
+    const a = all.at(-1);
+    if (!a || a.length < 4 || !a.some((v) => v < 0) || !a.some((v) => v > 0)) continue;
+    const ending = a.reduce<number[]>((e, v, i) => [...e, i ? Math.max(v, e[i - 1] + v) : v], []);
+    const floored = a.reduce<number[]>((e, v, i) => [...e, Math.max(0, (i ? e[i - 1] : 0) + v)], []);
+    const plain = a.reduce<number[]>((e, v, i) => [...e, (i ? e[i - 1] : 0) + v], []);
+    for (const name of scalars) {
+      const held = states(name).map(number);
+      const wanted = [ending, floored].find((w) => !same(w, plain) && follows(held, distinct(w)));
+      const grows = linesWith(new RegExp(`\\b${name}\\s*\\+=|\\b${name}\\s*=(?!=).*(\\b${name}\\s*\\+(?!\\+)|\\+\\s*${name}\\b)`));
+      if (wanted && grows.length) {
+        add({ id: "kadane", name: "Kadane's maximum subarray", why: `\`${name}\` is the best sum ending at each value of \`${array}\`, dropped when it stops helping`, lines: grows, variables: [name, array] });
+      }
+    }
+  }
+  // sieve: what is left standing are the primes
+  for (const name of names) {
+    const all = states(name).flatMap((s) => numbers(s) ? [numbers(s)!] : []);
+    const last = all.at(-1);
+    if (!last || last.length < 9 || all.length < 4 || !last.every((v) => v === 0 || v === 1)) continue;
+    const prime = (v: number) => { for (let d = 2; d * d <= v; d++) if (v % d === 0) return false; return true; };
+    const flags = last.slice(2).map((v, i) => (v === 1) === prime(i + 2));
+    if (flags.every((v) => v) || flags.every((v) => !v)) {
+      add({ id: "sieve", name: "Sieve of Eratosthenes", why: `multiples are struck out of \`${name}\` until only primes are left`, lines: uses([name]), variables: [name] });
+    }
+  }
+  // Euclid: (a, b) becomes (b, a mod b) until nothing is left
+  if (code.includes("%")) {
+    for (const a of scalars) {
+      for (const b of scalars) {
+        if (a === b) continue;
+        const pairs = together(a, b);
+        const start = pairs.find(([x, y]) => x > 0 && y > 0);
+        if (!start) continue;
+        const chain = [start];
+        while (chain.at(-1)![1] !== 0) chain.push([chain.at(-1)![1], chain.at(-1)![0] % chain.at(-1)![1]]);
+        if (chain.length >= 4 && follows(pairs, chain)) {
+          add({ id: "gcd", name: "Euclid's greatest common divisor", why: `\`${a}\` and \`${b}\` become \`${b}\` and the remainder until it is 0`, lines: linesWith(/%/), variables: [a, b] });
+        }
+      }
+    }
+  }
+
+  // ── cheapest node first ───────────────────────────────────────────────────
+  const costs = nodeCosts(shots, names);
+  const holds = (as: string) => names.some((n) => states(n).some((s) => s.kind === "seq" && s.as === as));
+  const settled = cheapestFirst(code, shots, names, costs);
+  const about = settled ? [...new Set([settled.cost, settled.by].filter((n) => n !== undefined))] : [];
+  if (settled) {
+    const { path, by } = settled;
+    const order = `nodes are settled one at a time, always the cheapest${by ? ` in \`${by}\`` : ""}`;
+    add(path
+      ? { id: "dijkstra", name: "Dijkstra's shortest paths", why: `${order}, and a cost is the cost so far plus an edge`, lines: settled.lines, variables: about }
+      : { id: "prim", name: "Prim's minimum spanning tree", why: `${order}, and a cost is one edge, not a path`, lines: settled.lines, variables: about });
+  }
+
+  // every edge again and again, in any order: no node is ever settled
+  if (!settled && !holds("heap") && !holds("queue")) {
+    for (const cost of costs) {
+      const at = [...code.matchAll(new RegExp(`\\b${cost}\\s*\\[((?:[^\\[\\]]|\\[[^\\]]*\\])*)\\]`, "g"))].map((m) => m[1].trim());
+      const adds = linesWith(new RegExp(`\\b${cost}\\s*\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]\\s*\\+(?!\\+)`));
+      // a table reads a cell some way back (`i - coin`); an edge names both ends
+      if (new Set(at).size < 2 || at.some((i) => /[-+]/.test(i.replace(/\[[^\]]*\]/g, ""))) || shots.filter((s) => adds.includes(s.line)).length < 4) continue;
+      add({ id: "bellman-ford", name: "Bellman-Ford shortest paths", why: `every edge is tried in rounds, and \`${cost}\` only falls`, lines: adds, variables: [cost] });
+    }
+  }
+  // all pairs: is the way through a third node shorter?
+  const via = code.match(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*\[\s*(\w+)\s*\]\s*\+\s*\1\s*\[\s*\3\s*\]\s*\[\s*(\w+)\s*\]/);
+  if (via) {
+    const [, table, , mid, to] = via;
+    const at = linesWith(new RegExp(`\\b${table}\\b.*\\[\\s*${mid}\\s*\\]`));
+    const changes = (n: string) => distinct(shots.flatMap(({ vars }) => number(vars.get(n)) ?? [])).length;
+    // the node in between stays while all pairs are tried; in an interval table it moves fastest
+    if (changes(mid) >= 3 && changes(mid) * 2 < changes(to)) {
+      add({ id: "floyd-warshall", name: "Floyd-Warshall shortest paths", why: `each pair in \`${table}\` is tried through every other node`, lines: at, variables: [table] });
+    }
+  }
+  // Kahn: a node joins the queue when nothing points at it any more
+  if (holds("queue")) {
+    for (const name of names) {
+      const all = distinct(states(name).flatMap((s) => numbers(s) ? [numbers(s)!] : []));
+      const down = linesWith(new RegExp(`--\\s*${name}\\s*\\[|\\b${name}\\s*\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]\\s*(--|-=\\s*1\\b)`));
+      const high = Math.max(0, ...all.map((a) => a.reduce((x, y) => x + y, 0)));
+      if (down.length && high >= 3 && all.at(-1)!.every((v) => v === 0) && shots.filter((s) => down.includes(s.line)).length >= 3) {
+        add({ id: "topological-sort", name: "Topological sort", why: `\`${name}\` counts what each node still waits for; at 0 it joins the queue`, lines: down, variables: [name] });
       }
     }
   }
@@ -184,7 +493,8 @@ export function recognize(code: string, shots: Snapshot[]): Finding[] {
   if (!sorted && !found.some((f) => f.id === "prefix-sum")) {
     for (const name of names) {
       const first = states(name)[0];
-      if (first.kind !== "seq" && first.kind !== "matrix") continue;
+      if ((first.kind !== "seq" && first.kind !== "matrix") || costs.includes(name) && (settled || holds("queue") || found.some((f) => f.id === "bellman-ford"))) continue;
+      if (found.some((f) => f.id === "floyd-warshall" && f.variables.includes(name))) continue;
       const update = new RegExp(`\\b${name}\\s*((?:\\[[^\\]]*\\])+)\\s*(\\+=|-=|=(?!=))(.*)`);
       const writers = lines.flatMap((l, i) => {
         const m = l.match(update);
@@ -219,7 +529,7 @@ export function recognize(code: string, shots: Snapshot[]): Finding[] {
           add({ id: "monotonic-stack", name: "Monotonic stack", why: `\`${name}\` stays in order: larger or smaller values are popped before a push`, lines: uses([name]), variables: [name] });
         }
       }
-      if (first.as === "heap") {
+      if (first.as === "heap" && !settled) {
         const sizes = lists.map((l) => l.length);
         const top = Math.max(...sizes);
         const pops = sizes.flatMap((s, i) => (i > 0 && s < sizes[i - 1] ? [sizes[i - 1]] : []));
@@ -227,7 +537,7 @@ export function recognize(code: string, shots: Snapshot[]): Finding[] {
           add({ id: "top-k", name: "Top-K with a heap", why: `\`${name}\` is cut back to ${top - 1} items after each push`, lines: uses([name]), variables: [name] });
         }
       }
-      if (first.as === "queue" && grew >= 2 && shrank >= 2 && (hasGrid || hasTree || names.some((n) => /^(g|graph|adj\w*)$/i.test(n)))) {
+      if (first.as === "queue" && grew >= 2 && shrank >= 2 && (hasGrid || hasTree || costs.length > 0 || names.some((n) => /^(g|graph|adj\w*)$/i.test(n)))) {
         add({ id: "bfs", name: "Breadth-first search", why: `\`${name}\` hands out positions in the order they were found`, lines: uses([name]), variables: [name] });
       }
     }
@@ -255,7 +565,9 @@ export function recognize(code: string, shots: Snapshot[]): Finding[] {
       const bumps = first.kind === "map"
         ? linesWith(new RegExp(`(\\+\\+|--)\\s*${name}\\s*\\[|\\b${name}\\s*\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]\\s*(\\+\\+|--|[+-]=\\s*1\\b)`))
         : [];
-      const reached = all.some((s) => s.kind === "map" && s.pairs.reduce((sum, p) => sum + Number(p.value), 0) >= 3);
+      // yes and no are not counts, and one key raised once is not counting
+      const reached = all.some((s) => s.kind === "map" && s.pairs.reduce((sum, p) => sum + Number(p.value), 0) >= 3) &&
+        (bumps.length > 0 || all.some((s) => s.kind === "map" && s.pairs.some((p) => Number(p.value) > 1)));
       const bumped = shots.some((s) => bumps.includes(s.line));
       if (reached && (bumped || (counting && counted >= 1 && sizes.length >= 3))) {
         add({ id: "frequency", name: "Frequency counting", why: `\`${name}\` counts how often each key appears`, lines: uses([name]), variables: [name] });
@@ -266,24 +578,28 @@ export function recognize(code: string, shots: Snapshot[]): Finding[] {
   }
 
   // ── recursion ─────────────────────────────────────────────────────────────
-  if (recursive && (hasGrid || hasTree) && !found.some((f) => f.id === "sorting")) {
-    add({ id: "dfs", name: "Depth-first search", why: `the function calls itself across a ${hasTree ? "tree" : "grid"}`, lines: [], variables: [] });
-  }
   if (recursive && !sorted) {
     for (const name of names) {
-      // a list an outer call owns, grown and cut back again while recursing
-      const sizes = distinct(shots.flatMap(({ vars }) => {
+      // changed on the way in and changed back on the way out
+      const open: Shape[] = [];
+      let undone = 0;
+      let done = 0;
+      for (const { vars } of shots) {
         const s = vars.get(name);
-        return s?.kind === "seq" && !s.as ? [s.items.length] : s?.kind === "text" ? [s.value.length] : [];
-      }));
-      const ups = sizes.filter((s, i) => i > 0 && s === sizes[i - 1] + 1).length;
-      const downs = sizes.filter((s, i) => i > 0 && s === sizes[i - 1] - 1).length;
-      if (ups >= 3 && downs >= 3 && linesWith(new RegExp(`\\b${name}\\s*\\.\\s*(pop_back)\\s*\\(`)).length) {
-        add({ id: "backtracking", name: "Backtracking", why: `\`${name}\` is extended, explored, then undone`, lines: uses([name]), variables: [name] });
+        if (!s || !["seq", "matrix", "text", "set"].includes(s.kind) && typeof (s as { value?: unknown }).value !== "string") continue;
+        if (same(s, open.at(-1))) continue;
+        if (open.length > 1 && same(s, open.at(-2))) { open.pop(); undone++; } else { open.push(s); done++; }
+      }
+      const writes = linesWith(new RegExp(`\\b${name}\\s*(\\[[^\\]]*\\]\\s*)*(=[^=]|\\.\\s*(push_back|pop_back|emplace_back|insert|erase)\\b)|\\bswap\\s*\\(\\s*${name}\\s*\\[`));
+      if (undone >= 3 && done >= 3 && writes.length >= 2) {
+        add({ id: "backtracking", name: "Backtracking", why: `\`${name}\` is extended, explored, then undone`, lines: writes, variables: [name] });
       }
     }
   }
 
+  if (recursive && (hasGrid || hasTree) && !found.some((f) => f.id === "sorting" || (f.id === "backtracking" && !hasTree))) {
+    add({ id: "dfs", name: "Depth-first search", why: `the function calls itself across a ${hasTree ? "tree" : "grid or graph"}`, lines: [], variables: [] });
+  }
   // ── linked structures ─────────────────────────────────────────────────────
   const edges = (nodes: Record<string, TraceNode>) =>
     Object.entries(nodes).flatMap(([id, n]) => (n.tree ? [] : n.links.filter(([f]) => f === "next").map(([, to]) => `${id}>${to}`)));

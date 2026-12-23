@@ -1,4 +1,4 @@
-// expect: 
+// expect: kadane
 #include <bits/stdc++.h>
 using namespace std;
 int main() {
