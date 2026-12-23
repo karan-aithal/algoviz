@@ -501,8 +501,8 @@ export class CppCompilerService {
         viz:       op.viz,
       });
       // Store the array name in step metadata for UI display
-      (step as any).arrayName = result.primaryArray;
-      (step as any).allArrays = result.allArrays;
+      step.arrayName = result.primaryArray;
+      step.allArrays = result.allArrays;
       steps.push(step);
     }
 

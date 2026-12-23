@@ -282,7 +282,7 @@ let cloudLoaded = false;
 
 export const useFileStore = create<FileStoreState>()(
   persist(
-    (set, _get) => ({
+    (set) => ({
       files: BUILT_IN_FILES,
       folders: [],
       activeFileId: "builtin-bubble",

@@ -44,5 +44,5 @@ export function useFlip(containerRef: RefObject<HTMLElement | null>, dep: unknow
     }
 
     rectsRef.current = nextRects;
-  }, [dep]);
+  }, [containerRef, dep]);
 }

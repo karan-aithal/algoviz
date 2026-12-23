@@ -44,7 +44,6 @@ export function useResizable(
     dragState.current = null;
     dragging.current = false;
     window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerup", onPointerUp);
     onCommitRef.current?.(latest.current);
   }, [onPointerMove]);
 
@@ -56,7 +55,7 @@ export function useResizable(
       latest.current = startValue;
       setValue(startValue);
       window.addEventListener("pointermove", onPointerMove);
-      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointerup", onPointerUp, { once: true });
     },
     [value, opts.axis, onPointerMove, onPointerUp]
   );

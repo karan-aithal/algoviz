@@ -45,7 +45,7 @@ export function WorkspacesPage() {
     else setRows((data ?? []) as WorkspaceListRow[]);
   }, [userId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void (async () => { await load(); })(); }, [load]);
   const shown = userId ? rows : [];
 
   const create = async () => {

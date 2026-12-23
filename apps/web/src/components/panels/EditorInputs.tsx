@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import type { DetectedInput } from "../../services/CppCompilerService";
 import "../../styles/topbar_actions.scss";
 import "../../styles/editor_inputs.scss";
@@ -42,15 +42,11 @@ function MatrixInputField({ di, committedRows, onMatrixOverrideChange }: MatrixF
     rows.length > 0 ? rows.map(r => r.join(", ") || "-").join(";\n") : "";
 
   const [text, setText] = useState<string>(rowsToText(committedRows));
-  const prevRows = useRef(committedRows);
-
-  useEffect(() => {
-    if (prevRows.current !== committedRows) {
-      prevRows.current = committedRows;
-      const newText = rowsToText(committedRows);
-      if (newText !== text) setText(newText);
-    }
-  }, [committedRows, text]);
+  const [prevRows, setPrevRows] = useState(committedRows);
+  if (prevRows !== committedRows) {
+    setPrevRows(committedRows);
+    setText(rowsToText(committedRows));
+  }
 
   const parseAndCommit = (raw: string) => {
     const rows = parseMatrixText(raw);
@@ -100,14 +96,11 @@ interface StringFieldProps {
 
 function StringInputField({ di, committed, onStringOverrideChange }: StringFieldProps) {
   const [text, setText] = useState<string>(committed);
-  const prevCommitted = useRef(committed);
-
-  useEffect(() => {
-    if (prevCommitted.current !== committed) {
-      prevCommitted.current = committed;
-      if (committed !== text) setText(committed);
-    }
-  }, [committed, text]);
+  const [prevCommitted, setPrevCommitted] = useState(committed);
+  if (prevCommitted !== committed) {
+    setPrevCommitted(committed);
+    setText(committed);
+  }
 
   return (
     <div className="topbar-actions__detected-input" title={`String: ${di.name}`}>
@@ -142,26 +135,21 @@ interface FieldProps {
 function DetectedInputField({ di, committed, onOverrideChange }: FieldProps) {
   // initialise from committed values; empty string if none yet
   const [text, setText] = useState<string>(committed.length ? committed.join(", ") : "");
-  const prevCommitted = useRef(committed);
+  const [prevCommitted, setPrevCommitted] = useState(committed);
 
   // Sync text when committed values change externally (e.g. after re-compile)
-  useEffect(() => {
-    if (prevCommitted.current !== committed) {
-      prevCommitted.current = committed;
-      // Only override if the user hasn't typed anything yet, or if the parent
-      // pushed genuinely new data (different length/values)
-      const currentNums = text
-        .split(/[,\s]+/)
-        .map((s) => parseInt(s.trim(), 10))
-        .filter((n) => !isNaN(n));
-      const changed =
-        committed.length !== currentNums.length ||
-        committed.some((v, i) => v !== currentNums[i]);
-      if (committed.length > 0 && changed) {
-        setText(committed.join(", "));
-      }
-    }
-  }, [committed, text]);
+  if (prevCommitted !== committed) {
+    setPrevCommitted(committed);
+    // Only override if the parent pushed genuinely new data (different length/values)
+    const currentNums = text
+      .split(/[,\s]+/)
+      .map((n) => parseInt(n.trim(), 10))
+      .filter((n) => !isNaN(n));
+    const changed =
+      committed.length !== currentNums.length ||
+      committed.some((v, i) => v !== currentNums[i]);
+    if (committed.length > 0 && changed) setText(committed.join(", "));
+  }
 
   const parseAndCommit = (raw: string) => {
     const nums = raw

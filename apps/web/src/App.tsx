@@ -97,7 +97,9 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
   // Switching files invalidates the previous file's required-input UI (detected
   // vars/matrix shape are per-source-file) — clear it so a stale file's input
   // fields don't linger until the new file happens to share a var name.
-  useEffect(() => {
+  const [shownFileId, setShownFileId] = useState(activeFileId);
+  if (shownFileId !== activeFileId) {
+    setShownFileId(activeFileId);
     setDetectedInputs([]);
     setInputOverrides({});
     setMatrixOverrides({});
@@ -107,8 +109,9 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
     setIsCompiled(false);
     setCompileStatus("idle");
     setCompileErrors([]);
-    cancelRun();
-  }, [activeFileId, cancelRun]);
+    setBusy(false);
+  }
+  useEffect(() => { runId.current++; }, [activeFileId]);
 
   // Global playback shortcuts: ← → step, space play/pause, r restart
   useEffect(() => {
@@ -119,7 +122,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
       switch (e.key) {
         case "ArrowLeft":  e.preventDefault(); engineRef.prev(); break;
         case "ArrowRight": e.preventDefault(); engineRef.next(); break;
-        case " ":          e.preventDefault(); engineRef.isPlaying ? engineRef.pause() : engineRef.play(); break;
+        case " ":          e.preventDefault(); if (engineRef.isPlaying) engineRef.pause(); else engineRef.play(); break;
         case "r": case "R": e.preventDefault(); engineRef.restart(); break;
       }
     };
@@ -213,7 +216,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
       setCompileStatus("error");
       setIsCompiled(false);
     }
-  }, [activeFile, inputArrayRaw, inputOverrides, matrixOverrides, stringOverrides, setSteps, engineRef]);
+  }, [activeFile, inputArrayRaw, inputOverrides, matrixOverrides, stringOverrides, setSteps, engineRef, setSelectedAlgo]);
 
   // ── Run: always recompile with current inputs, then play ──────────────────
   // This ensures changed input values are picked up without a separate Compile click.

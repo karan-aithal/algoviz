@@ -572,7 +572,7 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
   const steps: Step[] = [];
   const push = (fields: Omit<Parameters<StepBuilder["build"]>[0], "collection" | "stats">) => {
     const step = builder.build({ ...fields, collection, stats });
-    (step as Step & { arrayName?: string }).arrayName = primary ?? undefined;
+    step.arrayName = primary ?? undefined;
     steps.push(step);
   };
 

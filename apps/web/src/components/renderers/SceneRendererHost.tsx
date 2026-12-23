@@ -443,7 +443,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const hashmapData = (variables.__hashmaps__ ?? {}) as Record<string, HashMapPair[]>;
 
   // Extract secondary arrays and call tree from interpreter metadata
-  const allArrays   = (step as any)?.allArrays as Record<string, ArrayEntry[]> | undefined;
+  const allArrays   = step?.allArrays;
   const callTree    = (variables.__callTree__ ?? []) as CallTreeNodeData[];
   const callPath    = (variables.__callPath__ ?? []) as string[];
   const namedArrays  = (variables.__namedArrays__  ?? []) as Array<{ name: string; values: number[]; as?: ContainerKind }>;
@@ -489,11 +489,11 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   // Primary-channel hints always target "array" by convention (see Task A4)
   const primaryHint = hintFor("array");
   const primaryMapPairs = primaryType === "hashmap"
-    ? (((step?.dsSnapshot as any)?.entries ?? []) as { id: string; value: { key: string; value: number } }[])
+    ? (((step?.dsSnapshot as unknown as { entries?: unknown } | undefined)?.entries ?? []) as { id: string; value: { key: string; value: number } }[])
         .map((e) => ({ key: e.value.key, value: e.value.value }))
     : [];
   const primarySetItems = primaryType === "hashset"
-    ? (((step?.dsSnapshot as any)?.entries ?? []) as { id: string; value: number }[])
+    ? (((step?.dsSnapshot as unknown as { entries?: unknown } | undefined)?.entries ?? []) as { id: string; value: number }[])
         .map((e) => ({ key: String(e.value), value: e.value }))
     : [];
 
@@ -592,14 +592,14 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
           <div className="scene-host__arrays-column">
             {entries.length > 0 && (
               <ArrayWidget
-                label={(step as any)?.arrayName as string || "array"}
+                label={step?.arrayName || "array"}
                 entries={entries}
                 highlights={highlights as { targetId: string; kind: string }[]}
                 pointers={pointers as { label: string; targetId: string }[]}
                 headerText={step?.viz?.headerText}
                 region={step?.viz?.regions?.find(
                   (r) => r.kind === "window" &&
-                    (r.target === ((step as any)?.arrayName ?? "array") || r.target === "array")
+                    (r.target === (step?.arrayName ?? "array") || r.target === "array")
                 )}
                 pointerRoles={step?.viz?.pointerRoles as Record<string, string> | undefined}
                 stepIndex={currentIndex}
@@ -608,24 +608,24 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
             {primaryType === "hashmap" && primaryMapPairs.length > 0 && (
               primaryHint?.kind === "freqmap" ? (
                 <FreqCardsWidget
-                  label={(step as any)?.arrayName as string || "map"}
+                  label={step?.arrayName || "map"}
                   counts={primaryMapPairs.map((p) => ({ key: String(p.key), value: p.value }))}
                 />
               ) : primaryHint?.kind === "set" ? (
                 <SetChipsWidget
-                  label={(step as any)?.arrayName as string || "map"}
+                  label={step?.arrayName || "map"}
                   items={primaryMapPairs.map((p) => ({ key: String(p.key), value: p.value }))}
                 />
               ) : (
                 <HashMapWidget
-                  label={(step as any)?.arrayName as string || "map"}
+                  label={step?.arrayName || "map"}
                   pairs={primaryMapPairs}
                 />
               )
             )}
             {primaryType === "hashset" && primarySetItems.length > 0 && (
               <SetChipsWidget
-                label={(step as any)?.arrayName as string || "set"}
+                label={step?.arrayName || "set"}
                 items={primarySetItems}
               />
             )}

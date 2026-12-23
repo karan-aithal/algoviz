@@ -37,4 +37,7 @@ export interface Step {
   readonly variables?: Record<string, unknown>;
   readonly callStack?: readonly CallStackFrame[];
   readonly viz?: VizHints;
+  /** Set by the step producers: name of the primary array, and any other arrays. */
+  arrayName?: string;
+  allArrays?: Record<string, { id: string; value: number }[]>;
 }
