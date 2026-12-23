@@ -62,6 +62,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
   const [pendingJumpLine, setPendingJumpLine] = useState<number | null>(null);
 
   const setSelectedAlgo = useAlgorithmStore((s) => s.setSelected);
+  const setFindings = useAlgorithmStore((s) => s.setFindings);
 
   // A public workspace you don't own is viewable and runnable, but not editable.
   // Outside a workspace route (no id loaded) editing is always allowed.
@@ -109,7 +110,10 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
     setCompileErrors([]);
     setBusy(false);
   }
-  useEffect(() => { runId.current++; }, [activeFileId]);
+  useEffect(() => {
+    runId.current++;
+    setFindings([]); // they belong to the previous file
+  }, [activeFileId, setFindings]);
 
   // Global playback shortcuts: ← → step, space play/pause, r restart
   useEffect(() => {
@@ -163,6 +167,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
 
     const detected = result.detectedInputs ?? [];
     setDetectedInputs(detected);
+    setFindings(result.findings ?? []);
     setHasArrayInput(result.hasArrayInput ?? true);
     const detectedNames = new Set(detected.map((di) => di.name));
     // Seed overrides for newly-detected vars not yet overridden (don't clobber
@@ -216,7 +221,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
       setCompileStatus("error");
       setIsCompiled(false);
     }
-  }, [activeFile, inputArrayRaw, inputOverrides, matrixOverrides, stringOverrides, setSteps, engineRef, setSelectedAlgo]);
+  }, [activeFile, inputArrayRaw, inputOverrides, matrixOverrides, stringOverrides, setSteps, engineRef, setSelectedAlgo, setFindings]);
 
   // ── Run: always recompile with current inputs, then play ──────────────────
   // This ensures changed input values are picked up without a separate Compile click.

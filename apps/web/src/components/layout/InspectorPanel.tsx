@@ -184,10 +184,24 @@ const DESCRIPTORS: Record<string, AlgoDescriptor> = {
   },
 };
 
+// detected names that have a written description above
+const DESCRIBED: Record<string, string> = {
+  "Bubble sort": "BubbleSort",
+  "Selection sort": "SelectionSort",
+  "Insertion sort": "InsertionSort",
+  "Quick sort": "QuickSort",
+  "Merge sort": "MergeSort",
+  "Binary search": "BinarySearch",
+  "Sliding window": "SlidingWindow",
+};
+
 export function InspectorPanel() {
   const selected = useAlgorithmStore((s) => s.selectedName);
-  // unknown names (your own functions) get no description, not another algorithm's
-  const descriptor = selected ? DESCRIPTORS[selected] : undefined;
+  const findings = useAlgorithmStore((s) => s.findings);
+  // what the run did counts for more than what the function is called; unknown
+  // names get no description, not another algorithm's
+  const key = findings.length ? DESCRIBED[findings[0].name] : selected;
+  const descriptor = key ? DESCRIPTORS[key] : undefined;
 
   return (
     <div className="inspector-panel">
@@ -196,11 +210,20 @@ export function InspectorPanel() {
         <section>
           <h3 className="inspector-panel__title">
             <span className="material-symbols-outlined">info</span>
-            {selected ?? "No algorithm"}
+            {findings.length ? `Detected: ${findings[0].name}` : (selected ?? "No algorithm")}
           </h3>
-          <p className="inspector-panel__description">
-            {descriptor?.description ?? (selected ? "No description for this function yet." : "Compile to see details.")}
-          </p>
+          {findings.map((f, i) => (
+            <p key={f.id} className="inspector-panel__description">
+              {i > 0 && <strong>Also: {f.name}. </strong>}
+              {f.why.replaceAll("`", "")}.
+              {f.lines.length > 0 && ` Line${f.lines.length > 1 ? "s" : ""} ${f.lines.join(", ")}.`}
+            </p>
+          ))}
+          {(descriptor || !findings.length) && (
+            <p className="inspector-panel__description">
+              {descriptor?.description ?? (selected ? "Not recognised." : "Compile to see details.")}
+            </p>
+          )}
         </section>
 
         {descriptor && (
