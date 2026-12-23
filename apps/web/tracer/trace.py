@@ -324,7 +324,18 @@ def main():
         elif state.returns:  # the entry function returns after the last record
             out.write(json.dumps({"line": 0, "stack": [], "globals": {}, "mem": {},
                                   "returns": state.returns}) + "\n")
+    flush_output(status == "done")
     print(f"TRACE status={status}")
+
+
+def flush_output(finished):
+    """Text still in the program's buffers is lost when gdb kills it."""
+    try:
+        if gdb.selected_inferior().pid:
+            # a finished program flushes on exit; a stopped one must not run on
+            gdb.execute("continue" if finished else "call (int)fflush(0)", to_string=True)
+    except gdb.error:
+        pass  # the program is too broken to flush; keep the trace
 
 
 main()

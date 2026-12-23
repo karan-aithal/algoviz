@@ -553,6 +553,15 @@ int main() {
 `);
 check("symlinked output is not followed", out.result.ok && out.result.outputLines.length === 0, JSON.stringify(out.result.outputLines).slice(0, 80));
 
+for (const [name, body] of [
+  ["newline", String.raw`cout << 7 << "\n";`],
+  ["no newline", "cout << 7;"],
+  ["printf", String.raw`printf("7\n");`],
+]) {
+  out = await run(`int main() {\n  ${body}\n}\n`);
+  check(`unflushed output: ${name}`, out.result.outputLines?.join() === "7", JSON.stringify(out.result.outputLines));
+}
+
 const request = (headers, remoteAddress = "127.0.0.1") => ({
   headers: { host: "localhost:5174", origin: "http://localhost:5174", "content-type": "application/json", ...headers },
   socket: { remoteAddress },

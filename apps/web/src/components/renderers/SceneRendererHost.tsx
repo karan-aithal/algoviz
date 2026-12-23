@@ -532,7 +532,8 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
 
   // ── Render ──────────────────────────────────────────────────────────────
   const hasContent = !!graph || graphs.length > 0 || entries.length > 0 ||Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrices.length > 0
-    || (primaryType === "hashmap" && primaryMapPairs.length > 0) || (primaryType === "hashset" && primarySetItems.length > 0);
+    || (primaryType === "hashmap" && primaryMapPairs.length > 0) || (primaryType === "hashset" && primarySetItems.length > 0)
+    || Object.keys(variables).length > 0;
 
   return (
     <div
