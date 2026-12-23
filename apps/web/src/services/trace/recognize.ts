@@ -250,7 +250,14 @@ export function recognize(code: string, shots: Snapshot[]): Finding[] {
         before = now;
       }
       const asked = linesWith(new RegExp(`\\b${name}\\s*\\.\\s*(count|find|contains)\\s*\\(`));
-      if (counting && counted >= 1 && sizes.length >= 3) {
+      // a loop written on one line is one step, so counting by one is never
+      // seen; then the line that does it is the evidence, once it has run
+      const bumps = first.kind === "map"
+        ? linesWith(new RegExp(`(\\+\\+|--)\\s*${name}\\s*\\[|\\b${name}\\s*\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]\\s*(\\+\\+|--|[+-]=\\s*1\\b)`))
+        : [];
+      const reached = all.some((s) => s.kind === "map" && s.pairs.reduce((sum, p) => sum + Number(p.value), 0) >= 3);
+      const bumped = shots.some((s) => bumps.includes(s.line));
+      if (reached && (bumped || (counting && counted >= 1 && sizes.length >= 3))) {
         add({ id: "frequency", name: "Frequency counting", why: `\`${name}\` counts how often each key appears`, lines: uses([name]), variables: [name] });
       } else if (asked.length && rising(sizes) && (sizes.at(-1) ?? 0) >= 1) {
         add({ id: "hash-lookup", name: first.kind === "set" ? "Hash set lookup" : "Hash map lookup", why: `\`${name}\` remembers what was seen and is asked before going on`, lines: asked, variables: [name] });
