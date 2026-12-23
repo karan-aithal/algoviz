@@ -80,13 +80,14 @@ export function VariablesPanel({ getFrameVariables }: VariablesPanelProps) {
                 </div>
                 {isArray ? (
                   <div className="variables-panel__chips">
+                    {/* the value is in the key: a changed item remounts and animates */}
                     {(value as unknown[]).map((v, i) => (
-                      <span key={i} className="variables-panel__chip">{formatValue(v)}</span>
+                      <span key={`${i}:${formatValue(v)}`} className="variables-panel__chip">{formatValue(v)}</span>
                     ))}
                   </div>
                 ) : (
                   <>
-                    <span className="variables-panel__value">{formatValue(value)}</span>
+                    <span key={formatValue(value)} className="variables-panel__value">{formatValue(value)}</span>
                     {typeof value === "number" && (
                       <Sparkline history={numericHistory(steps, currentIndex, name)} />
                     )}

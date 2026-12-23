@@ -288,15 +288,24 @@
 
 .auth {
   min-height: 100vh;
-  background:
-    linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)),
-    url("/auth-bg.webp") center / cover no-repeat;
+  background: url("/auth-bg.webp") center / cover no-repeat;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: $sp-lg;
+  position: relative;
+
+  // dark scrim, gradient fade to the bottom, blur and dim of the picture
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.8));
+    backdrop-filter: blur(4px);
+  }
 
   &__card {
+    position: relative; // above the scrim
     width: min(360px, 100%);
     background: $bg-1;
     border: 1px solid $color-border;

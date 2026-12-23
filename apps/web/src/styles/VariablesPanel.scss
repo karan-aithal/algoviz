@@ -99,4 +99,20 @@
     color: $fg-dim;
     font-size: $size-body-sm;
   }
+
+  // new variable slides in; changed value or list item flashes amber
+  &__tile { animation: variableEnter 200ms ease-out; }
+  &__value, &__chip { animation: variableChanged 500ms ease-out; }
+}
+
+@keyframes variableEnter {
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
+}
+
+@keyframes variableChanged {
+  from { color: $accent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .variables-panel * { animation: none !important; }
 }
