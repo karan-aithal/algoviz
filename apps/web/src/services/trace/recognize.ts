@@ -42,10 +42,14 @@ export const number = (s: Shape | undefined) => (s?.kind === "scalar" && typeof 
 export const numbers = (s: Shape | undefined) =>
   s?.kind === "seq" && !s.as && s.items.length >= 3 && s.items.every((v) => typeof v === "number") ? (s.items as number[]) : undefined;
 
+/** The numbers of a grid, row after row. */
+const gridNumbers = (s: Shape | undefined) =>
+  s?.kind === "matrix" && s.rows.flat().every((v) => typeof v === "number") ? (s.rows.flat() as number[]) : undefined;
+
 /** Arrays with a cost per node: unreachable at first, then only falling. */
-function nodeCosts(shots: Snapshot[], names: string[]): string[] {
+function nodeCosts(shots: Snapshot[], names: string[], read = numbers): string[] {
   return names.filter((name) => {
-    const all = distinct(shots.map(({ vars }) => numbers(vars.get(name))).filter((a) => a !== undefined));
+    const all = distinct(shots.map(({ vars }) => read(vars.get(name))).filter((a) => a !== undefined));
     // where most cells are out of reach; the last such state, because an
     // uninitialised array passes through others first (cell 0 may be unused)
     const far = all.map((a) => { const top = Math.max(...a); return top >= 1000 ? a.filter((v) => v === top).length : 0; });
@@ -70,7 +74,7 @@ const escape = (names: string[]) => names.map((n) => n.replace(/\$/g, "\\$")).jo
  * run shows the order; the two differ only in what a new cost is made of.
  * `path` is undefined when that cannot be told.
  */
-function cheapestFirst(code: string, shots: Snapshot[], names: string[], costs: string[]): { path: boolean | undefined; cost?: string; by?: string; lines: number[] } | null {
+function cheapestFirst(code: string, shots: Snapshot[], names: string[], costs: string[], grids: string[]): { path: boolean | undefined; cost?: string; by?: string; lines: number[] } | null {
   // nodes marked one at a time, by flag or by joining a set
   const marked = (s: Shape | undefined): number[] | undefined => {
     if (s?.kind === "set") return s.items.every((v) => typeof v === "number") ? (s.items as number[]) : undefined;
@@ -187,7 +191,7 @@ function cheapestFirst(code: string, shots: Snapshot[], names: string[], costs: 
     const last = cost && shots.findLast(({ vars }) => vars.has(cost))?.vars.get(cost);
     const graph = new Set(shots.flatMap(({ vars }) => [...vars]).filter(([n, v]) => n !== cost && n !== heap && ["seq", "matrix", "map"].includes(v.kind))
       .flatMap(([, v]) => JSON.stringify(v).match(/\d+/g) ?? []).map(Number));
-    return graph.size && numbers(last || undefined)?.some((v) => v > 0 && v < 1e9 && !graph.has(v)) ? undefined : false;
+    return graph.size && (numbers(last || undefined) ?? gridNumbers(last || undefined))?.some((v) => v > 0 && v < 1e9 && !graph.has(v)) ? undefined : false;
   };
   const answer = (heap: string | undefined, cost: string | undefined, mark: string | undefined) => {
     const path = isPath(heap, cost);
@@ -210,7 +214,17 @@ function cheapestFirst(code: string, shots: Snapshot[], names: string[], costs: 
       const now = numbers(shot.vars.get(c));
       return now && parts.some((p, i) => parts.some((q, j) => i !== j && now[q] === Math.abs(p)));
     }).length >= 3);
-    const result = mark || cost ? answer(heap, cost, mark) : null;
+    // on a grid: the item has the cost, and the row and column (or cell number) it is for
+    const grid = cost ? undefined : grids.find((c) => out.filter(({ parts, shot }) => {
+      const now = shot.vars.get(c);
+      if (now?.kind !== "matrix") return false;
+      return parts.some((p, i) => {
+        const at = parts.filter((_, j) => j !== i);
+        const value = at.length > 1 ? now.rows[at[0]]?.[at[1]] : now.rows.flat()[at[0]];
+        return value === Math.abs(p);
+      });
+    }).length >= Math.max(3, out.length / 2));
+    const result = mark || cost || grid ? answer(heap, cost ?? grid, mark) : null;
     if (result) return result;
   }
   // no heap: each marked node was the cheapest one left
@@ -525,7 +539,8 @@ export function recognize(code: string, seen: Snapshot[], output: string[] = [])
   // ── cheapest node first ───────────────────────────────────────────────────
   const costs = nodeCosts(shots, names);
   const holds = (as: string) => names.some((n) => states(n).some((s) => s.kind === "seq" && s.as === as));
-  const settled = cheapestFirst(code, shots, names, costs);
+  const gridCosts = nodeCosts(shots, names, gridNumbers);
+  const settled = cheapestFirst(code, shots, names, costs, gridCosts);
   const about = settled ? [...new Set([settled.cost, settled.by].filter((n) => n !== undefined))] : [];
   if (settled && settled.path !== undefined) {
     const { path, by } = settled;
@@ -588,7 +603,7 @@ export function recognize(code: string, seen: Snapshot[], output: string[] = [])
   if (!sorted && !found.some((f) => f.id === "prefix-sum")) {
     for (const name of names) {
       const first = states(name)[0];
-      if ((first.kind !== "seq" && first.kind !== "matrix") || costs.includes(name) && (settled || holds("queue") || found.some((f) => f.id === "bellman-ford"))) continue;
+      if ((first.kind !== "seq" && first.kind !== "matrix") || [...costs, ...gridCosts].includes(name) && (settled || holds("queue") || found.some((f) => f.id === "bellman-ford"))) continue;
       if (found.some((f) => f.id === "floyd-warshall" && f.variables.includes(name))) continue;
       const update = new RegExp(`\\b${name}\\s*((?:\\[[^\\]]*\\])+)\\s*(\\+=|-=|=(?!=))(.*)`);
       const writers = lines.flatMap((l, i) => {

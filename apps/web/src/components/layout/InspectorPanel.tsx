@@ -153,10 +153,10 @@ const DESCRIPTORS: Record<string, AlgoDescriptor> = {
     complexity: { best: "O(n)", average: "O(n)", worst: "O(n²)", space: "O(n)" },
     pseudocode: [
       { line: "for right = 0 to n-1" },
-      { line: "  while A[right] in window", highlight: true },
-      { line: "    remove A[left]; left++" },
       { line: "  add A[right] to window" },
-      { line: "  best = max(best, right - left + 1)" },
+      { line: "  while window breaks the rule", highlight: true },
+      { line: "    drop its oldest item" },
+      { line: "  update the answer from window" },
     ],
   },
   BinarySearch: {

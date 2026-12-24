@@ -32,6 +32,10 @@ const ROLE_CLASS: Record<string, string> = {
 
 const isIndexLabel = (label: string) => /^\[\d+\]$/.test(label);
 
+/** Pixels a cell needs so its longest word, such as 1000000000, stays inside; text with spaces wraps after 16 letters. */
+const cellWidth = (values: unknown[]) =>
+  18 + 7.5 * Math.max(0, ...values.map(String).map((v) => Math.max(Math.min(16, v.length), ...v.split(/\s+/).map((w) => Math.min(22, w.length)))));
+
 // ── Array renderer ─────────────────────────────────────────────────────────
 
 function ArrayWidget({
@@ -54,7 +58,10 @@ function ArrayWidget({
   useFlip(chipsRowRef, stepIndex);
   useFlip(valuesRowRef, stepIndex);
   return (
-    <div className="scene-host__array-widget">
+    <div
+      className="scene-host__array-widget"
+      style={{ "--array-cell": `${Math.max(40, cellWidth(entries.map((e) => e.value)))}px` } as React.CSSProperties}
+    >
       <div className="scene-host__array-label">
         {headerText ?? label.toUpperCase()}
       </div>
@@ -202,8 +209,8 @@ function MatrixWidget({
           className="scene-host__matrix-grid"
           style={{
             ...cssVars,
-            // Index gutters are one cell wide/tall, so an n×n matrix renders square
-            gridTemplateColumns: `repeat(${cols + 1}, var(--matrix-cell))`,
+            // Index gutters are one cell wide/tall, so an n×n matrix of short values renders square
+            gridTemplateColumns: `var(--matrix-cell) repeat(${cols}, ${Math.max(size, cellWidth(rows.flat()))}px)`,
             gridTemplateRows: `repeat(${rows.length + 1}, var(--matrix-cell))`,
           }}
         >
