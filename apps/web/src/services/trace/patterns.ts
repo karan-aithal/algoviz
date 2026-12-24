@@ -33,7 +33,7 @@ export const areBrackets = (items: Item[]) => items.length > 0 && ["([{<", ")]}>
   items.map(String).every((v) => side.includes(/^\d+$/.test(v) ? String.fromCharCode(Number(v)) : v.replace(/'/g, ""))));
 
 /** Rows of two numbers, from a grid or from a list of pairs. */
-function intervals(s: Shape | undefined): [number, number][] | undefined {
+export function intervals(s: Shape | undefined): [number, number][] | undefined {
   const rows = s?.kind === "matrix" ? s.rows.map((r) => r.map(Number)) : s?.kind === "seq" ? s.items.map(pairOf) : [];
   return rows.length && rows.every((r) => r.length === 2 && r[0] <= r[1]) ? (rows as [number, number][]) : undefined;
 }
@@ -64,7 +64,7 @@ export function handMade(code: string, shots: Snapshot[]): Snapshot[] {
     }
   }
   // a vector only ever touched at its end; one that is not read there is a list or a path
-  const lifo = new Set([...code.matchAll(/\bvector\s*<[^;=(]*>\s+(\w+)\s*;/g)].map((m) => m[1]).filter((v) => {
+  const lifo = new Set([...code.matchAll(/\bvector\s*<[^;=(]*>\s+(\w+)\s*[;={]/g)].map((m) => m[1]).filter((v) => {
     const used = [...code.matchAll(new RegExp(`\\b${v}\\b(?:\\s*\\.\\s*(\\w+))?`, "g"))].slice(1).map((m) => m[1]);
     return ["back", "pop_back", "push_back"].every((f) => used.includes(f)) && used.every((f) => /^(back|pop_back|push_back|emplace_back|empty|size)$/.test(f ?? ""));
   }));
@@ -171,7 +171,7 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
       votes.push(count);
       chosen.push(candidate);
     }
-    const voter = votes.includes(0) && scalars.find((n) => follows(states(n).map(number), distinct(votes)));
+    const voter = new Set(a).size < a.length && votes.includes(0) && scalars.find((n) => follows(states(n).map(number), distinct(votes)));
     const pick = voter && scalars.find((n) => n !== voter && follows(states(n).map(number), distinct(chosen)) && new RegExp(`\\b${n}\\s*=`).test(code));
     if (voter && pick && new RegExp(`\\b${voter}\\s*(--|-=\\s*1|\\+=.*\\?)|--\\s*${voter}\\b`).test(code)) {
       add({ id: "voting", name: "Boyer-Moore majority vote", why: `\`${voter}\` goes up for \`${pick}\` and down for anything else; at 0 a new candidate is taken`, lines: linesWith(new RegExp(`\\b(${voter}|${pick})\\s*(=[^=]|\\+\\+|--|\\+=|-=)|(\\+\\+|--)\\s*${voter}\\b`)), variables: [pick, voter, array] });
@@ -290,11 +290,22 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
 
   // ── remembered answers ────────────────────────────────────────────────────
   if (recursive) {
+    // functions that call themselves
+    const again = [...new Set(shots.flatMap(({ fns }) => fns.filter((f, i) => fns.indexOf(f) !== i)))].map((f) => f.replace(/\(.*/, "").split("::").at(-1)!);
     for (const name of names) {
       const kind = states(name)[0]?.kind;
       const cell = `\\b${name}\\s*(?:\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]\\s*)+`;
-      const reads = linesWith(new RegExp(`return\\s+${cell};`));
-      const writes = linesWith(new RegExp(`${cell}=(?!=).*\\(`));
+      const found = code.match(new RegExp(`\\b(\\w+)\\s*=\\s*${name}\\s*\\.\\s*find\\b`))?.[1];
+      const reads = linesWith(new RegExp(`return\\s+${cell};|return\\s+${name}\\s*\\.\\s*at\\b${found ? `|return\\s+${found}\\s*->\\s*second\\b` : ""}`));
+      // the answer may wait in a variable: `res = f(n - 1) + f(n - 2); memo[n] = res;`
+      const kept = [...code.matchAll(new RegExp(`\\b(\\w+)\\s*[-+*]?=(?!=)[^;]*\\b(?:${again.join("|") || "$^"})\\s*\\(`, "g"))].map((m) => m[1]);
+      const writes = linesWith(new RegExp(`${cell}=(?!=).*\\(|${cell}=\\s*(?:${kept.join("|") || "$^"})\\s*;`));
+      // or through a reference to its cell
+      const ref = code.match(new RegExp(`&\\s*(\\w+)\\s*=\\s*${cell};`))?.[1];
+      if (ref) {
+        reads.push(...linesWith(new RegExp(`return\\s+${ref}\\s*;`)));
+        writes.push(...linesWith(new RegExp(`(?:\\b|return\\s+)${ref}\\s*=(?!=)[^;]*\\b(?:${again.join("|") || "$^"})\\s*\\(`)));
+      }
       if ((kind === "seq" || kind === "map" || kind === "matrix") && reads.length && writes.length && states(name).length >= 3) {
         add({ id: "dp", name: "Dynamic programming (memoised)", why: `\`${name}\` remembers each answer, so no call is worked out twice`, lines: [...new Set([...reads, ...writes])], variables: [name] });
       }
@@ -318,6 +329,18 @@ export function spelledOut({ code, shots, together, linesWith, add }: Run) {
     if (moved(x) && moved(y) && ran(linesWith(new RegExp(`\\b${mid}\\s*=[^=]`)))) {
       const pairs = together(x, y);
       add({ id: "binary-search", name: "Binary search", why: pairs.length > 3 ? `\`${mid}\` halves the range between \`${x}\` and \`${y}\`` : `${short} halves the range between \`${x}\` and \`${y}\``, lines: linesWith(new RegExp(`\\b${mid}\\b`)).slice(0, 8), variables: [x, y, mid] });
+    }
+  }
+  // the range as a start and a length that halves
+  const span = !middle && code.match(/\b(\w+)\s*=\s*(\w+)\s*(?:\/\s*2|>>\s*1)\s*;/);
+  if (span) {
+    const [, half, count] = span;
+    const from = code.match(new RegExp(`\\b(\\w+)\\s*(?:\\+=\\s*${half}|=\\s*\\w+\\s*\\+\\s*(?:1\\b|${half}))`))?.[1];
+    const sizes = distinct(shots.flatMap(({ vars }) => number(vars.get(count)) ?? []));
+    const cut = new RegExp(`\\b${count}\\s*(?:=\\s*${half}\\b|-=\\s*${half}\\b|=\\s*${count}\\s*-\\s*${half}\\b)`);
+    const probe = new RegExp(`=\\s*\\w+\\s*\\+\\s*${half}\\s*;|\\[\\s*\\w+\\s*\\+\\s*${half}\\s*(?:-\\s*1\\s*)?\\]`);
+    if (from && cut.test(code) && probe.test(code) && sizes.length >= 3 && falling(sizes)) {
+      add({ id: "binary-search", name: "Binary search", why: `\`${count}\`, the length of the range still searched, halves each time`, lines: [...new Set([...linesWith(cut), ...linesWith(probe)])], variables: [from, count, half] });
     }
   }
   const loop = !middle && code.match(/\bwhile\s*\(\s*(\w+)\s*<=?\s*(\w+)\b/);
@@ -391,9 +414,11 @@ export function sortKind(code: string, shots: Snapshot[], names: string[], first
       values.every((v) => v - low >= 0 && v - low < c.length) && c.every((v, i) => v === tally(i + low)));
   }));
   if (counts) return "Counting sort";
-  for (const m of code.matchAll(/\[\s*\w+\s*-\s*(\w+)\s*\]/g)) {
+  for (const m of code.matchAll(/\[\s*\w+\s*[-+]\s*(\w+)\s*\]/g)) {
     const gaps = distinct(shots.flatMap(({ vars }) => number(vars.get(m[1])) ?? []));
-    if (gaps.length >= 2 && gaps[0] > 1 && gaps.includes(1) && falling(gaps)) return "Shell sort";
+    // a shell sort walks back by the gap, a comb sort only swaps once over it
+    const back = new RegExp(`-=?\\s*${m[1]}\\b`).test(code.replace(new RegExp(`(size\\s*\\(\\s*\\)|<[^;]*)\\s*-\\s*${m[1]}\\b`, "g"), ""));
+    if (gaps.length >= 2 && gaps[0] > 1 && gaps.includes(1) && falling(gaps)) return back ? "Shell sort" : "Comb sort";
   }
   return undefined;
 }

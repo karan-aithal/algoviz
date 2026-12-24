@@ -61,7 +61,7 @@ async function score({ name, source, expect, allow }) {
 }
 const total = cases.length;
 await score(cases.shift()); // builds the precompiled header once
-await Promise.all(Array.from({ length: 6 }, async () => { while (cases.length) await score(cases.shift()); }));
+await Promise.all(Array.from({ length: 10 }, async () => { while (cases.length) await score(cases.shift()); }));
 console.log(`${total} programs: ${hit} right, ${missed} missed, ${wrong} wrong, ${broken} broken`);
 await server.close();
 process.exit(wrong || broken ? 1 : 0);
