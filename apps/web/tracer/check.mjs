@@ -642,6 +642,32 @@ int main() {
 `);
 check("class members are shown", out.result.steps?.some((s) => JSON.stringify(s).includes("kept") && JSON.stringify(s).includes("[4,5]") || JSON.stringify(s.payload ?? s).includes("4, 5")), failure(out));
 
+// ── Names and lambdas ────────────────────────────────────────────────────────
+out = await run(`#include <bits/stdc++.h>
+using namespace std;
+vector<string> path;
+int main() {
+  array<int, 3> fixed = {4, 5, 6};
+  function<void(int)> walk = [&](int left) {
+    if (!left) return;
+    path.push_back("x");
+    walk(left - 1);
+  };
+  walk(2);
+  vector<int> v = {3, 1, 2};
+  sort(v.begin(), v.end(), [](int a, int b) { return a < b; });
+  cout << path.size();
+}
+`);
+{
+  const text = JSON.stringify(out.trace.records);
+  check("a global of strings keeps its name", text.includes('"path":["x","x"]') && !text.includes("abi:cxx11"), failure(out));
+  check("std::array is a list", text.includes('"fixed":[4,5,6]'));
+  check("a lambda kept in std::function is stepped into", out.trace.records.filter((r) => r.line === 8).length === 2);
+  check("a lambda given to sort is not", !text.includes('"a":'));
+  check("std::function is not a variable", !text.includes('"walk":'));
+}
+
 // ── The model's guess, with the model faked ──────────────────────────────────
 const { explain } = await server.ssrLoadModule("/tracer/explain.ts");
 const realFetch = globalThis.fetch;

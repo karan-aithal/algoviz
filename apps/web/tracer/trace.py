@@ -114,6 +114,8 @@ def ser(val, depth=0, ranges=()):
                     return {"$as": AS.get(adapter.group(2), adapter.group(2)), "$items": items}
                 return {"$set": items} if SET_TYPE.match(t.tag or "") else items
             return ser(vis.to_string(), depth + 1, ranges)
+        if (t.tag or "").startswith("std::array<"):
+            return ser(val["_M_elems"], depth, ranges)
         if c in (gdb.TYPE_CODE_STRUCT, gdb.TYPE_CODE_UNION):
             return {f.name: ser(val[f], depth + 1, ranges) for f in t.fields()
                     if f.name and hasattr(f, "bitpos") and not f.artificial and not f.is_base_class}
@@ -168,7 +170,8 @@ def symbols(frame):
     block = frame.block()
     while block is not None:
         for s in block:
-            if (s.is_argument or s.is_variable) and s.name != "this" and not s.name.startswith("__"):
+            if (s.is_argument or s.is_variable) and s.name != "this" and not s.name.startswith("__") \
+                    and not str(s.type.strip_typedefs()).startswith("std::function<"):  # code, not a value
                 yield s
         if block.function is not None:
             break
@@ -315,6 +318,7 @@ def record(state, frames, end_of, out):
     follow(ranges)
     text = json.dumps({"line": stack[-1]["line"], "stack": stack, "globals": glob,
                        "mem": mem, "returns": state.returns, **({"heap": heap} if heap else {})}) + "\n"
+    text = text.replace("[abi:cxx11]", "")  # part of the symbol name of anything made of std::string
     state.returns.clear()
     state.written += len(text)
     out.write(text)
@@ -333,6 +337,13 @@ def main():
                             if isinstance(e, gdb.SignalEvent) else None)
     gdb.execute(f"tbreak {USER}:{os.environ['ENTRY']}", to_string=True)
     gdb.execute("run > stdout.txt < stdin.txt", to_string=True)
+
+    # `function<int(int)> f = [&](int x) {`: calls go through std::, which is
+    # skipped, so stop inside. Lambdas handed to the library stay skipped.
+    with open(USER, errors="replace") as source:
+        for at, text in enumerate(source, 1):
+            if re.search(r"\bfunction\s*<.*\w\s*=\s*\[", text):
+                gdb.Breakpoint(f"{USER}:{at}")
 
     state, end_of, n, status, last_line = State(), function_ends(), 0, "done", 0
     with open("trace.jsonl", "w") as out:
