@@ -1046,7 +1046,6 @@ export function recognize(code: string, seen: Snapshot[], output: string[] = [])
   morePatterns(run);
   techniques(run);
   if (!sorted) spelledOut(run);
-  // what many algorithms use along the way comes after what names the program
   const has = (...ids: string[]) => found.filter((f) => ids.includes(f.id)).flatMap((f) => f.variables);
   const tables = has("dp");
   // a more exact name for the same table, or a table that only serves it
@@ -1060,5 +1059,7 @@ export function recognize(code: string, seen: Snapshot[], output: string[] = [])
     if (f.id === "dfs" && !f.variables.length && !hasTree) return !has("union-find").length && (names.some((n) => states(n)[0]?.kind === "matrix" && !tables.includes(n)) || !found.some((g) => g.name === "Dynamic programming (memoised)"));
     return true;
   });
-  return said.sort((a, b) => Number(HELPERS.has(a.id)) - Number(HELPERS.has(b.id)));
+  // Huffman walks its tree and maximum flow searches for paths: the search is a part
+  const rank = (f: Finding) => (HELPERS.has(f.id) ? 2 : f.id === "bfs" || f.id === "dfs" ? 1 : 0);
+  return said.sort((a, b) => rank(a) - rank(b));
 }
