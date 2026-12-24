@@ -169,9 +169,10 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
 
     const detected = result.detectedInputs ?? [];
     setDetectedInputs(detected);
-    setFindings(result.findings ?? [], result.uses);
     // the tracer ran and no rule matched: ask the local model, without waiting
-    if (result.ok && result.findings?.length === 0) {
+    const ask = result.ok && result.findings?.length === 0;
+    setFindings(result.findings ?? [], result.uses, ask);
+    if (ask) {
       void fetchGuess(activeFile.content, result.uses ?? []).then((guess) => { if (id === runId.current) setGuess(guess); });
     }
     setHasArrayInput(result.hasArrayInput ?? true);

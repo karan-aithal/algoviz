@@ -11,9 +11,11 @@ interface AlgorithmStoreState {
   uses: readonly string[];
   /** a model's guess, only when no rule matched */
   guess: Guess | null;
+  /** the model has been asked and has not answered yet */
+  asking: boolean;
   setSelected(name: string): void;
   setGuess(guess: Guess | null): void;
-  setFindings(findings: readonly Finding[], uses?: readonly string[]): void;
+  setFindings(findings: readonly Finding[], uses?: readonly string[], asking?: boolean): void;
   setAvailable(names: readonly string[]): void;
 }
 
@@ -24,8 +26,10 @@ export const useAlgorithmStore = create<AlgorithmStoreState>((set) => ({
   setSelected: (selectedName) => set({ selectedName }),
   // a new result makes an old guess wrong
   uses: [],
-  setFindings: (findings, uses = []) => set({ findings, uses, guess: null }),
+  setFindings: (findings, uses = [], asking = false) => set({ findings, uses, asking, guess: null }),
   guess: null,
-  setGuess: (guess) => set({ guess }),
+  asking: false,
+  // an answer nobody waits for any more belongs to another file
+  setGuess: (guess) => set((s) => (s.asking ? { guess, asking: false } : s)),
   setAvailable: (availableNames) => set({ availableNames }),
 }));

@@ -199,6 +199,7 @@ export function InspectorPanel() {
   const selected = useAlgorithmStore((s) => s.selectedName);
   const findings = useAlgorithmStore((s) => s.findings);
   const guess = useAlgorithmStore((s) => s.guess);
+  const asking = useAlgorithmStore((s) => s.asking);
   const uses = useAlgorithmStore((s) => s.uses);
   // what the run did counts for more than what the function is called; unknown
   // names get no description, not another algorithm's
@@ -212,7 +213,7 @@ export function InspectorPanel() {
         <section>
           <h3 className="inspector-panel__title">
             <span className="material-symbols-outlined">info</span>
-            {findings.length ? `Detected: ${findings[0].name}` : guess ? `Guess: ${guess.name}` : (selected ?? "No algorithm")}
+            {findings.length ? `Detected: ${findings[0].name}` : guess ? `Guess: ${guess.name}` : asking ? "Asking local model…" : (selected ?? "No algorithm")}
           </h3>
           {findings.map((f, i) => (
             <p key={f.id} className="inspector-panel__description">

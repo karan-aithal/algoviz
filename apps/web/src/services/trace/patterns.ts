@@ -245,8 +245,9 @@ export function spelledOut({ code, shots, together, linesWith, add }: Run) {
   if (loop) {
     const [, p, q] = loop;
     const steps = [new RegExp(`\\b${p}\\s*\\+\\+|\\+\\+\\s*${p}\\b|\\b${p}\\s*\\+=\\s*1`), new RegExp(`\\b${q}\\s*--|--\\s*${q}\\b|\\b${q}\\s*-=\\s*1`)];
-    const array = code.match(new RegExp(`\\b(\\w+)\\s*\\[\\s*${p}\\s*\\]`))?.[1];
-    if (array && steps.every((s) => s.test(code)) && new RegExp(`\\b${array}\\s*\\[\\s*${q}\\s*\\]`).test(code) && ran(linesWith(new RegExp(`\\bwhile\\s*\\(\\s*${p}\\b`)))) {
+    // `grid[p][c]` is a row, not a value: two pointers walk one list
+    const array = code.match(new RegExp(`\\b(\\w+)\\s*\\[\\s*${p}\\s*\\](?!\\s*\\[)`))?.[1];
+    if (array && steps.every((s) => s.test(code)) && new RegExp(`\\b${array}\\s*\\[\\s*${q}\\s*\\](?!\\s*\\[)`).test(code) && ran(linesWith(new RegExp(`\\bwhile\\s*\\(\\s*${p}\\b`)))) {
       add({ id: "two-pointers", name: "Two pointers", why: `${short} moves \`${p}\` and \`${q}\` towards each other over \`${array}\``, lines: [...new Set(steps.flatMap(linesWith))], variables: [array, p, q] });
     }
   }
