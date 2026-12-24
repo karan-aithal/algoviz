@@ -682,6 +682,7 @@ int main() {
   check("a global of strings keeps its name", text.includes('"path":["x","x"]') && !text.includes("abi:cxx11"), failure(out));
   check("std::array is a list", text.includes('"fixed":[4,5,6]'));
   check("a lambda kept in std::function is stepped into", out.trace.records.filter((r) => r.line === 8).length === 2);
+  check("a lambda goes by its variable's name", text.includes('"fn":"walk"') && !text.includes("operator()"));
   check("a lambda given to sort is not", !text.includes('"a":'));
   check("std::function is not a variable", !text.includes('"walk":'));
 }

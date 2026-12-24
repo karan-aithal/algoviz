@@ -152,6 +152,31 @@ def function_ends():
     return end
 
 
+def first_line(frame):
+    """Where the frame's function starts; a lambda has no line of its own."""
+    function = frame.function()
+    if function is None:
+        return 0
+    if function.line:
+        return function.line
+    block = frame.block()
+    while block.function is None:
+        block = block.superblock
+    return gdb.find_pc_line(block.start).line
+
+
+def called(frame):
+    """The function's name; a lambda goes by the variable that holds it."""
+    name, first = frame.name(), first_line(frame)
+    if name and "operator()" in name and first:
+        with open(USER, errors="replace") as source:
+            line = next(itertools.islice(source, first - 1, None), "")
+        held = re.search(r"(\w+)\s*=\s*\[", line)
+        if held:
+            return held.group(1)
+    return name
+
+
 def is_user(frame):
     st = frame.find_sal().symtab
     return st is not None and os.path.basename(st.filename) == USER
@@ -225,8 +250,8 @@ class Ret(gdb.FinishBreakpoint):
 
 
 def closing_line(frame, end_of):
-    function = frame.function()
-    return end_of(function.line) if function is not None else 0
+    first = first_line(frame)
+    return end_of(first) if first else 0
 
 
 def entering(frame, end):
@@ -268,11 +293,11 @@ def record(state, frames, end_of, out):
     del state.seen[len(frames):]
     stack = []
     for d, f in enumerate(frames):
-        if d >= len(state.seen) or state.seen[d][0] != f.name():
+        if d >= len(state.seen) or state.seen[d][0] != called(f):
             del state.seen[d:]
-            state.seen.append([f.name(), set(), False, 0])
+            state.seen.append([called(f), set(), False, 0])
             try:
-                Ret(state, f, f.name())
+                Ret(state, f, called(f))
             except Exception:
                 pass  # outermost frame has no caller to finish into
         entry = state.seen[d]
@@ -297,7 +322,7 @@ def record(state, frames, end_of, out):
         for name, value in members(f, ranges).items():
             local.setdefault(name, value)
         entry[3] = line
-        stack.append({"fn": f.name(), "line": line, "args": args, "vars": local})
+        stack.append({"fn": called(f), "line": line, "args": args, "vars": local})
 
     # After the closing brace gdb revisits lines with locals already destroyed
     top = state.seen[len(frames) - 1]
