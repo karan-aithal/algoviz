@@ -149,7 +149,7 @@ const DESCRIPTORS: Record<string, AlgoDescriptor> = {
   },
   SlidingWindow: {
     description:
-      "Finds the longest stretch without repeated values by growing a window and shrinking it from the left on a repeat.",
+      "Moves a window along the sequence: new items enter on the right, old ones leave on the left, so nothing is counted again from the start.",
     complexity: { best: "O(n)", average: "O(n)", worst: "O(n²)", space: "O(n)" },
     pseudocode: [
       { line: "for right = 0 to n-1" },

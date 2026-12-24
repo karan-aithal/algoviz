@@ -68,8 +68,9 @@ const escape = (names: string[]) => names.map((n) => n.replace(/\$/g, "\\$")).jo
 /**
  * Nodes settled one at a time, cheapest first: Dijkstra (`path`) or Prim. The
  * run shows the order; the two differ only in what a new cost is made of.
+ * `path` is undefined when that cannot be told.
  */
-function cheapestFirst(code: string, shots: Snapshot[], names: string[], costs: string[]): { path: boolean; cost?: string; by?: string; lines: number[] } | null {
+function cheapestFirst(code: string, shots: Snapshot[], names: string[], costs: string[]): { path: boolean | undefined; cost?: string; by?: string; lines: number[] } | null {
   // nodes marked one at a time, by flag or by joining a set
   const marked = (s: Shape | undefined): number[] | undefined => {
     if (s?.kind === "set") return s.items.every((v) => typeof v === "number") ? (s.items as number[]) : undefined;
@@ -77,7 +78,7 @@ function cheapestFirst(code: string, shots: Snapshot[], names: string[], costs: 
     return flags?.every((v) => v === 0 || v === 1) ? flags.flatMap((v, i) => (v ? [i] : [])) : undefined;
   };
   const marks = names.filter((n) => shots.some(({ vars }) => marked(vars.get(n))?.length === 0));
-  const heaps = names.filter((n) => shots.some(({ vars }) => { const s = vars.get(n); return s?.kind === "seq" && s.as === "heap"; }));
+  const heaps = names.filter((n) => shots.some(({ vars }) => { const s = vars.get(n); return (s?.kind === "seq" && s.as === "heap") || s?.kind === "set"; }));
 
   /** Nodes in the order `mark` took them, with the snapshot of each. */
   const taken = (mark: string) => {
@@ -96,43 +97,100 @@ function cheapestFirst(code: string, shots: Snapshot[], names: string[], costs: 
     let before: Item[] = [];
     return shots.flatMap((shot) => {
       const s = shot.vars.get(heap);
-      if (s?.kind !== "seq") return [];
+      if (s?.kind !== "seq" && s?.kind !== "set") return [];
       const gone = before.length > s.items.length ? before.filter((v) => !s.items.includes(v)) : [];
+      // a set gives out its first item; another one that goes is only replaced
+      if (s.kind === "set" && gone[0] !== before[0]) gone.length = 0;
       before = s.items;
       return gone.length ? [{ shot, parts: (String(gone[0]).match(/-?\d+/g) ?? []).map(Number) }] : [];
     });
   };
 
-  const flat = code.replace(/\[[^[\]]*\]/g, "").replace(/\[[^[\]]*\]/g, "");
+  // `for (auto it : g[it.second])`: the inner `it` is another variable
+  let own = code.replace(/\/\/.*/g, "");
+  for (const m of [...own.matchAll(/\bfor\s*\([^;:()]*\b(\w+)\s*:(?!:)[^;{}]*?\)\s*(?=[{\w])/g)].reverse()) {
+    const from = m.index + m[0].length;
+    let end = from;
+    for (let depth = 0; end < own.length; end++) {
+      if (own[end] === "{") depth++;
+      if (own[end] === "}") depth--;
+      if (depth === 0 && "};".includes(own[end])) break;
+    }
+    own = own.slice(0, from) + own.slice(from, end).replace(new RegExp(`\\b${m[1]}\\b`, "g"), `${m[1]}_each`) + own.slice(end);
+  }
+  const isIndex = (name: string) => new RegExp(`\\[\\s*${name}\\s*\\]`).test(own);
+  // every `name = value` and `name += value`, without indexes
+  const flat = own
+    .replace(/(?:\bauto\s*&*\s*\[([^\]]+)\]|\btie\s*\(([^)]+)\))\s*=([^;]*);/g, (_, a, b, value) => (a ?? b).split(",").map((n: string) => `${n} =${value};`).join(" "))
+    .replace(/(\w\s+\w+)\s*\{([^{};]*)\}\s*;/g, "$1 = $2;")
+    .replace(/\[[^[\]]*\]/g, "").replace(/\[[^[\]]*\]/g, "");
+  /** Text up to the comma or bracket that ends it, and what follows a comma. */
+  const parts = (text: string): string[] => {
+    const out = [""];
+    let depth = 0;
+    for (const ch of text) {
+      if ("({".includes(ch)) depth++;
+      if (")}".includes(ch) && --depth < 0) break;
+      if (ch === "," && depth === 0) out.push("");
+      else out[out.length - 1] += ch;
+    }
+    return out;
+  };
+  const sets = [...flat.matchAll(/\b(\w+)\s*(\+?)=(?!=)(?=([^;]*);)/g)].map(([, to, plus, value]) => ({ to, plus, value: parts(value)[0] }));
+  // a parameter gets what each call passes
+  for (const [, fn, params] of flat.matchAll(/\b\w+[\s&*]+(\w+)\s*\(([^(){};]*)\)\s*(?:const\s*)?\{/g)) {
+    const to = params.split(",").map((q) => q.match(/(\w+)\s*$/)?.[1]);
+    for (const m of flat.matchAll(new RegExp(`\\b${fn}\\s*\\((?=([^;]*);)`, "g"))) {
+      const passed = parts(m[1]);
+      if (passed.length === to.length && !/\{/.test(m[1])) to.forEach((name, i) => { if (name && name !== passed[i].trim()) sets.push({ to: name, plus: "", value: passed[i] }); });
+    }
+  }
+  /** Names that hold a copy of what `start` matches. Node numbers are left out: they are used as an index. */
+  const copies = (start: string): string[] => {
+    const all: string[] = [];
+    for (let grew = true; grew;) {
+      const copy = new RegExp(`^[-*(\\s]*(?:${[start, ...all.map((n) => `${n}\\b`)].join("|")})`);
+      const more = sets.filter(({ to, plus, value }) => !plus && !all.includes(to) && copy.test(value) && !/[+]/.test(value) && !isIndex(to));
+      more.forEach(({ to }) => { if (!all.includes(to)) all.push(to); });
+      grew = more.length > 0;
+    }
+    return all;
+  };
   /** Is a new cost built from the cost so far? undefined = cannot tell. */
   const isPath = (heap: string | undefined, cost: string | undefined): boolean | undefined => {
-    const soFar = new Set<string>();
-    if (heap) {
-      const from = new RegExp(`(?:\\[([^\\]]+)\\]|\\btie\\s*\\(([^)]+)\\)|\\b(\\w+))\\s*=\\s*-?\\s*${heap}\\s*\\.\\s*top\\b`, "g");
-      for (const m of code.matchAll(from)) (m[1] ?? m[2] ?? m[3]).split(",").forEach((n) => soFar.add(n.trim()));
-      for (const n of [...soFar]) {
-        for (const m of code.matchAll(new RegExp(`\\b(\\w+)\\s*=\\s*-?\\s*${n}\\s*\\.`, "g"))) soFar.add(m[1]);
+    const out = copies(`\\w+\\s*\\.\\s*(?:top|begin)\\b`);
+    const soFar = [...out, ...(cost ? [cost, ...copies(`${cost}\\b`)] : [])];
+    if (!soFar.length) return undefined;
+    // what goes into the costs or the heap, also as `relax(cost[v], cost[u] + w)`
+    const into = [
+      ...sets.filter(({ to }) => to === cost).map(({ value }) => value),
+      ...(cost ? [...flat.matchAll(new RegExp(`\\b\\w+\\s*\\(\\s*${cost}\\s*,(?=([^;]*))`, "g"))].flatMap((m) => parts(m[1])) : []),
+      ...(heap ? [...flat.matchAll(new RegExp(`\\b${heap}\\s*\\.\\s*(?:push|emplace|insert)\\s*\\((?=([^;]*);)`, "g"))].flatMap((m) => parts(m[1])) : []),
+    ];
+    // and what goes into those, through any number of temporaries
+    const seen = new Set<string>();
+    const any = `\\b(?:${escape(soFar)})(?:(?:\\.|->)\\w+)*`;
+    for (let i = 0; i < into.length; i++) {
+      if (new RegExp(`${any}\\s*\\+(?!\\+)|\\+\\s*${any}\\b`).test(into[i])) return true;
+      for (const [n] of into[i].matchAll(/\b[A-Za-z_]\w*\b/g)) {
+        if (seen.has(n) || n === cost || isIndex(n)) continue;
+        seen.add(n);
+        const from = sets.filter(({ to }) => to === n);
+        if (soFar.includes(n) && from.some(({ plus }) => plus)) return true;
+        into.push(...from.map(({ value }) => value));
       }
     }
-    const all = [...soFar, ...(cost ? [cost] : [])];
-    if (!all.length) return undefined;
-    const into = [
-      ...(cost ? [...flat.matchAll(new RegExp(`\\b${cost}\\s*=(?!=)([^;]*);`, "g"))].map((m) => m[1]) : []),
-      ...(heap ? [...flat.matchAll(new RegExp(`\\b${heap}\\s*\\.\\s*(?:push|emplace)\\s*\\(([^;]*)\\)\\s*;`, "g"))].map((m) => m[1]) : []),
-    ];
-    // look through one temporary: `int next = d + w; heap.push({next, v})`
-    const through = into.flatMap((e) => [e, ...[...e.matchAll(/\b[A-Za-z_]\w*\b/g)].filter(([n]) => !all.includes(n))
-      .flatMap(([n]) => [...flat.matchAll(new RegExp(`\\b${n}\\s*=(?!=)([^;]*);`, "g"))].map((m) => m[1]))]);
-    const any = `(?:${escape(all)})(?:(?:\\.|->)\\w+)*`;
-    if (through.some((e) => new RegExp(`\\b${any}\\s*\\+(?!\\+)|\\+\\s*${any}\\b`).test(e))) return true;
     // the cost so far goes in some other way, such as max(): neither of the two
-    const other = [...soFar];
-    if (other.length && through.some((e) => new RegExp(`\\b(?:${escape(other)})\\b`).test(e))) return undefined;
-    return through.length ? false : undefined;
+    if (into.some((e) => new RegExp(`\\bmax\\s*\\([^;]*${any}`).test(e) || (out.length && new RegExp(`\\b(?:${escape(out)})\\b`).test(e)))) return undefined;
+    if (!into.length) return undefined;
+    // each cost of Prim is the weight of one edge, so the graph has that number
+    const last = cost && shots.findLast(({ vars }) => vars.has(cost))?.vars.get(cost);
+    const graph = new Set(shots.flatMap(({ vars }) => [...vars]).filter(([n, v]) => n !== cost && n !== heap && ["seq", "matrix", "map"].includes(v.kind))
+      .flatMap(([, v]) => JSON.stringify(v).match(/\d+/g) ?? []).map(Number));
+    return graph.size && numbers(last || undefined)?.some((v) => v > 0 && v < 1e9 && !graph.has(v)) ? undefined : false;
   };
   const answer = (heap: string | undefined, cost: string | undefined, mark: string | undefined) => {
     const path = isPath(heap, cost);
-    if (path === undefined) return null;
     const by = heap ?? cost;
     const used = new RegExp(`\\b(${escape([heap, cost, mark].filter((n) => n !== undefined))})\\b\\s*(\\[[^\\]]*\\]\\s*=[^=]|\\.\\s*(push|emplace|pop|insert)\\b)`);
     return { path, cost, by, lines: code.split("\n").flatMap((l, i) => (used.test(l) ? [i + 1] : [])).slice(0, 8) };
@@ -469,7 +527,7 @@ export function recognize(code: string, seen: Snapshot[], output: string[] = [])
   const holds = (as: string) => names.some((n) => states(n).some((s) => s.kind === "seq" && s.as === as));
   const settled = cheapestFirst(code, shots, names, costs);
   const about = settled ? [...new Set([settled.cost, settled.by].filter((n) => n !== undefined))] : [];
-  if (settled) {
+  if (settled && settled.path !== undefined) {
     const { path, by } = settled;
     const order = `nodes are settled one at a time, always the cheapest${by ? ` in \`${by}\`` : ""}`;
     add(path
