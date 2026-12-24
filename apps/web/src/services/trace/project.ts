@@ -375,7 +375,7 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     })),
     nodes: r.heap ?? {},
   }));
-  const findings = recognize(code, shots);
+  const findings = recognize(code, shots, trace.output);
   const profile = buildProfile(facts, parseAnnotations(source));
   // what was recognised decides which indexes are drawn as pointers
   const pair = findings.find((f) => f.pointers)?.pointers;

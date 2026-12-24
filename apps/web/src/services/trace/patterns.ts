@@ -6,6 +6,8 @@ import type { Shape } from "./project";
 
 export interface Run {
   code: string;
+  /** the words and numbers the program printed, in order */
+  printed: string[];
   shots: Snapshot[];
   names: string[];
   states(name: string): Shape[];
@@ -79,7 +81,7 @@ export function handMade(code: string, shots: Snapshot[]): Snapshot[] {
   });
 }
 
-export function morePatterns({ code, shots, names, states, linesWith, recursive, add }: Run) {
+export function morePatterns({ code, printed, shots, names, states, linesWith, recursive, add }: Run) {
   const ran = (at: number[], times = 1) => shots.filter((s) => at.includes(s.line)).length >= times;
   const scalars = names.filter((n) => number(states(n).at(-1)) !== undefined);
   const arrays = names.flatMap((name) => {
@@ -217,7 +219,29 @@ export function morePatterns({ code, shots, names, states, linesWith, recursive,
     }
   }
 
+  // a window over an array, with its best value kept at the front of a deque
+  const leaves = code.match(/\b(\w+)\s*\.\s*front\s*\(\s*\)(?:\s*\.\s*second)?\s*(?:==|<=?)\s*(\w+)\s*-\s*\w+|\b(\w+)\s*-\s*(\w+)\s*\.\s*front\s*\(\s*\)(?:\s*\.\s*second)?\s*(?:==|>=?)\s*\w+/);
+  if (leaves) {
+    const [d, i] = [leaves[1] ?? leaves[4], leaves[2] ?? leaves[3]];
+    const pops = (end: string) => linesWith(new RegExp(`\\b${d}\\s*\\.\\s*pop_${end}\\b`));
+    // the pops share a line with their loop, which leaves no step: look at what is held
+    const held = states(d).flatMap((s) => (s.kind === "seq" && s.as === "deque" ? [s.items] : []));
+    const cut = held.some((h, k) => k > 0 && held[k - 1].length > 0 && h.length <= held[k - 1].length);
+    if (pops("front").length && pops("back").length && cut && held.some((h) => h.length >= 2)) {
+      add({ id: "sliding-window", name: "Sliding window", why: `\`${d}\` drops positions that fall out of the window ending at \`${i}\`, and its front is the best one left`, lines: [...pops("front"), ...pops("back")], variables: [d, i] });
+    }
+  }
+
   // ── grids and sorted rows ─────────────────────────────────────────────────
+  // the variable that ends up holding these items, "" when they are only printed
+  const result = (items: Item[]) => {
+    const kept = names.find((n) => same(states(n).at(-1), { kind: "seq", items }));
+    if (kept) return kept;
+    const words = items.map(String);
+    // letters may be printed with nothing between them
+    const glued = words.every((w) => /^[^\d\s]$/.test(w)) && printed.some((p) => p.includes(words.join("")));
+    return glued || printed.some((_, k) => words.every((w, j) => printed[k + j] === w)) ? "" : undefined;
+  };
   for (const grid of names) {
     const all = states(grid).flatMap((s) => (s.kind === "matrix" ? [s.rows] : []));
     const rows = all.at(-1);
@@ -227,22 +251,23 @@ export function morePatterns({ code, shots, names, states, linesWith, recursive,
       const turned = rows[0].map((_, c) => rows.map((r) => r[c]));
       const orders = [spiral(rows), spiral(turned)]; // clockwise, and the other way
       const varied = new Set(rows.flat()).size >= 5;
-      const out = varied && names.find((n) => orders.some((o) => same(states(n).at(-1), { kind: "seq", items: o })));
+      const out = varied ? orders.map(result).find((o) => o !== undefined) : undefined;
       const filled = varied && all.length >= 3 && orders.some((o) => o.every((v, i) => i === 0 || v === Number(o[i - 1]) + 1));
-      if (out || filled) {
-        add({ id: "spiral", name: "Spiral matrix traversal", why: out ? `\`${out}\` holds \`${grid}\` read around the edge and then inwards` : `\`${grid}\` is filled around the edge and then inwards`, lines: linesWith(new RegExp(`\\b${grid}\\s*\\[[^\\]]*\\]\\s*\\[`)), variables: out ? [grid, out] : [grid] });
+      if (out !== undefined || filled) {
+        add({ id: "spiral", name: "Spiral matrix traversal", why: out ? `\`${out}\` holds \`${grid}\` read around the edge and then inwards` : out === "" ? `\`${grid}\` is printed around the edge and then inwards` : `\`${grid}\` is filled around the edge and then inwards`, lines: linesWith(new RegExp(`\\b${grid}\\s*\\[[^\\]]*\\]\\s*\\[`)), variables: out ? [grid, out] : [grid] });
       }
     }
     // one value of each sorted row waits in the heap
     if (rows.length >= 2 && rows.every((r) => r.length && r.every((v) => typeof v === "number") && rising(r as number[]))) {
       const merged = rows.flat().sort((x, y) => Number(x) - Number(y));
-      const heap = merged.length > rows.length && names.find((n) => {
+      // rows that follow on from each other are in order without a merge
+      const heap = merged.length > rows.length && !same(merged, rows.flat()) && names.find((n) => {
         const sizes = states(n).flatMap((s) => (s.kind === "seq" && s.as === "heap" ? [s.items.length] : []));
         return Math.max(0, ...sizes) >= 2 && Math.max(...sizes) <= rows.length;
       });
-      const out = heap && names.find((n) => same(states(n).at(-1), { kind: "seq", items: merged }));
-      if (heap && out) {
-        add({ id: "k-way-merge", name: "K-way merge with a heap", why: `\`${heap}\` holds the next value of each sorted row of \`${grid}\`, and the smallest goes to \`${out}\``, lines: linesWith(new RegExp(`\\b${heap}\\s*\\.\\s*(push|emplace|pop|top)`)), variables: [heap, grid, out] });
+      const out = heap ? result(merged) : undefined;
+      if (heap && out !== undefined) {
+        add({ id: "k-way-merge", name: "K-way merge with a heap", why: `\`${heap}\` holds the next value of each sorted row of \`${grid}\`, and the smallest ${out ? `goes to \`${out}\`` : "is printed"}`, lines: linesWith(new RegExp(`\\b${heap}\\s*\\.\\s*(push|emplace|pop|top)`)), variables: out ? [heap, grid, out] : [heap, grid] });
       }
     }
   }

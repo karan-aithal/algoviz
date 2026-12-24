@@ -189,7 +189,8 @@ export function structures(shots: Snapshot[]): string[] {
   return [...used];
 }
 
-export function recognize(code: string, seen: Snapshot[]): Finding[] {
+/** `output`: the lines the program printed. */
+export function recognize(code: string, seen: Snapshot[], output: string[] = []): Finding[] {
   const shots = handMade(code, seen);
   const lines = code.split("\n");
   const found: Finding[] = [];
@@ -704,7 +705,8 @@ export function recognize(code: string, seen: Snapshot[]): Finding[] {
     }
   }
 
-  const run: Run = { code, shots, names, states, together, linesWith, recursive, add };
+  const printed = output.join(" ").split(/->|[\s,;|[\](){}]+/).filter(Boolean);
+  const run: Run = { code, printed, shots, names, states, together, linesWith, recursive, add };
   morePatterns(run);
   if (!sorted) spelledOut(run);
   // what many algorithms use along the way comes after what names the program
