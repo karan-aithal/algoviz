@@ -63,6 +63,8 @@ export interface DetectedInput {
   values: number[];
   rows?:  number[][];  // For kind === "matrix"
   text?:  string;      // For kind === "string"
+  /** `string` only: a vector of strings, one per line */
+  multiline?: boolean;
 }
 
 // ── Control-flow signals ───────────────────────────────────────────────────────

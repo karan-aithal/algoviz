@@ -14,6 +14,7 @@ or the one named by `// @viz entry <name>`. These parameter types are filled in
 for you and can be edited:
 
 - numbers, `bool`, `char` and `string`
+- `vector<string>`, one string per line
 - arrays and vectors of numbers, `bool` or `char`, and grids of them
 - pointers to linked list or binary tree nodes
 - graphs: a grid parameter with a graph name gets a default graph

@@ -180,6 +180,24 @@ out = await run(`int count(string s) {
 `, { strings: { s: 'banana "\\ é' } });
 check("string input", lastMessage(out.result) === "Result: 3", lastMessage(out.result));
 
+const joined = `int total(const vector<string>& words) {
+  int n = words.size() * 100;
+  for (auto& w : words) n += w.size();
+  return n;
+}
+`;
+out = await run(joined, { strings: { words: '1 1\n\n"b\\\n' } });
+check("vector<string> input, one string per line",
+  lastMessage(out.result) === "Result: 306" && out.result.detectedInputs[0].multiline === true, lastMessage(out.result));
+out = await run(joined);
+const cities = await run(`int cities(int n, vector<vector<int>> roads) {
+  return n * 10 + roads.size();
+}
+`, { values: { n: [2] }, matrices: { roads: [[1, 2, 5], [1, 2, 7], [2, 1, 9]] } });
+check("node count beside an edge list is an input",
+  lastMessage(cities.result) === "Result: 23" && cities.result.detectedInputs.some((d) => d.name === "n"), lastMessage(cities.result));
+check("empty vector<string> input", lastMessage(out.result) === "Result: 0", lastMessage(out.result));
+
 out = await run(`int main() {
   int a, b;
   cin >> a >> b;

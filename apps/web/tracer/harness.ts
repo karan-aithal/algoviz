@@ -1,5 +1,5 @@
 // Generates a main() for code that has none, and reports which inputs it used.
-import { graphNames, type DetectedInput, type TraceInputs } from "../src/services/trace/types";
+import { EDGE_LIST, graphNames, type DetectedInput, type TraceInputs } from "../src/services/trace/types";
 
 /** Default graph parameters: five nodes, and the same shape as a 0/1 matrix. */
 const GRAPH_LIST = [[1, 2], [0, 3], [0, 3], [1, 2, 4], [3]];
@@ -43,6 +43,7 @@ const isScalar = (t?: ParamType) => !!t && SCALAR.has(t.k);
 const isArray = (t: ParamType) => (t.k === "ptr" || t.k === "vector") && isScalar(t.of);
 const isMatrix = (t: ParamType) => t.k === "vector" && t.of?.k === "vector" && isScalar(t.of.of);
 
+const NODE_COUNT = /^(n|V|numNodes)$/;
 const SIZE = /^(n|size|len|length|numsSize|arrSize)$/;
 const LOW = /^(lo|low|l|left|start)$/;
 const HIGH = /^(hi|high|r|right|end)$/;
@@ -148,7 +149,8 @@ export function buildHarness(entry: Signature, inputs: TraceInputs, source = "")
   const graphSize = graph ? rowsOf(graph.name).length : 0;
 
   const fromArray = (name: string): number | undefined => {
-    if (graphSize && /^(n|V|numNodes)$/.test(name)) return graphSize;
+    // rows of an edge list are edges, so there the node count stays editable
+    if (graph && !EDGE_LIST.test(graph.name) && NODE_COUNT.test(name)) return graphSize;
     if (!primary) return undefined;
     if (SIZE.test(name) || loneSize) return array.length;
     if (isRange && LOW.test(name)) return 0;
@@ -157,6 +159,7 @@ export function buildHarness(entry: Signature, inputs: TraceInputs, source = "")
   };
   const hasNodes = entry.params.some((p) => p.type.k === "node");
   const fallback = (name: string): number => {
+    if (graphSize && NODE_COUNT.test(name)) return graphSize;
     // on a graph a lone number is a node: start at the first, aim for the last
     if (graphSize && !primary) return /^(target|dest|destination|end)$/.test(name) ? graphSize - 1 : 0;
     if (!primary && !hasNodes) return 5;
@@ -220,6 +223,12 @@ export function buildHarness(entry: Signature, inputs: TraceInputs, source = "")
       const text = String(inputs.strings?.[name] ?? "");
       decls.push(`string ${id} = ${stringLiteral(text)};`);
       detectedInputs.push({ name, kind: "string", values: [], text });
+    } else if (type.k === "vector" && type.of?.k === "string") {
+      // one string per line; a trailing line break does not add an empty one
+      const text = String(inputs.strings?.[name] ?? "");
+      const items = text ? text.replace(/\n$/, "").split("\n") : [];
+      decls.push(`vector<string> ${id} = {${items.map((s) => `string(${stringLiteral(s)})`).join(", ")}};`);
+      detectedInputs.push({ name, kind: "string", values: [], text, multiline: true });
     } else {
       return { error: `Parameter '${name}' of type ${type.cpp ?? type.k} is not supported yet. Add a main() that calls ${entry.name}.` };
     }

@@ -102,7 +102,7 @@ function StringInputField({ di, committed, onStringOverrideChange }: StringField
     setText(committed);
   }
 
-  const multiline = di.name === "stdin";
+  const multiline = di.name === "stdin" || di.multiline;
 
   return (
     <div
@@ -114,17 +114,17 @@ function StringInputField({ di, committed, onStringOverrideChange }: StringField
         {di.name}
       </span>
       {multiline ? (
-        // programs read stdin line by line, and <input> drops line breaks
+        // stdin and string vectors are split by line, and <input> drops line breaks
         <textarea
           className={`topbar-actions__matrix-field${text.trim() === "" ? " topbar-actions__matrix-field--empty" : ""}`}
-          aria-label="Program input (stdin)"
+          aria-label={di.multiline ? `${di.name}, one string per line` : "Program input (stdin)"}
           value={text}
           rows={Math.min(8, Math.max(2, text.split("\n").length))}
           onChange={(e) => {
             setText(e.target.value);
             onStringOverrideChange?.(di.name, e.target.value);
           }}
-          placeholder="program input"
+          placeholder={di.multiline ? "one string per line" : "program input"}
           spellCheck={false}
         />
       ) : (

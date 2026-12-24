@@ -6,6 +6,8 @@ export interface DetectedInput {
   values: number[];
   rows?: number[][];
   text?: string;
+  /** `string` only: a vector of strings, one per line */
+  multiline?: boolean;
 }
 
 export interface TraceInputs {
