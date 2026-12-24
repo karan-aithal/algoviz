@@ -173,7 +173,9 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
     }
     const voter = new Set(a).size < a.length && votes.includes(0) && scalars.find((n) => follows(states(n).map(number), distinct(votes)));
     const pick = voter && scalars.find((n) => n !== voter && follows(states(n).map(number), distinct(chosen)) && new RegExp(`\\b${n}\\s*=`).test(code));
-    if (voter && pick && new RegExp(`\\b${voter}\\s*(--|-=\\s*1|\\+=.*\\?)|--\\s*${voter}\\b`).test(code)) {
+    // a counter that only goes down is no vote
+    const up = new RegExp(`\\b${voter}\\s*(\\+\\+|\\+=|=[^=;]*\\+)|\\+\\+\\s*${voter}\\b`).test(code);
+    if (voter && pick && up && new RegExp(`\\b${voter}\\s*(--|-=\\s*1|\\+=.*\\?)|--\\s*${voter}\\b`).test(code)) {
       add({ id: "voting", name: "Boyer-Moore majority vote", why: `\`${voter}\` goes up for \`${pick}\` and down for anything else; at 0 a new candidate is taken`, lines: linesWith(new RegExp(`\\b(${voter}|${pick})\\s*(=[^=]|\\+\\+|--|\\+=|-=)|(\\+\\+|--)\\s*${voter}\\b`)), variables: [pick, voter, array] });
     }
     // the smallest value so far, taken away from each later one

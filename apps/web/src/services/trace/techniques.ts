@@ -55,7 +55,8 @@ export function techniques({ code, shots, names, states, together, linesWith, re
     // a node that joins two others may be made on a line of its own
     const sums = code.split("\n").some((l) => /\b(\w+)\s*(?:->\s*(\w+)\s*)?\+\s*(?!\1\b)\w+\s*(?:->\s*\2\b)?/.test(l.replace(/\+\+/g, "")) && new RegExp(`\\b${heap}\\s*\\.\\s*(push|emplace|insert)|\\bnew\\b|=`).test(l));
     const joins = lists.filter((l, k) => k >= 2 && l.length === lists[k - 1].length + 1 && lists[k - 1].length === lists[k - 2].length - 1 && lists[k - 3]?.length === l.length + 1);
-    const total = (k: number) => lists[k].reduce((a: number, v) => a + (parseFloat(String(v)) || 0), 0);
+    // a pair or tuple counts by its first number, the cost it is ordered by
+    const total = (k: number) => lists[k].reduce((a: number, v) => a + Number(String(v).match(/-?\d+(\.\d+)?/)?.[0] ?? 0), 0);
     const kept = lists.every((l, k) => k < 3 || !joins.includes(l) || total(k) === total(k - 3));
     if (joins.length >= 2 && sums && kept && ran(push, 2)) {
       const tree = shots.some((s) => Object.values(s.nodes).some((n) => n.tree));
