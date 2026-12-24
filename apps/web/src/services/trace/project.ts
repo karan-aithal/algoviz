@@ -27,7 +27,7 @@ export type Shape =
   | { kind: "set"; items: Item[] }
   | { kind: "cursor"; target: string; off: number }
   | { kind: "node"; id: string | null; label: string } // list or tree node pointer
-  | { kind: "text"; value: string };
+  | { kind: "text"; value: string; parts: string[] }; // an object, one part per field
 
 const isObject = (v: TraceValue): v is { [key: string]: TraceValue } =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -83,7 +83,11 @@ function shape(v: TraceValue | undefined, mem: Mem): Shape | undefined {
     return { kind: "map", pairs: (v.$map as TraceValue[][]).map(([key, value]) => ({ key: item(key), value: item(value) })) };
   }
   if ("$set" in v) return { kind: "set", items: (v.$set as TraceValue[]).map(item) };
-  return { kind: "text", value: text(v) };
+  if ("first" in v && "second" in v) return { kind: "text", value: text(v), parts: [text(v)] };
+  // what a lambda has captured is not data of the program, nor is an object without fields
+  const fields = Object.entries(v).filter(([name]) => !name.startsWith("__"));
+  if (!fields.length) return undefined;
+  return { kind: "text", value: text(v), parts: fields.map(([name, x]) => `${name}: ${text(x)}`) };
 }
 
 /** Every variable in scope: globals, then frames from outermost to innermost. */
@@ -431,6 +435,7 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     const matrices: { name: string; rows: Item[][] }[] = [];
     const hashmaps: Record<string, { key: Item; value: Item }[]> = {};
     const graphs: GraphData[] = [];
+    const texts: Record<string, string[]> = {}; // read as a whole, not letter by letter
     for (const [name, v] of vars) {
       const graph = isGraph(name) ? buildGraph(name, v, vars, r.mem) : null;
       if (graph) {
@@ -438,6 +443,8 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
         continue; // drawn once, as a graph
       }
       const s = shape(v, r.mem);
+      if (s?.kind === "text") texts[name] = s.parts;
+      else if (s?.kind === "cursor" || s?.kind === "node") texts[name] = [String(out[name])];
       const aliasesPrimary = name === primary || (v !== null && isObject(v) && v.$ref === "av_arr");
       // an emptied stack or queue stays on screen
       if (s?.kind === "seq" && (s.items.length || s.as) && !aliasesPrimary) namedArrays.push({ name, values: s.items, as: s.as });
@@ -448,6 +455,7 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     if (namedArrays.length) out.__namedArrays__ = namedArrays;
     if (matrices.length) out.__matrices__ = matrices;
     out.__hashmaps__ = hashmaps;
+    out.__texts__ = texts;
     // union find: each item points at its parent, so the sets show as trees
     // ponytail: drawn on the graph circle; a forest layout if it reads badly
     for (const f of findings) {

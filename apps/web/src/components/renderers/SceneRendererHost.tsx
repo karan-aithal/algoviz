@@ -460,6 +460,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const matrix2D     = (variables.__matrix2D__     ?? []) as Array<{ name: string; rows: number[][] }>;
   const matrices = (variables.__matrices__ ?? []) as Array<{ name: string; rows: number[][] }>;
 
+  const texts = (variables.__texts__ ?? {}) as Record<string, string[]>;
   const graphs = (variables.__graphs__ ?? []) as GraphData[];
 
   // List and tree nodes, with the variables that point at each one
@@ -780,12 +781,14 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
               // Hide internal variables, and lists/maps that have their own widgets
               .filter(([key, value]) => !key.startsWith("__") && typeof value !== "object" && !nodeVars.has(key))
               .map(([key, value]) =>
-                typeof value === "string" ? (
+                typeof value === "string" && !texts[key] ? (
                   <StringWidget key={key} label={key} text={value} marks={marksFor(key)} />
                 ) : (
                   <div key={key} className="scene-host__variable-card">
                     <div className="scene-host__variable-label">{key.toUpperCase()}</div>
-                    <div className="scene-host__variable-value">{String(value)}</div>
+                    {(texts[key] ?? [String(value)]).map((part, i) => (
+                      <div key={i} className="scene-host__variable-value">{part}</div>
+                    ))}
                   </div>
                 )
               )}

@@ -319,6 +319,8 @@
     border: 1px solid $border;
     border-radius: 6px;
     min-width: 140px;
+    max-width: 420px;
+    overflow-wrap: anywhere;
   }
 
   &__variable-label {

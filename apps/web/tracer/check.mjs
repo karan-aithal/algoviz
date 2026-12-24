@@ -687,6 +687,22 @@ int main() {
   check("std::function is not a variable", !text.includes('"walk":'));
 }
 
+// ── Objects ──────────────────────────────────────────────────────────────────
+out = await run(`#include <bits/stdc++.h>
+using namespace std;
+struct Box { int size; vector<int> items; };
+int main() {
+  Box b{2, {7, 8}};
+  auto twice = [&](int x) { return x * b.size; };
+  cout << twice(4);
+}
+`);
+{
+  const { variables } = out.result.steps.at(-1);
+  check("an object is one text with a part per field", JSON.stringify(variables.__texts__?.b) === '["size: 2","items: [7, 8]"]', JSON.stringify(variables));
+  check("a lambda is not a variable", !("twice" in variables), JSON.stringify(variables));
+}
+
 // ── The model's guess, with the model faked ──────────────────────────────────
 const { explain } = await server.ssrLoadModule("/tracer/explain.ts");
 const realFetch = globalThis.fetch;
