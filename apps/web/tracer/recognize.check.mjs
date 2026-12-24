@@ -36,7 +36,7 @@ const RENAME = ["nums", "left", "right", "lo", "hi", "mid", "seen", "dp", "st", 
 // not struct fields, and left/right stay where they name a tree's children
 const renamed = (source) =>
   // without main(), the harness picks arguments by parameter name (lo, hi)
-  RENAME.filter((name) => !(source.includes("TreeNode") && /^(left|right)$/.test(name)))
+  RENAME.filter((name) => !(/TreeNode|\*\s*left\b/.test(source) && /^(left|right)$/.test(name)))
     .filter((name) => /\bint main\b/.test(source) || !/^(lo|hi)$/.test(name))
     .reduce((s, name, i) => s.replace(new RegExp(`(?<!\\.|->|\\w)${name}(?!\\w)`, "g"), `zz${i}`), source);
 if (!other) cases.push(...cases.map((c) => ({ ...c, name: `${c.name} (renamed)`, source: renamed(c.source) })));

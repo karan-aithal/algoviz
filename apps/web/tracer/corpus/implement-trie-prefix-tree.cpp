@@ -1,4 +1,4 @@
-// expect: 
+// expect: trie
 #include <bits/stdc++.h>
 using namespace std;
 struct Trie { Trie* child[26] = {}; bool end = false; };

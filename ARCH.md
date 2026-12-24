@@ -114,9 +114,10 @@ See `SUPPORTED_CPP_SUBSET.md` for what runs and for the `// @viz` directives.
 
 ## Recognition
 
-`services/trace/recognize.ts` names the algorithm from what the run did, not
-from function or variable names, and lists the lines that show it. When no rule
-matches, `POST /api/explain` (`tracer/explain.ts`, same guard as the tracer)
+`services/trace/recognize.ts`, with more rules in `patterns.ts`, names the
+algorithm from what the run did, not from function or variable names, and lists
+the lines that show it. A few unmistakable shapes are read from the code when the
+run ends too soon to show them. When no rule matches, `POST /api/explain` (`tracer/explain.ts`, same guard as the tracer)
 asks a model on this machine, with the data structures the run used, and the
 Inspector labels the answer a guess. With no answer it lists those structures.
 
