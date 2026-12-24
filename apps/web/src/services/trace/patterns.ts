@@ -18,6 +18,14 @@ export interface Run {
 
 const pairOf = (v: Item): number[] => (typeof v === "string" ? (v.match(/-?\d+/g) ?? []).map(Number) : []);
 
+/** A grid's cells clockwise from the top left corner, the edge first. */
+function spiral(rows: Item[][]): Item[] {
+  const [first, ...rest] = rows;
+  if (!first) return [];
+  // take the top row, then turn what is left a quarter to the left
+  return [...first, ...spiral((rest[0] ?? []).map((_, c) => rest.map((r) => r[r.length - 1 - c])))];
+}
+
 /** All opening or all closing brackets, as characters or as their codes. */
 export const areBrackets = (items: Item[]) => items.length > 0 && ["([{<", ")]}>"].some((side) =>
   items.map(String).every((v) => side.includes(/^\d+$/.test(v) ? String.fromCharCode(Number(v)) : v.replace(/'/g, ""))));
@@ -206,6 +214,44 @@ export function morePatterns({ code, shots, names, states, linesWith, recursive,
     const into = merged.length < rows.length && names.find((n) => n !== from && states(n).some((s) => same(intervals(s), merged)));
     if (into) {
       add({ id: "intervals", name: "Merging intervals", why: `\`${into}\` ends up as \`${from}\` with every overlap joined`, lines: linesWith(new RegExp(`\\b${into}\\b`)).slice(0, 8), variables: [from, into] });
+    }
+  }
+
+  // ── grids and sorted rows ─────────────────────────────────────────────────
+  for (const grid of names) {
+    const all = states(grid).flatMap((s) => (s.kind === "matrix" ? [s.rows] : []));
+    const rows = all.at(-1);
+    if (!rows) continue;
+    // smaller grids read the same in a zigzag
+    if (rows.length >= 3 && rows[0].length >= 3 && rows.every((r) => r.length === rows[0].length)) {
+      const turned = rows[0].map((_, c) => rows.map((r) => r[c]));
+      const orders = [spiral(rows), spiral(turned)]; // clockwise, and the other way
+      const varied = new Set(rows.flat()).size >= 5;
+      const out = varied && names.find((n) => orders.some((o) => same(states(n).at(-1), { kind: "seq", items: o })));
+      const filled = varied && all.length >= 3 && orders.some((o) => o.every((v, i) => i === 0 || v === Number(o[i - 1]) + 1));
+      if (out || filled) {
+        add({ id: "spiral", name: "Spiral matrix traversal", why: out ? `\`${out}\` holds \`${grid}\` read around the edge and then inwards` : `\`${grid}\` is filled around the edge and then inwards`, lines: linesWith(new RegExp(`\\b${grid}\\s*\\[[^\\]]*\\]\\s*\\[`)), variables: out ? [grid, out] : [grid] });
+      }
+    }
+    // one value of each sorted row waits in the heap
+    if (rows.length >= 2 && rows.every((r) => r.length && r.every((v) => typeof v === "number") && rising(r as number[]))) {
+      const merged = rows.flat().sort((x, y) => Number(x) - Number(y));
+      const heap = merged.length > rows.length && names.find((n) => {
+        const sizes = states(n).flatMap((s) => (s.kind === "seq" && s.as === "heap" ? [s.items.length] : []));
+        return Math.max(0, ...sizes) >= 2 && Math.max(...sizes) <= rows.length;
+      });
+      const out = heap && names.find((n) => same(states(n).at(-1), { kind: "seq", items: merged }));
+      if (heap && out) {
+        add({ id: "k-way-merge", name: "K-way merge with a heap", why: `\`${heap}\` holds the next value of each sorted row of \`${grid}\`, and the smallest goes to \`${out}\``, lines: linesWith(new RegExp(`\\b${heap}\\s*\\.\\s*(push|emplace|pop|top)`)), variables: [heap, grid, out] });
+      }
+    }
+  }
+  // the same over linked lists: what follows the smallest node goes in next
+  for (const heap of names) {
+    const sizes = states(heap).flatMap((s) => (s.kind === "seq" && s.as === "heap" ? [s.items.length] : []));
+    const refill = linesWith(new RegExp(`\\b${heap}\\s*\\.\\s*(push|emplace)\\s*\\([^;]*->\\s*next\\b`));
+    if (refill.length && Math.max(0, ...sizes) >= 2 && ran(refill, 2)) {
+      add({ id: "k-way-merge", name: "K-way merge with a heap", why: `\`${heap}\` holds the head of each list; the smallest is taken and the node after it goes in`, lines: linesWith(new RegExp(`\\b${heap}\\s*\\.\\s*(push|emplace|pop|top)`)), variables: [heap] });
     }
   }
 

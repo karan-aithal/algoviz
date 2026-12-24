@@ -1,4 +1,4 @@
-// expect: 
+// expect: spiral
 // allow: 
 #include <bits/stdc++.h>
 using namespace std;

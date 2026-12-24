@@ -1,4 +1,4 @@
-// expect:
+// expect: k-way-merge
 #include <bits/stdc++.h>
 using namespace std;
 int main() {
