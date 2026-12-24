@@ -102,22 +102,43 @@ function StringInputField({ di, committed, onStringOverrideChange }: StringField
     setText(committed);
   }
 
+  const multiline = di.name === "stdin";
+
   return (
-    <div className="topbar-actions__detected-input" title={`String: ${di.name}`}>
+    <div
+      className={`topbar-actions__detected-input${multiline ? " topbar-actions__detected-input--matrix" : ""}`}
+      title={`String: ${di.name}`}
+    >
       <span className="topbar-actions__detected-label">
         <span className="material-symbols-outlined topbar-actions__array-icon">text_fields</span>
         {di.name}
       </span>
-      <input
-        className={`topbar-actions__array-field${text.trim() === "" ? " topbar-actions__array-field--empty" : ""}`}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          onStringOverrideChange?.(di.name, e.target.value);
-        }}
-        placeholder='e.g. "anagram"'
-        spellCheck={false}
-      />
+      {multiline ? (
+        // programs read stdin line by line, and <input> drops line breaks
+        <textarea
+          className={`topbar-actions__matrix-field${text.trim() === "" ? " topbar-actions__matrix-field--empty" : ""}`}
+          aria-label="Program input (stdin)"
+          value={text}
+          rows={Math.min(8, Math.max(2, text.split("\n").length))}
+          onChange={(e) => {
+            setText(e.target.value);
+            onStringOverrideChange?.(di.name, e.target.value);
+          }}
+          placeholder="program input"
+          spellCheck={false}
+        />
+      ) : (
+        <input
+          className={`topbar-actions__array-field${text.trim() === "" ? " topbar-actions__array-field--empty" : ""}`}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            onStringOverrideChange?.(di.name, e.target.value);
+          }}
+          placeholder='e.g. "anagram"'
+          spellCheck={false}
+        />
+      )}
     </div>
   );
 }

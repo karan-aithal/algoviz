@@ -37,13 +37,16 @@ export function toCompileResult(source: string, response: TraceResponse, input: 
       hasArrayInput: response.primaryArray === undefined ? undefined : response.primaryArray !== null,
     };
   }
+  const empty = emptyInput(source, response);
   const base = {
     detectedInputs: response.detectedInputs,
     hasArrayInput: response.primaryArray !== null,
-    outputLines: response.output,
+    // the panel shows the last line: say why it stopped, not the raw assertion
+    outputLines: response.status === "done" ? response.output : [...response.output, ...empty.map((e) => e.message)],
   };
+  const notes = [...empty, ...response.warnings];
   if (!response.records.length) {
-    return { ...base, ok: false, errors: [...response.warnings, stopped(response)] };
+    return { ...base, ok: false, errors: [...notes, stopped(response)] };
   }
 
   const { steps, primaryArray, findings, uses } = project(source, response, input);
@@ -57,8 +60,21 @@ export function toCompileResult(source: string, response: TraceResponse, input: 
     primaryArray: primaryArray ?? undefined,
     // matches the inspector's descriptor keys (BubbleSort, TwoSum, ...)
     algorithmName: name.charAt(0).toUpperCase() + name.slice(1),
-    errors: response.status === "done" ? response.warnings : [...response.warnings, stopped(response)],
+    errors: response.status === "done" ? notes : [...notes, stopped(response)],
   };
+}
+
+/** The program reads input but was given none: usually why it stopped. */
+function emptyInput(source: string, response: TraceResult): TraceError[] {
+  const stdin = response.detectedInputs.find((d) => d.name === "stdin");
+  if (!stdin || stdin.text?.trim()) return [];
+  const line = source.split("\n").findIndex((l) => /\bcin\s*>>|\b(scanf|getline|getchar)\b/.test(l)) + 1;
+  return [{
+    line: line || 1,
+    col: 1,
+    message: "Input box is empty. This program reads input: type it in the stdin box under the editor, then run again.",
+    severity: response.status === "done" ? "warning" : "error",
+  }];
 }
 
 function stopped(response: TraceResult): TraceError {

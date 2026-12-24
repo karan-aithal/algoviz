@@ -187,6 +187,27 @@ out = await run(`int main() {
 }
 `, { strings: { stdin: "4 5" } });
 check("cin from stdin field", out.result.steps?.at(-1).variables.c === 9 && out.result.detectedInputs[0].name === "stdin");
+check("no empty-input message when stdin is given", !out.result.errors.some((e) => /Input box is empty/.test(e.message)));
+
+out = await run(`int main() {
+  int n = 0;
+  cin >> n;
+  vector<vector<int>> dist(n, vector<int>(2));
+  dist[0][0] = 0;
+}
+`);
+check("empty stdin is explained before the crash",
+  /Input box is empty/.test(out.result.errors[0]?.message) && out.result.errors[0].line === 3 && /Input box is empty/.test(out.result.outputLines.at(-1)) && /SIGABRT/.test(out.result.errors[1]?.message),
+  JSON.stringify(out.result.errors));
+
+out = await run(`int main() {
+  string a, b;
+  getline(cin, a);
+  getline(cin, b);
+  int size = b.size();
+}
+`, { strings: { stdin: "1 1\n1 2 3" } });
+check("stdin keeps its lines", out.result.steps?.at(-1).variables.size === 5);
 
 out = await run(`void f(int arr[], int n) {
   for (int i = 0; i < n; i++) {
