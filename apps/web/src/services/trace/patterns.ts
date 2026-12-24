@@ -63,6 +63,14 @@ export function handMade(code: string, shots: Snapshot[]): Snapshot[] {
       views.push({ name, as: "queue", writes, part: (a, at) => { const [h, t] = [at(head), at(end)]; return h === undefined || t === undefined || h > t ? undefined : a.slice(h, t); } });
     }
   }
+  // a vector only ever touched at its end; one that is not read there is a list or a path
+  const lifo = new Set([...code.matchAll(/\bvector\s*<[^;=(]*>\s+(\w+)\s*;/g)].map((m) => m[1]).filter((v) => {
+    const used = [...code.matchAll(new RegExp(`\\b${v}\\b(?:\\s*\\.\\s*(\\w+))?`, "g"))].slice(1).map((m) => m[1]);
+    return ["back", "pop_back", "push_back"].every((f) => used.includes(f)) && used.every((f) => /^(back|pop_back|push_back|emplace_back|empty|size)$/.test(f ?? ""));
+  }));
+  if (lifo.size) {
+    shots = shots.map((shot) => ({ ...shot, vars: new Map([...shot.vars].map(([n, s]) => [n, lifo.has(n) && s.kind === "seq" && !s.as ? { ...s, as: "stack" } : s])) }));
+  }
   if (!views.length) return shots;
   const before = new Map<string, Shape>();
   return shots.map((shot) => {
@@ -343,6 +351,33 @@ export function spelledOut({ code, shots, together, linesWith, add }: Run) {
   if (cut && new RegExp(`\\bpriority_queue\\b[^;]*\\b${cut[1]}\\b`).test(code)) {
     add({ id: "top-k", name: "Top-K with a heap", why: `\`${cut[1]}\` is cut back to a fixed size after each push`, lines: linesWith(new RegExp(`\\b${cut[1]}\\s*\\.\\s*(push|pop|size)`)), variables: [cut[1]] });
   }
+}
+
+/** Sorts that work in passes, by the state each pass must leave behind. */
+export function passKind(code: string, whole: number[][]): string | undefined {
+  const [first] = whole;
+  if (!first || first.length < 5) return undefined;
+  const passes = (next: (a: number[], k: number) => number[] | undefined) => {
+    const all: number[][] = [];
+    for (let a = next(first, 0); a; a = next(a, all.length)) all.push(a);
+    return distinct(all);
+  };
+  // sorted by the last digit, then by the one before it
+  const digits = String(Math.max(...first)).length;
+  if (/%\s*(10|base|radix)\b/i.test(code) && first.every((v) => Number.isInteger(v) && v >= 0)) {
+    // the copy a pass writes to is first seen when one pass is done
+    for (const from of [0, 1]) {
+      const radix = passes((a, k) => (k + from < digits ? [...a].sort((x, y) => (Math.floor(x / 10 ** (k + from)) % 10) - (Math.floor(y / 10 ** (k + from)) % 10)) : undefined));
+      // calls in a loop written on one line are stepped into only once
+      const shown = /\*\s*=?\s*(10|base|radix)\b/i.test(code) ? [radix[0], radix.at(-1)!] : radix;
+      if (radix.length >= 2 && follows(whole, shown)) return "Radix sort";
+    }
+  }
+  // sorted in blocks of 2, then of 4, and so on
+  if (!/\b(\w+)\s*(\*=\s*2|<<=\s*1|\+=\s*\1|=\s*(2\s*\*\s*\1|\1\s*(\*\s*2|<<\s*1|\+\s*\1)))\s*[;)]/.test(code)) return undefined;
+  const blocks = passes((a, k) => (2 ** k < a.length ? a.flatMap((_, i) => (i % 2 ** (k + 1) ? [] : a.slice(i, i + 2 ** (k + 1)).sort((x, y) => x - y))) : undefined));
+  if (blocks.length >= 2 && follows(whole, blocks)) return "Merge sort";
+  return undefined;
 }
 
 /** Sorted by how many there are of each value, or with a shrinking gap. */
