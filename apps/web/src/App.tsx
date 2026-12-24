@@ -25,7 +25,8 @@ import { useWorkspaceStore } from "./store/useWorkspaceStore";
 import { useEngineBridge } from "./hooks/useEngineBridge";
 import type { CompileError, DetectedInput } from "./services/CppCompilerService";
 import { visualize } from "./services/trace/visualize";
-import { fetchGuess } from "./services/trace/explain";
+import { fetchGuess, stopGuess } from "./services/trace/explain";
+import { onlyHelpers } from "./services/trace/recognize";
 import type { OnMount } from "@monaco-editor/react";
 import "./styles/App.scss";
 
@@ -114,6 +115,7 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
   }
   useEffect(() => {
     runId.current++;
+    stopGuess();
     setFindings([]); // they belong to the previous file
   }, [activeFileId, setFindings]);
 
@@ -169,11 +171,12 @@ export function App({ banner }: { banner?: ReactNode } = {}) {
 
     const detected = result.detectedInputs ?? [];
     setDetectedInputs(detected);
-    // the tracer ran and no rule matched: ask the local model, without waiting
-    const ask = result.ok && result.findings?.length === 0;
+    // the tracer ran and no rule named the main technique: ask the local model, without waiting
+    const found = result.findings;
+    const ask = result.ok && found !== undefined && onlyHelpers(found);
     setFindings(result.findings ?? [], result.uses, ask);
     if (ask) {
-      void fetchGuess(activeFile.content, result.uses ?? []).then((guess) => { if (id === runId.current) setGuess(guess); });
+      void fetchGuess(activeFile.content, found.map((f) => f.name)).then((guess) => { if (id === runId.current) setGuess(guess ?? null); });
     }
     setHasArrayInput(result.hasArrayInput ?? true);
     const detectedNames = new Set(detected.map((di) => di.name));

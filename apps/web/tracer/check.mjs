@@ -625,17 +625,24 @@ check("class members are shown", out.result.steps?.some((s) => JSON.stringify(s)
 const { explain } = await server.ssrLoadModule("/tracer/explain.ts");
 const realFetch = globalThis.fetch;
 const answering = (content) => { globalThis.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content } }] }) }); };
-answering('{"name":"Kadane","reason":"running best"}');
+answering('{"steps":"running best","name":"Kadane","line":1,"second":"none"}');
 check("guess is read", (await explain("int main() {}"))?.name === "Kadane");
-for (const bad of ['{"name":"unknown","reason":"x"}', "not json", '{"name":5,"reason":"x"}']) {
+const made = (name, line, second) => JSON.stringify({ steps: "x", name, line, second });
+answering(made("Greedy choice", 9, "Binary search"));
+check("made up line and impossible second name are dropped", JSON.stringify(await explain("int main() {}")) === '{"name":"Greedy choice","reason":"x"}');
+answering(made("Heap", 1, "none"));
+check("a heap needs a heap", (await explain("int main() {}")) === null && (await explain("priority_queue<int> q;"))?.name === "Heap");
+answering(made("Frequency counting", 1, "none"));
+check("a guess does not repeat a rule", (await explain("int main() {}", ["Frequency counting"])) === null);
+for (const bad of [made("unknown", 1, "none"), made("None of these", 1, "none"), "not json", '{"name":5,"steps":"x"}']) {
   answering(bad);
-  check(`no guess from ${bad.slice(0, 20)}`, (await explain("int main() {}")) === null);
+  check(`no guess from ${bad.slice(0, 20)}`, !(await explain("int main() {}")));
 }
 globalThis.fetch = async () => { throw new Error("refused"); };
-check("no guess without a model", (await explain("int main() {}")) === null);
+check("no guess without a model", (await explain("int main() {}")) === undefined);
 globalThis.fetch = async (url) => {
   if (url.includes(":1234/")) throw new Error("refused");
-  return { ok: true, json: async () => ({ choices: [{ message: { content: '{"name":"BFS","reason":"queue"}' } }] }) };
+  return { ok: true, json: async () => ({ choices: [{ message: { content: '{"steps":"queue","name":"BFS"}' } }] }) };
 };
 check("guess falls back to llama-server", (await explain("int main() {}"))?.name === "BFS");
 globalThis.fetch = realFetch;

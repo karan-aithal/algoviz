@@ -9,7 +9,7 @@ interface AlgorithmStoreState {
   findings: readonly Finding[];
   /** data structures the run used */
   uses: readonly string[];
-  /** a model's guess, only when no rule matched */
+  /** a model's guess, only when no rule named the main technique */
   guess: Guess | null;
   /** the model has been asked and has not answered yet */
   asking: boolean;

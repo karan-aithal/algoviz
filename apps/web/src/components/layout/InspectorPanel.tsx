@@ -222,7 +222,15 @@ export function InspectorPanel() {
               {f.lines.length > 0 && ` Line${f.lines.length > 1 ? "s" : ""} ${f.lines.join(", ")}.`}
             </p>
           ))}
-          {guess && <p className="inspector-panel__description">{guess.reason} A local model&apos;s guess, not checked.</p>}
+          {findings.length > 0 && asking && <p className="inspector-panel__description">Asking local model for the main technique…</p>}
+          {guess && (
+            <p className="inspector-panel__description">
+              {findings.length > 0 && <strong>Guess: {guess.name}. </strong>}
+              {guess.reason}
+              {guess.line && ` Line ${guess.line}.`}
+              {guess.also && ` May also use: ${guess.also}.`} A local model&apos;s guess, not checked.
+            </p>
+          )}
           {(descriptor || (!findings.length && !guess)) && (
             <p className="inspector-panel__description">
               {descriptor?.description ?? (uses.length ? `Algorithm not recognised. It uses: ${uses.join(", ")}.` : selected ? "Not recognised." : "Compile to see details.")}

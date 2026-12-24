@@ -99,5 +99,10 @@ export type TraceResponse = TraceResult | TraceFailure;
 /** A local model's name for what the rules did not recognise. */
 export interface Guess {
   name: string;
+  /** what the program does, step by step */
   reason: string;
+  /** the line that shows it best */
+  line?: number;
+  /** a second technique the program needs */
+  also?: string;
 }
