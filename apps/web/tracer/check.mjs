@@ -762,6 +762,22 @@ int main() {
   check("a destructor in the code still is, also as a member", out.trace.records.some((r) => r.line === 8) && out.trace.output.join("") === "7", inside.join(" "));
 }
 
+// a local array is drawn from its own line on, with the values it has there
+out = await run(`#include <bits/stdc++.h>
+using namespace std;
+int main() {
+  int n = 3;
+  vector<int> nums{4, 8, 15};
+  nums[0] = 1;
+  nums.push_back(n);
+}
+`);
+{
+  const shown = out.result.steps.map((s) => `${s.lineRef.line}:${values(s)}`).join(" ");
+  check("a local array is not drawn before its line", shown.startsWith("3: 4: 5:4,8,15 6:1,8,15 7:1,8,15,3"), shown);
+  check("declaring an array is no insert", out.result.steps.at(-1).runningStats.inserts === 1, JSON.stringify(out.result.steps.at(-1).runningStats));
+}
+
 // a pointer to an object shows the object, never memory that is gone
 out = await run(`#include <bits/stdc++.h>
 using namespace std;

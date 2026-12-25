@@ -361,19 +361,20 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
 
   // mirror of the collection: items[k] is held by entry ids[k]
   let items: Item[] = [];
-  if (primary) {
-    for (const r of records) {
-      const found = primaryItems(r, primary);
-      if (found) { items = [...found]; break; }
-    }
-  }
-  const ids = items.map((_, i) => (input.length === items.length ? input[i].id : `n${i}`));
-  let nextId = items.length;
-
-  const collection = new RuntimeFactory().create("array", items.map((value, i) => ({ id: ids[i], value })));
+  let ids: string[] = [];
+  let nextId = 0;
   const stats = new StatisticsCollector();
-  // the tracer already caps the run, and one line can change many cells
-  const executor = new OperationExecutor(collection, stats, new ExecutionGuard({ maxSteps: Number.MAX_SAFE_INTEGER }));
+  const holding = (values: Item[]) => {
+    items = [...values];
+    ids = items.map((_, i) => (input.length === items.length ? input[i].id : `n${i}`));
+    nextId = items.length;
+    const collection = new RuntimeFactory().create("array", items.map((value, i) => ({ id: ids[i], value })));
+    // the tracer already caps the run, and one line can change many cells
+    return { collection, executor: new OperationExecutor(collection, stats, new ExecutionGuard({ maxSteps: Number.MAX_SAFE_INTEGER })) };
+  };
+  const atStart = primary && records[0] ? primaryItems(records[0], primary) : null;
+  let live = atStart !== null; // a local array is not there before its own line
+  let { collection, executor } = holding(atStart ?? []);
   const builder = new StepBuilder();
 
   const facts = traceFacts(records, code, trace);
@@ -522,7 +523,7 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     };
   };
 
-  const exec = executor.execute.bind(executor);
+  const exec = (operation: Parameters<OperationExecutor["execute"]>[0]) => executor.execute(operation);
   let pending: { at: number; before: Item; after: Item; step: number } | null = null;
 
   /** Brings the collection to `next`, naming what happened. */
@@ -647,7 +648,11 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     const comparedIds = comparedPrimary.map((a) => ({ ...a, id: ids[a.i] }));
 
     const found = primary ? primaryItems(next, primary) : null;
-    const change = found ? applyPrimary(found, n) : null;
+    const change = found && live ? applyPrimary(found, n) : null;
+    if (found && !live) {
+      ({ collection, executor } = holding(found)); // declared, not inserted one by one
+      live = true;
+    }
 
     let action: StepAction | undefined;
     let message = "";
