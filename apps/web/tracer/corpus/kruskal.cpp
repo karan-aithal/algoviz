@@ -1,4 +1,4 @@
-// expect: union-find
+// expect: union-find, kruskal
 #include <bits/stdc++.h>
 using namespace std;
 struct Edge { int a, b, w; };

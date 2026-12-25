@@ -34,6 +34,29 @@ export function techniques({ code, shots, names, states, together, linesWith, re
     });
     if (word) add({ id: "z-function", name: "Z-function", why: `\`${name}\` says how much of the start of \`${word.n}\` begins again at each place`, lines: linesWith(new RegExp(`\\b${name}\\s*\\[`)).slice(0, 8), variables: [name, word.n] });
   }
+  // how far each place reads the same both ways, with the mirrored place as a start
+  for (const name of names) {
+    const last = numbers(states(name).at(-1));
+    const word = last && last.length >= 5 && names.map((n) => ({ n, w: sequence(states(n).at(-1)) })).find(({ n, w }) => {
+      if (n === name || w?.length !== last.length) return false;
+      const reach = w.map((_, i) => { let k = 0; while (i - k > 0 && i + k + 1 < w.length && w[i - k - 1] === w[i + k + 1]) k++; return k; }).slice(1, -1);
+      return new Set(reach).size >= 3 && [0, 1].some((own) => same(reach.map((v) => v + own), last.slice(1, -1)));
+    });
+    const mirror = linesWith(new RegExp(`\\b${name}\\s*\\[[^\\]]*-\\s*\\w+\\s*\\]`));
+    if (word && ran(mirror, 2)) add({ id: "manacher", name: "Manacher's longest palindrome", why: `\`${name}\` says how far \`${word.n}\` reads the same both ways from each place, starting from its mirror image`, lines: linesWith(new RegExp(`\\b${name}\\s*\\[`)).slice(0, 8), variables: [name, word.n] });
+  }
+  // a table with a row for each node and a cell for each letter
+  for (const m of code.matchAll(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*\[[^\]]*-\s*(?:'\w'\s*)?\]/g)) {
+    const [, table, node] = m;
+    const cell = `${table}\\s*\\[\\s*${node}\\s*\\]\\s*\\[[^;=]*?\\]`;
+    const via = [...code.matchAll(new RegExp(`\\b(\\w+)\\s*=\\s*${cell}\\s*;`, "g"))].map((x) => x[1]);
+    const down = linesWith(new RegExp(`\\b${node}\\s*=\\s*(?:${[table + "\\s*\\[", ...via.map((v) => `${v}\\b`)].join("|")})`));
+    // a new node gets the next number
+    const made = new RegExp(`(?:${[cell, ...via.map((v) => `\\b${v}`)].join("|")})\\s*=\\s*(?:\\+\\+\\s*\\w+|\\w+\\s*\\+\\+|[^;]*size\\s*\\()`).test(code);
+    if (made && ran(down, 3)) {
+      add({ id: "trie", name: "Trie", why: `each row of \`${table}\` is a node with a cell for each letter, so words share their beginnings`, lines: [...new Set([...linesWith(new RegExp(`\\b${table}\\s*\\[`)), ...down])], variables: [table, node] });
+    }
+  }
   // a number stands for a stretch of text: times the base, plus the next letter
   for (const m of code.matchAll(/\b(\w+)\s*(?:\[[^\]]*\]\s*)?=(?!=)([^;]*\b\1\b[^;]*\*[^;]*\b\w+\s*\[[^\]]*\][^;]*%[^;]*);/g)) {
     const [, hash, value] = m;
@@ -63,6 +86,20 @@ export function techniques({ code, shots, names, states, together, linesWith, re
       add({ id: "huffman", name: tree ? "Huffman coding" : "Huffman merging", why: `the two smallest of \`${heap}\` are taken out and their sum goes back in`, lines: linesWith(new RegExp(`\\b${heap}\\s*\\.\\s*(push|emplace|top|pop|insert|erase|begin)`)), variables: [heap] });
     }
   }
+  // the lower half in one heap and the upper half in the other, evened out
+  const heaps = names.filter((n) => states(n).some((s) => s.kind === "seq" && s.as === "heap" && s.items.length));
+  for (const low of heaps) {
+    for (const high of heaps) {
+      if (low >= high) continue;
+      const moves = [[low, high], [high, low]].map(([a, b]) => linesWith(new RegExp(`\\b${a}\\s*\\.\\s*(?:push|emplace)\\s*\\(\\s*${b}\\s*\\.\\s*top\\b`)));
+      const sizes = shots.flatMap(({ vars }) => { const [a, b] = [vars.get(low), vars.get(high)]; return a?.kind === "seq" && b?.kind === "seq" ? [[a.items.length, b.items.length]] : []; });
+      const last = [low, high].map((n) => (states(n).findLast((s) => s.kind === "seq" && s.items.length) as { items: unknown[] } | undefined)?.items.map(Number) ?? []);
+      const apart = Math.max(...last[0]) <= Math.min(...last[1]) || Math.max(...last[1]) <= Math.min(...last[0]);
+      if (moves.every((at) => at.length) && ran(moves.flat()) && apart && sizes.every(([a, b]) => Math.abs(a - b) <= 2) && sizes.some(([a, b]) => a + b >= 4)) {
+        add({ id: "two-heaps", name: "Two heaps (running median)", why: `\`${low}\` and \`${high}\` each hold one half of the values and are kept the same size, so the middle is on top`, lines: moves.flat(), variables: [low, high] });
+      }
+    }
+  }
   // ranges in order of their end; each one that starts late enough is taken
   for (const name of names) {
     const rows = intervals(states(name).at(-1));
@@ -72,6 +109,17 @@ export function techniques({ code, shots, names, states, together, linesWith, re
     const last = ends.length >= 2 && ends.length < rows.length && scalars.find((n) => follows(values(n), ends) && distinct(values(n)).length <= ends.length + 1);
     if (last) {
       add({ id: "interval-scheduling", name: "Interval scheduling", why: `\`${name}\` is in order of ends, and a range is taken when it starts after \`${last}\`, the end of the last one taken`, lines: linesWith(new RegExp(`\\b${last}\\b`)), variables: [name, last] });
+    }
+  }
+  // ranges in order of their start; the heap knows which one ends first
+  for (const name of names) {
+    const rows = intervals(states(name).at(-1));
+    if (!rows || rows.length < 3 || !rising(rows.map(([a]) => a))) continue;
+    const ends = rows.map(([, b]) => b);
+    const heap = heaps.find((h) => states(h).every((s) => s.kind === "seq" && s.items.every((v) => ends.includes(Number(v)))) && new RegExp(`\\b(while|if)\\b[^;]*\\b${h}\\s*\\.\\s*top\\s*\\(\\s*\\)\\s*[<>]|[<>]=?\\s*${h}\\s*\\.\\s*top\\b`).test(code));
+    const at = heap ? linesWith(new RegExp(`\\b${heap}\\s*\\.\\s*(push|emplace|pop|top)\\b`)) : [];
+    if (heap && ran(at, 3) && states(heap).some((s) => s.kind === "seq" && s.items.length >= 2)) {
+      add({ id: "meeting-rooms", name: "Overlapping ranges with a heap", why: `\`${name}\` is in order of starts, and \`${heap}\` holds the ends of ranges still open, the first to end on top`, lines: at, variables: [name, heap] });
     }
   }
   // a change is written where a range starts and taken back after its end
@@ -103,6 +151,38 @@ export function techniques({ code, shots, names, states, together, linesWith, re
   }
 
   // ── bits and numbers ──────────────────────────────────────────────────────
+  // each cell from the end changes places with a random one not after it
+  const pick = code.match(/\b(\w+)\s*=\s*[^;]*%\s*\(\s*(\w+)\s*\+\s*1\s*\)|\buniform_int_distribution\b[^;]*?\b(\w+)\s*[({]\s*0\s*,\s*(\w+)\s*[)}]/);
+  if (pick && /\b(s?rand|random_device|mt19937(_64)?|default_random_engine)\b/.test(code)) {
+    const i = pick[2] ?? pick[4];
+    const at = linesWith(new RegExp(`\\bswap\\s*\\(\\s*\\w+\\s*\\[\\s*${i}\\s*\\]\\s*,|\\bswap\\s*\\([^;]*,\\s*\\w+\\s*\\[\\s*${i}\\s*\\]\\s*\\)`));
+    if (ran(at, 3) || (ran(at) && at.some((l) => /\bfor\b/.test(code.split("\n")[l - 1])))) {
+      add({ id: "shuffle", name: "Fisher-Yates shuffle", why: `each cell \`${i}\` changes places with a random one that is not settled yet`, lines: at, variables: [i] });
+    }
+  }
+  // a few running answers, each made from the others of the step before
+  {
+    const inner = code.replace(/\/\/.*/g, "");
+    const sets = [...inner.matchAll(/\b(\w+)\s*=(?!=)\s*((?:[^;,(){}]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+)(?=[;,])/g)].map((m) => ({ to: m[1], value: m[2] })).filter(({ to }) => scalars.includes(to));
+    const uses = new Map(scalars.map((s) => [s, new Set(sets.filter(({ to }) => to === s).flatMap(({ value }) => [...value.replace(/\[[^\]]*\]/g, "").matchAll(/\b[A-Za-z_]\w*\b/g)].map((x) => x[0])).filter((n) => scalars.includes(n)))]));
+    const reach = (from: string) => { const seen = new Set<string>(); const go = (n: string) => uses.get(n)?.forEach((k) => { if (!seen.has(k)) { seen.add(k); go(k); } }); go(from); return seen; };
+    const circle = (n: string) => [...reach(n)].filter((k) => reach(k).has(n));
+    const best = sets.filter(({ to, value }) => {
+      const ring = circle(to);
+      const choice = value.match(/\b(?:max|min)\s*(?:<\w+>\s*)?\(((?:[^(),]|\([^()]*\))*),(.*)\)/);
+      const one = `\\b(?:${ring.join("|") || "$^"})\\b`;
+      const made = sets.filter((s) => ring.includes(s.to)).map((s) => s.value);
+      // a choice between two of the answers, one of them with this step's value
+      // added; two bounds and their middle go round in a circle as well
+      return ring.length >= 2 && choice && [choice[1], choice[2]].every((side) => new RegExp(one).test(side)) &&
+        made.some((v) => new RegExp(`${one}\\s*[+-]|[+-]\\s*${one}`).test(v)) && !made.some((v) => /\/\s*2|>>\s*1/.test(v));
+    });
+    const at = linesWith(new RegExp(`\\b(${best.map(({ to }) => to).join("|") || "$^"})\\s*=(?!=).*\\b(max|min)\\b`));
+    if (best.length && ran(at, 3)) {
+      const others = [...new Set(best.flatMap(({ to }) => circle(to)))];
+      add({ id: "dp", name: "Dynamic programming (a few running answers)", why: `${others.map((n) => `\`${n}\``).join(", ")} are the best so far in each case, made from those of the step before`, lines: at, variables: others });
+    }
+  }
   // every number below 2^n is a choice of the n items
   for (const m of code.matchAll(/\b(\w+)\s*(?:<|!=)\s*(?:\(\s*)?(?:1\w*\s*<<|\w+\s*;)/g)) {
     const mask = m[1];
@@ -151,6 +231,33 @@ export function techniques({ code, shots, names, states, together, linesWith, re
   }
 
   // ── graphs ────────────────────────────────────────────────────────────────
+  // edges from light to heavy, each kept if it joins two groups
+  const groups = names.find((n) => states(n).some((s) => { const a = numbers(s); return a?.every((v, i) => v === i) || a?.every((v) => v === -1); }) && new RegExp(`\\b${n}\\s*\\[\\s*${n}\\s*\\[|\\b(\\w+)\\s*=\\s*${n}\\s*\\[\\s*\\1\\s*\\]|\\b${n}\\s*\\[\\s*(\\w+)\\s*\\]\\s*[!=]=\\s*\\2\\b|=\\s*\\w+\\s*\\(\\s*${n}\\s*\\[`).test(code));
+  const edges = groups && names.find((n) => {
+    const s = states(n).at(-1);
+    const rows = s?.kind === "matrix" ? s.rows.map((r) => r.map(Number)) : s?.kind === "seq" ? s.items.map((v) => (String(v).match(/-?\d+/g) ?? []).map(Number)) : [];
+    const size = numbers(states(groups).at(-1))?.length ?? 0;
+    return rows.length >= 3 && rows.every((r) => r.length === 3) && [0, 2].some((w) => rising(rows.map((r) => r[w])) && rows.every((r) => r.every((v, k) => k === w || (v >= 0 && v < size && Number.isInteger(v)))));
+  });
+  if (edges) {
+    const sum = linesWith(/\b\w+\s*\+=/);
+    if (ran(sum) && states(groups!).length >= 3 && /\bsort\s*\(/.test(code)) {
+      add({ id: "kruskal", name: "Kruskal's minimum spanning tree", why: `\`${edges}\` goes from light to heavy, and an edge is kept when \`${groups}\` says its ends are not joined yet`, lines: linesWith(new RegExp(`\\b${edges}\\b|\\b${groups}\\s*\\[`)).slice(0, 8), variables: [edges, groups] });
+    }
+  }
+  // one search lists nodes as they finish, another walks every edge backwards
+  if (recursive) {
+    const lists = names.flatMap((n) => { const s = states(n).at(-1); return s?.kind === "matrix" && s.rows.length >= 4 && s.rows.flat().every((v) => Number.isInteger(v) && Number(v) < s.rows.length) ? [{ n, edges: s.rows.flatMap((r, u) => r.map((v) => [u, Number(v)])) }] : []; });
+    const key = (e: number[][]) => e.map(String).sort().join(";");
+    for (const { n, edges } of lists) {
+      const turned = lists.find((g) => g.n !== n && edges.length >= 3 && key(g.edges.map(([u, v]) => [v, u])) === key(edges) && key(g.edges) !== key(edges));
+      const order = turned && names.find((o) => states(o).some((s) => { if (s.kind !== "seq") return false; const size = (states(n).at(-1) as { rows: unknown[] }).rows.length; return s.items.length === size && new Set(s.items).size === size; }) && new RegExp(`\\b${o}\\s*\\.\\s*(push|push_back|emplace_back)\\b`).test(code));
+      if (turned && order) {
+        add({ id: "strong-components", name: "Kosaraju's strongly connected components", why: `\`${order}\` lists nodes as the first search leaves them; the second search follows the edges backwards in \`${turned.n}\``, lines: linesWith(new RegExp(`\\b(${order}|${turned.n})\\s*[[.]`)).slice(0, 8), variables: [order, n, turned.n] });
+        break;
+      }
+    }
+  }
   // what flows one way can be taken back the other way
   const cell = "((?:\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]\\s*){2})";
   for (const m of code.matchAll(new RegExp(`\\b(\\w+)\\s*${cell}-=\\s*([^;]+);`, "g"))) {

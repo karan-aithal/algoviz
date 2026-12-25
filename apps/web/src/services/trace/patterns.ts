@@ -43,6 +43,9 @@ export function intervals(s: Shape | undefined): [number, number][] | undefined 
  * is shown to the rules as one: only the part between its ends counts.
  */
 export function handMade(code: string, shots: Snapshot[]): Snapshot[] {
+  // flags kept as `char`, 0 and 1, are numbers
+  const flags = (s: Shape): Shape => (s.kind === "seq" && s.items.length && s.items.every((v) => v === "\0" || v === "\x01") ? { ...s, items: s.items.map((v) => (v === "\0" ? 0 : 1)) } : s);
+  shots = shots.map((shot) => ({ ...shot, vars: new Map([...shot.vars].map(([n, s]) => [n, flags(s)])) }));
   const lines = code.split("\n");
   const up = (v: string) => new RegExp(`\\b${v}\\s*\\+\\+|\\+\\+\\s*${v}\\b`).test(code);
   const down = (v: string) => new RegExp(`\\b${v}\\s*--|--\\s*${v}\\b`).test(code);
@@ -141,7 +144,7 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
       walk(n.links.find(([f]) => f === "right")?.[1], depth + 1);
     };
     walk(root, 0);
-    const compared = linesWith(/(\b\w+\s*(<=?|>=?)\s*\w+\s*->\s*(val|data|key|value)\b|->\s*(val|data|key|value)\s*(<=?|>=?)\s*\w+)/);
+    const compared = linesWith(/(\b\w+\s*(<=?|>=?)\s*(?:\w+|\(\s*\*\s*\w+\s*\))\s*->\s*(val|data|key|value)\b|->\s*(val|data|key|value)\s*(<=?|>=?)\s*\w+)/);
     if (order.length >= 4 && rising(order) && ran(compared, 3)) {
       add({ id: "bst", name: "Binary search tree", why: "smaller values are on the left and larger on the right, and each comparison picks a side", lines: compared, variables: [] });
     }
@@ -153,6 +156,10 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
     const next = (n: string) => new RegExp(`\\b${n}\\s*=\\s*${n}\\s*->\\s*next|\\(\\s*${n}\\s*->\\s*next\\s*,|,\\s*${n}\\s*->\\s*next\\s*\\)`);
     const at = [...linesWith(next(a)), ...linesWith(next(b))];
     if (next(a).test(code) && next(b).test(code) && ran(at, 3)) {
+      // split in the middle with a slow and a fast pointer, over and over
+      if (recursive && /\b(\w+)\s*=\s*\1\s*->\s*(\w+)\s*->\s*\2\s*;/.test(code)) {
+        add({ id: "sorting", name: "Merge sort", why: `the list is split in the middle, each half is sorted by the same function, and \`${a}\` and \`${b}\` are merged`, lines: at, variables: [a, b] });
+      }
       add({ id: "two-pointers", name: "Merging two sorted lists", why: `the smaller of \`${a}\` and \`${b}\` is taken, and that pointer moves on`, lines: at, variables: [a, b] });
     }
   }
@@ -197,7 +204,8 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
     }
   }
   // fast power: the exponent halves while something is squared
-  const squares = linesWith(/\b(\w+)\s*\*=\s*\1\b|\b(\w+)\s*\*\s*\2\b/);
+  // a matrix is squared by a function: `m = mul(m, m)`
+  const squares = linesWith(/\b(\w+)\s*\*=\s*\1\b|\b(\w+)\s*\*\s*\2\b|\b(\w+)\s*=\s*\w+\s*\(\s*\3\s*,\s*\3\s*[,)]/);
   if (ran(squares, 2)) {
     for (const e of scalars) {
       const all = distinct(shots.flatMap(({ vars }) => number(vars.get(e)) ?? []));
@@ -305,7 +313,8 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
       // or through a reference to its cell
       const ref = code.match(new RegExp(`&\\s*(\\w+)\\s*=\\s*${cell};`))?.[1];
       if (ref) {
-        reads.push(...linesWith(new RegExp(`return\\s+${ref}\\s*;`)));
+        reads.push(...linesWith(new RegExp(`return\\s+${ref}\\s*(?:[-+]\\s*\\d+\\s*)?;`)));
+        writes.push(...linesWith(new RegExp(`(?:^|[^&\\w]\\s*)${ref}\\s*=\\s*(?:${kept.join("|") || "$^"})\\b`)));
         writes.push(...linesWith(new RegExp(`(?:\\b|return\\s+)${ref}\\s*=(?!=)[^;]*\\b(?:${again.join("|") || "$^"})\\s*\\(`)));
       }
       if ((kind === "seq" || kind === "map" || kind === "matrix") && reads.length && writes.length && states(name).length >= 3) {
@@ -323,12 +332,13 @@ export function spelledOut({ code, shots, together, linesWith, add }: Run) {
   const ran = (at: number[]) => shots.some((s) => at.includes(s.line));
   const short = "the run ended too soon to show it, but the code";
 
-  const middle = code.match(/\b(\w+)\s*=\s*(?:(\w+)\s*\+\s*\(\s*(\w+)\s*-\s*\2\s*\)\s*(?:\/\s*2|>>\s*1)|\(\s*(\w+)\s*\+\s*(\w+)\s*\)\s*(?:\/\s*2|>>\s*1))/);
+  const middle = code.match(/\b(\w+)\s*=\s*(?:(\w+)\s*\+\s*\(+\s*(\w+)\s*-\s*\2\s*(?:\+\s*1\s*)?\)\s*(?:\/\s*2|>>\s*1)|\(\s*(\w+)\s*\+\s*(\w+)\s*(?:\+\s*1\s*)?\)\s*(?:\/\s*2|>>\s*1)|(\w+)\s*\+\s*(\w+)\s*(?:\+\s*1\s*)?>>\s*1|(?:std\s*::\s*)?midpoint\s*\(\s*(\w+)\s*,\s*(\w+)\s*\))/);
   if (middle) {
     const mid = middle[1];
-    const [x, y] = [middle[2] ?? middle[4], middle[3] ?? middle[5]];
+    const [x, y] = [middle[2] ?? middle[4] ?? middle[6] ?? middle[8], middle[3] ?? middle[5] ?? middle[7] ?? middle[9]];
     const moved = (n: string) => new RegExp(`\\b${n}\\s*=\\s*${mid}\\b`).test(code);
-    if (moved(x) && moved(y) && ran(linesWith(new RegExp(`\\b${mid}\\s*=[^=]`)))) {
+    const either = new RegExp(`\\?\\s*(${x}\\s*:\\s*${y}|${y}\\s*:\\s*${x})\\s*\\)\\s*=\\s*${mid}\\b`).test(code);
+    if ((either || (moved(x) && moved(y))) && ran(linesWith(new RegExp(`\\b${mid}\\s*=[^=]`)))) {
       const pairs = together(x, y);
       add({ id: "binary-search", name: "Binary search", why: pairs.length > 3 ? `\`${mid}\` halves the range between \`${x}\` and \`${y}\`` : `${short} halves the range between \`${x}\` and \`${y}\``, lines: linesWith(new RegExp(`\\b${mid}\\b`)).slice(0, 8), variables: [x, y, mid] });
     }
@@ -345,6 +355,15 @@ export function spelledOut({ code, shots, together, linesWith, add }: Run) {
       add({ id: "binary-search", name: "Binary search", why: `\`${count}\`, the length of the range still searched, halves each time`, lines: [...new Set([...linesWith(cut), ...linesWith(probe)])], variables: [from, count, half] });
     }
   }
+  // or a step that halves, taken whenever it does not go too far
+  for (const m of code.matchAll(/\b(\w+)\s*\+=\s*(\w+)\s*[;,)}]/g)) {
+    const [, at, step] = m;
+    const sizes = distinct(shots.flatMap(({ vars }) => number(vars.get(step)) ?? []));
+    const tried = linesWith(new RegExp(`\\[\\s*${at}\\s*\\+\\s*${step}\\s*\\]`));
+    if (sizes.length >= 3 && sizes.every((v, k) => k === 0 || v === Math.floor(sizes[k - 1] / 2)) && tried.length && ran(tried) && new RegExp(`\\b(if|while)\\b[^;]*\\[\\s*${at}\\s*\\+\\s*${step}\\s*\\]`).test(code)) {
+      add({ id: "binary-search", name: "Binary search by halving steps", why: `\`${step}\` halves each time, and \`${at}\` moves on by it unless that goes too far`, lines: tried, variables: [at, step] });
+    }
+  }
   const loop = !middle && code.match(/\bwhile\s*\(\s*(\w+)\s*<=?\s*(\w+)\b/);
   if (loop) {
     const [, p, q] = loop;
@@ -353,6 +372,17 @@ export function spelledOut({ code, shots, together, linesWith, add }: Run) {
     const array = code.match(new RegExp(`\\b(\\w+)\\s*\\[\\s*${p}\\s*\\](?!\\s*\\[)`))?.[1];
     if (array && steps.every((s) => s.test(code)) && new RegExp(`\\b${array}\\s*\\[\\s*${q}\\s*\\](?!\\s*\\[)`).test(code) && ran(linesWith(new RegExp(`\\bwhile\\s*\\(\\s*${p}\\b`)))) {
       add({ id: "two-pointers", name: "Two pointers", why: `${short} moves \`${p}\` and \`${q}\` towards each other over \`${array}\``, lines: [...new Set(steps.flatMap(linesWith))], variables: [array, p, q] });
+    }
+  }
+  // the same with pointers or iterators, which hold no number to look at
+  const ends = !middle && code.match(/\bwhile\s*\(\s*(\w+)\s*(?:<=?|!=)\s*(\w+)\b/);
+  if (ends && ends[1] !== ends[2]) {
+    const [, p, q] = ends;
+    const steps = [new RegExp(`\\b${p}\\s*\\+\\+|\\+\\+\\s*${p}\\b`), new RegExp(`\\b${q}\\s*--|--\\s*${q}\\b`)];
+    const at = [...new Set(steps.flatMap(linesWith))];
+    const read = [p, q].every((v) => new RegExp(`[=(<>!+\\-,;{]\\s*\\*\\s*(?:--|\\+\\+)?\\s*${v}\\b`).test(code));
+    if (read && steps.every((s) => s.test(code)) && shots.filter((s) => at.includes(s.line)).length >= 2) {
+      add({ id: "two-pointers", name: "Two pointers", why: `\`${p}\` moves right and \`${q}\` moves left until they meet`, lines: at, variables: [p, q] });
     }
   }
   const best = code.match(/\b(\w+)\s*=\s*(?:std::)?max\s*(?:<\w+>)?\s*\(\s*(?:([^,()]+),\s*\1\s*\+\s*\2|\1\s*\+\s*([^,()]+),\s*\3|([^,()]+),\s*\4\s*\+\s*\1)\s*\)/);
