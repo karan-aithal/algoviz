@@ -762,6 +762,47 @@ int main() {
   check("a destructor in the code still is, also as a member", out.trace.records.some((r) => r.line === 8) && out.trace.output.join("") === "7", inside.join(" "));
 }
 
+// a pointer to an object shows the object, never memory that is gone
+out = await run(`#include <bits/stdc++.h>
+using namespace std;
+struct Point { int x, y; };
+struct Line { Point* from; Point* to; };
+struct Loud {
+  int id;
+  ~Loud() {
+    cout << id;
+  }
+};
+struct Box { vector<int> items; };
+int main() {
+  Loud loud{7};
+  Point at{3, 4};
+  Point* p = &at;
+  p->x = 10;
+  Line line{p, nullptr};
+  Point* made = new Point{1, 2};
+  vector<Point*> all{p, made};
+  delete made;
+  int gone = 1;
+  made = new Point{5, 6};
+  Box box{{7, 8}};
+  Box* b = &box;
+  Box& r = box;
+  p = nullptr;
+}
+`);
+{
+  // after line n ran
+  const at = (n) => out.result.steps.filter((s) => s.lineRef.line === n).at(-1)?.variables ?? {};
+  const last = out.result.steps.at(-1).variables;
+  const seen = [at(15).p, at(16).p, at(17).line, at(19).all, at(20).made, at(21).all, at(22).made, last.p, last.b, last.r];
+  check("a pointer to an object shows the object", JSON.stringify(seen.slice(0, 4)) ===
+    JSON.stringify(["&{x: 3, y: 4}", "&{x: 10, y: 4}", "{from: &{x: 10, y: 4}, to: null}", ["&{x: 10, y: 4}", "&{x: 1, y: 2}"]]) && JSON.stringify(at(16).__texts__?.p) === '["x: 10","y: 4"]', JSON.stringify(seen));
+  check("a deleted object is not read", at(21).made === "deleted" && seen[4] === "deleted" && seen[5][1] === "deleted" && seen[6] === "&{x: 5, y: 6}");
+  check("a pointer to a destroyed object keeps its last value", out.trace.records.at(-1).stack.length > 1
+    && JSON.stringify(seen.slice(7)) === '["null","&{items: [7, 8]}","{items: [7, 8]}"]');
+}
+
 // ── The model's guess, with the model faked ──────────────────────────────────
 const { explain } = await server.ssrLoadModule("/tracer/explain.ts");
 const realFetch = globalThis.fetch;

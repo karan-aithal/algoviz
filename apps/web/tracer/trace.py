@@ -24,6 +24,7 @@ AS = {"priority_queue": "heap", "forward_list": "list"}
 # code and random generators: their insides say nothing about the program
 HIDDEN = re.compile(r"^(const )?std::(function<|random_device\b|\w+_(engine|distribution)\b)")
 heap, pending = {}, []  # list/tree nodes of the current record
+freed = set()  # addresses given back with `delete`
 
 
 def shown(t):
@@ -98,6 +99,19 @@ def ser(val, depth=0, ranges=()):
                 node = reach(addr, val, kind, depth, ranges)
                 if node is not None:
                     return {"$node": hex(addr), "$label": node["label"]}
+            target = t.target().strip_typedefs()
+            # two levels only: objects can point at each other
+            if depth < 2 and target.code == gdb.TYPE_CODE_STRUCT and not re.match(r"std::|_", target.tag or "_"):
+                if addr == 0:
+                    return {"$ptr": hex(addr), "$to": None}
+                if addr in freed:
+                    return {"$ptr": hex(addr), "$to": "deleted"}
+                try:
+                    obj = val.dereference()
+                    obj.fetch_lazy()  # raises on a wild pointer
+                    return {"$ptr": hex(addr), "$to": ser(obj, depth + 1, ranges)}
+                except gdb.error:
+                    pass
             return {"$ptr": hex(addr)}
         if c == gdb.TYPE_CODE_ARRAY:
             lo, hi = t.range()
@@ -270,6 +284,16 @@ class Ret(gdb.FinishBreakpoint):
         return False
 
 
+class Delete(gdb.Breakpoint):
+    """Remembers what was deleted: reading it would show garbage."""
+    def stop(self):
+        try:
+            freed.add(int(gdb.parse_and_eval("$rdi")))
+        except Exception:
+            pass  # not x86-64
+        return False
+
+
 def closing_line(frame, end_of):
     first = first_line(frame)
     return end_of(first) if first else 0
@@ -307,13 +331,16 @@ def members(frame, ranges):
 
 
 def torn_down(symbol, frame, inner):
-    """An object of a finished function, while the destructor of another one
-    runs in `inner`: it may be gone already, so its last value is kept."""
-    if symbol.type.strip_typedefs().code != gdb.TYPE_CODE_STRUCT:
-        return False
+    """An object of a finished function (or a pointer to one), while the destructor
+    of another runs in `inner`: it may be gone already, so its last value is kept."""
     try:
-        at, this = int(symbol.value(frame).address), int(inner.read_var("this"))
-        return not at <= this < at + symbol.type.sizeof
+        obj = symbol.value(frame)
+        if obj.type.strip_typedefs().code in (gdb.TYPE_CODE_PTR, gdb.TYPE_CODE_REF, gdb.TYPE_CODE_RVALUE_REF):
+            obj = obj.referenced_value()
+        if obj.type.strip_typedefs().code != gdb.TYPE_CODE_STRUCT:
+            return False
+        at, this = int(obj.address), int(inner.read_var("this"))
+        return not at <= this < at + obj.type.sizeof
     except Exception:
         return False
 
@@ -409,6 +436,9 @@ def main():
         for at, text in enumerate(source, 1):
             if re.search(r"\bfunction\s*<.*\w\s*=\s*\[", text):
                 gdb.Breakpoint(f"{USER}:{at}")
+    with open(USER, errors="replace") as source:
+        if re.search(r"\bdelete\b", source.read()):
+            Delete("operator delete(void*)", internal=True)
 
     state, end_of, n, status, last_line = State(), function_ends(), 0, "done", 0
     with open("trace.jsonl", "w") as out:
@@ -426,7 +456,10 @@ def main():
                     status = "trace too large"
                     break
                 frames = user_stack()
-                last_line = frames[-1].find_sal().line
+                previous, last_line = last_line, frames[-1].find_sal().line
+                # new objects may reuse the memory of deleted ones
+                if previous and re.search(r"\bnew\b|\bmake_", source_line(previous)):
+                    freed.clear()
                 if not generated(frames[-1]) and record(state, frames, end_of, out):
                     n += 1
                 gdb.execute("step", to_string=True)

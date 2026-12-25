@@ -33,6 +33,9 @@ const isObject = (v: TraceValue): v is { [key: string]: TraceValue } =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const isItem = (v: unknown): v is Item => typeof v === "number" || typeof v === "string" || typeof v === "boolean";
 
+/** Whether a `$to` is the object itself, not null or "deleted". */
+const pointsTo = (to: TraceValue) => to !== null && isObject(to);
+
 function text(v: TraceValue): string {
   if (v === null) return "null";
   if (isItem(v)) return String(v);
@@ -42,7 +45,7 @@ function text(v: TraceValue): string {
   if ("$map" in v) return `{${(v.$map as TraceValue[][]).map(([k, x]) => `${text(k)}: ${text(x)}`).join(", ")}}`;
   if ("$set" in v) return `{${(v.$set as TraceValue[]).map(text).join(", ")}}`;
   if ("$ref" in v) return `&${String(v.$ref).split("@")[0]}[${text(v.$off)}]`;
-  if ("$ptr" in v) return "ptr";
+  if ("$ptr" in v) return v.$to === undefined ? "ptr" : `${pointsTo(v.$to) ? "&" : ""}${text(v.$to)}`;
   if ("first" in v && "second" in v) return `(${text(v.first)}, ${text(v.second)})`;
   return `{${Object.entries(v).map(([k, x]) => `${k}: ${text(x)}`).join(", ")}}`;
 }
@@ -76,7 +79,11 @@ function shape(v: TraceValue | undefined, mem: Mem): Shape | undefined {
     const off = Number(v.$off);
     return off > 0 ? { kind: "cursor", target, off } : shape(mem[target], mem);
   }
-  if ("$ptr" in v) return undefined;
+  if ("$ptr" in v) {
+    if (v.$to === undefined) return undefined;
+    const to = pointsTo(v.$to) ? shape(v.$to, mem) : undefined;
+    return { kind: "text", value: text(v), parts: to?.kind === "text" ? to.parts : [text(v)] };
+  }
   if ("$node" in v) return { kind: "node", id: v.$node === null ? null : String(v.$node), label: text(v) };
   if ("$items" in v) return { kind: "seq", items: (v.$items as TraceValue[]).map(item), as: String(v.$as) };
   if ("$map" in v) {
