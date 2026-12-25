@@ -131,6 +131,14 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
   if (shapes.flatMap((n) => n.links).filter(([f]) => /\[\w\]$/.test(f)).length >= 3) {
     add({ id: "trie", name: "Trie", why: "each link stands for a letter, so words share their beginnings", lines: linesWith(/->\s*\w+\s*\[|new\s+\w+/).slice(0, 8), variables: [] });
   }
+  // the links of a node sit in a map from letters
+  const letter = code.match(/\bmap\s*<\s*char\s*,[^;]*>\s*(\w+)/)?.[1];
+  if (letter) {
+    const down = linesWith(new RegExp(`(?:->|\\.)\\s*${letter}\\s*(?:\\[|\\.\\s*(?:find|count|at|contains)\\s*\\()`));
+    if (new RegExp(`\\b(\\w+)\\s*=\\s*\\1\\s*->\\s*${letter}\\s*(\\[|\\.\\s*at)|\\b(\\w+)\\s*=\\s*&?\\s*\\3\\s*(->|\\.)\\s*${letter}\\s*\\[`).test(code) && ran(down, 4)) {
+      add({ id: "trie", name: "Trie", why: `\`${letter}\` leads from a node to the next by a letter, so words share their beginnings`, lines: down, variables: [] });
+    }
+  }
   if (shapes.filter((n) => n.tree).length >= 4) {
     const nodes = shots.map((s) => s.nodes).reduce((a, b) => (Object.keys(b).length >= Object.keys(a).length ? b : a), {});
     const inner = new Set(Object.values(nodes).flatMap((n) => n.links.map(([, to]) => to)));
@@ -201,6 +209,58 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
     });
     if (kept) {
       add({ id: "prefix-sum", name: "Prefix sum", why: `\`${kept}\` remembers the sum of every beginning of \`${array}\``, lines: linesWith(new RegExp(`\\b${kept}\\s*(\\[|\\.)`)), variables: [kept, array] });
+    }
+  }
+  for (const { name: array, last: a } of arrays) {
+    // the sum on the left against what is left of the total
+    const sums = distinct(a.map((_, i) => a.slice(0, i).reduce((x, y) => x + y, 0)));
+    const total = a.length >= 4 && scalars.find((n) => states(n).some((s) => number(s) === a.reduce((x, y) => x + y, 0)) && new RegExp(`\\b${n}\\s*-\\s*\\w`).test(code));
+    const left = total && scalars.find((n) => n !== total && follows(sums, distinct(states(n).flatMap((s) => number(s) ?? []))) && distinct(states(n)).length >= 3 &&
+      new RegExp(`\\b${total}\\s*-\\s*${n}\\b`).test(code) && new RegExp(`\\b${n}\\s*\\+=`).test(code));
+    if (left) {
+      add({ id: "prefix-sum", name: "Prefix sum", why: `\`${left}\` is the sum of \`${array}\` so far, and \`${total}\` minus it is the rest`, lines: linesWith(new RegExp(`\\b${left}\\b`)).slice(0, 8), variables: [left, total, array] });
+    }
+  }
+  // beginnings whose sums leave the same remainder: what lies between them divides
+  for (const m of code.matchAll(/\b(\w+)\s*=(?!=)[^;=]*\b\1\s*\+[^;=]*%[^;=]*;/g)) {
+    const seen = linesWith(new RegExp(`\\w\\s*(\\+=|=[^;=]*\\+)\\s*\\w+\\s*\\[\\s*${m[1]}\\s*\\]`));
+    const kept = new RegExp(`\\b\\w+\\s*\\[\\s*${m[1]}\\s*\\]\\s*(\\+\\+|\\+=\\s*1\\b)|\\+\\+\\s*\\w+\\s*\\[\\s*${m[1]}\\s*\\]`).test(code);
+    if (kept && ran(seen, 3)) {
+      add({ id: "prefix-sum", name: "Prefix sum", why: `\`${m[1]}\` is the remainder of the sum so far; two places with the same one have a sum between them that divides`, lines: [...new Set([...linesWith(new RegExp(`\\b${m[1]}\\s*=(?!=)`)), ...seen])], variables: [m[1]] });
+    }
+  }
+  // each pointer goes on at the head of the other list, so both walk the same distance
+  const crossed = [...code.matchAll(/\b(\w+)\s*=\s*(?:\(\s*)?(?:!\s*)?\1\b[^;?]*\?\s*([^;:]+):\s*([^;]+);/g)].filter((m) => new RegExp(`\\b${m[1]}\\s*->\\s*\\w+`).test(m[2] + m[3]));
+  if (crossed.length === 2 && new RegExp(`\\b(${crossed[0][1]}\\s*!=\\s*${crossed[1][1]}|${crossed[1][1]}\\s*!=\\s*${crossed[0][1]})\\b`).test(code)) {
+    const [a, b] = crossed.map((m) => m[1]);
+    const at = linesWith(new RegExp(`\\b(${a}|${b})\\s*=(?!=)[^;]*\\?`));
+    if (ran(at, 4)) add({ id: "two-pointers", name: "Two pointers over two lists", why: `\`${a}\` and \`${b}\` each go on in the other list at the end, so they meet where the lists join`, lines: at, variables: [a, b] });
+  }
+  // each node is cut out and put in where the first larger one stands
+  const put = code.match(/\b(\w+)\s*->\s*(\w+)\s*=\s*(\w+)\s*->\s*\2\s*;\s*\3\s*->\s*\2\s*=\s*\1\s*;/);
+  if (put) {
+    const [, node, link, at] = put;
+    const ahead = `\\b${at}\\s*->\\s*${link}\\s*->\\s*\\w+`;
+    const own = `\\b${node}\\s*->\\s*\\w+`;
+    const walk = new RegExp(`\\bwhile\\s*\\([^;{]*(${ahead}\\s*[<>]=?\\s*${own}|${own}\\s*[<>]=?\\s*${ahead})[^;{]*\\)\\s*\\{?\\s*${at}\\s*=\\s*${at}\\s*->\\s*${link}\\b`);
+    const lines = linesWith(new RegExp(`\\b(${node}|${at})\\s*->\\s*${link}\\s*=(?!=)`));
+    // the next one is remembered first, so it goes on through the old list
+    if (walk.test(code) && ran(lines, 6) && new RegExp(`=\\s*${node}\\s*->\\s*${link}\\s*;`).test(code.slice(0, put.index))) {
+      add({ id: "sorting", name: "Insertion sort", why: `each node \`${node}\` is taken out and put in after \`${at}\`, the last smaller one`, lines, variables: [node, at] });
+    }
+  }
+  // what the next value beats is dropped from the end, then it goes in
+  for (const m of code.matchAll(/\bwhile\s*\((?=[^;{]*[<>])[^;{]*?\b(\w+)\s*\.\s*(back|top)\s*\(\s*\)[^;{]*\)\s*\{?[^}]*?\b\1\s*\.\s*pop(?:_back)?\s*\(/g)) {
+    const name = m[1];
+    const test = m[0].slice(0, m[0].lastIndexOf(")")).replace(/->/g, ".");
+    const top = `(?:\\w+\\s*\\[\\s*)?\\b${name}\\s*\\.\\s*${m[2]}\\s*\\(\\s*\\)(?:\\s*\\.\\s*\\w+)?(?:\\s*\\])?`;
+    const beats = new RegExp(`${top}\\s*[<>]=?\\s*[A-Za-z_]|[\\w\\])]\\s*[<>]=?\\s*${top}`).test(test);
+    const [pops, puts] = ["pop(?:_back)?", "(?:push|emplace)(?:_back)?"].map((f) => linesWith(new RegExp(`\\b${name}\\s*\\.\\s*${f}\\s*\\(`)));
+    // a loop on one line may never be stopped at; then the values show it
+    const held = states(name).flatMap((s) => { const v = sequence(s); return v?.length ? [v] : []; });
+    const dropped = held.some((v, k) => k > 0 && !same(held[k - 1], v.slice(0, held[k - 1].length)));
+    if (beats && !new RegExp(`\\b${name}\\s*\\.\\s*pop_front\\b|priority_queue[^;]*\\b${name}\\b`).test(code) && (ran(pops, 2) || dropped) && ran(puts, 3)) {
+      add({ id: "monotonic-stack", name: "Monotonic stack", why: `whatever at the end of \`${name}\` the next value beats is dropped before it goes in`, lines: [...new Set([...pops, ...puts])], variables: [name] });
     }
   }
   // fast power: the exponent halves while something is squared
@@ -447,7 +507,8 @@ export function sortKind(code: string, shots: Snapshot[], names: string[], first
   }));
   if (counts) return "Counting sort";
   for (const m of code.matchAll(/\[\s*\w+\s*[-+]\s*(\w+)\s*\]/g)) {
-    const gaps = distinct(shots.flatMap(({ vars }) => number(vars.get(m[1])) ?? []));
+    const every = distinct(shots.flatMap(({ vars }) => number(vars.get(m[1])) ?? []));
+    const gaps = every.slice(every.lastIndexOf(Math.max(...every))); // the first gap may be worked out by growing
     // a shell sort walks back by the gap, a comb sort only swaps once over it
     const back = new RegExp(`-=?\\s*${m[1]}\\b`).test(code.replace(new RegExp(`(size\\s*\\(\\s*\\)|<[^;]*)\\s*-\\s*${m[1]}\\b`, "g"), ""));
     if (gaps.length >= 2 && gaps[0] > 1 && gaps.includes(1) && falling(gaps)) return back ? "Shell sort" : "Comb sort";

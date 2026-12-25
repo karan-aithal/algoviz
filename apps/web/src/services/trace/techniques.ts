@@ -258,6 +258,73 @@ export function techniques({ code, shots, names, states, together, linesWith, re
       }
     }
   }
+  // costs kept by name: the same search, on a map
+  for (const cost of names) {
+    const all = states(cost).flatMap((s) => (s.kind === "map" ? [s.pairs] : []));
+    if ((all.at(-1)?.length ?? 0) < 3 || !all.at(-1)!.every((p) => typeof p.key === "string" && typeof p.value === "number")) continue;
+    const falls = all.every((now, k) => k === 0 || all[k - 1].every((p) => Number(now.find((q) => q.key === p.key)?.value ?? Infinity) <= Number(p.value)));
+    const better = new RegExp(`(\\w+)\\s*\\+\\s*[\\w.]+\\s*<\\s*${cost}\\s*\\[|\\b${cost}\\s*\\[[^\\]]*\\]\\s*>\\s*(\\w+)\\s*\\+`);
+    const open = names.find((n) => states(n).some((s) => (s.kind === "seq" && s.as === "heap") || s.kind === "set") && new RegExp(`=\\s*\\*?\\s*${n}\\s*\\.\\s*(top|begin)\\s*\\(`).test(code) && new RegExp(`\\b${n}\\s*\\.\\s*(push|emplace|insert)\\s*\\(`).test(code));
+    const at = linesWith(new RegExp(`\\b${cost}\\s*\\[[^\\]]*\\]\\s*=(?!=)`));
+    if (falls && open && better.test(code) && ran([...at, ...linesWith(better)], 3)) {
+      add({ id: "dijkstra", name: "Dijkstra's shortest paths", why: `\`${open}\` gives the cheapest place first, and \`${cost}\` only falls`, lines: [...new Set([...linesWith(better), ...at])], variables: [cost, open] });
+    }
+  }
+  // a taken place is freed when its holder finds another one
+  const moved = recursive && code.match(/\b(\w+)\s*\(\s*(?:[^();]*,\s*)?(\w+)\s*\[\s*(\w+)\s*\][^();]*\)[^;]*\)\s*\{?[^}]*?\b\2\s*\[\s*\3\s*\]\s*=(?!=)/);
+  if (moved && new RegExp(`\\b${moved[2]}\\s*\\[\\s*${moved[3]}\\s*\\]\\s*(==\\s*-\\s*1|<\\s*0|==\\s*0)|!\\s*${moved[2]}\\s*\\[\\s*${moved[3]}\\s*\\]`).test(code)) {
+    const at = linesWith(new RegExp(`\\b${moved[2]}\\s*\\[\\s*${moved[3]}\\s*\\]`));
+    const taken = distinct(states(moved[2]).flatMap((s) => numbers(s) ? [numbers(s)!] : []));
+    if (ran(at, 3) && taken.length >= 3) {
+      add({ id: "bipartite-matching", name: "Bipartite matching (augmenting paths)", why: `\`${moved[2]}\` says who holds each place; a taken one is given away when its holder can move to another`, lines: at, variables: [moved[2]] });
+    }
+  }
+  // every edge is taken away as it is walked, and a node is listed when it has none left
+  for (const m of code.matchAll(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*\.\s*(?:pop|pop_back|pop_front|erase)\s*\(/g)) {
+    const [, edges, at] = m;
+    const left = new RegExp(`\\b(?:if|while)\\s*\\([^;{]*\\b${edges}\\s*\\[\\s*${at}\\s*\\]\\s*\\.\\s*(?:empty|size)\\s*\\(`);
+    const walk = code.match(new RegExp(`\\b(\\w+)\\s*(?:\\.\\s*push_back\\s*\\(|\\+=)\\s*${at}\\s*[;)]`))?.[1];
+    if (!walk || !left.test(code)) continue;
+    const lines = [...linesWith(left), ...linesWith(new RegExp(`\\b${walk}\\s*(\\.\\s*push_back|\\+=)`)), ...linesWith(new RegExp(esc(m[0])))];
+    const tour = Math.max(0, ...states(walk).map((s) => sequence(s)?.length ?? 0));
+    const taken = shots.filter((s) => linesWith(new RegExp(esc(m[0]))).includes(s.line)).length;
+    // one more node than edges, however often each node comes up
+    if (tour >= 4 && Math.abs(tour - taken - 1) <= 1) {
+      add({ id: "euler-path", name: "Euler path (Hierholzer)", why: `each edge in \`${edges}\` is removed as it is walked, and \`${walk}\` gets a node once it has none left`, lines, variables: [walk, edges] });
+      break;
+    }
+  }
+
+  // ── geometry ──────────────────────────────────────────────────────────────
+  // the last corner goes while it and the one before make no turn the right way
+  const difference = "\\(\\s*[\\w.\\[\\]]+\\s*-\\s*[\\w.\\[\\]]+\\s*\\)";
+  if (new RegExp(`${difference}\\s*\\*\\s*${difference}\\s*(-|[<>]=?)\\s*${difference}\\s*\\*\\s*${difference}`).test(code)) {
+    const corner = code.match(/\bwhile\s*\([^;{]*?\b(\w+)\s*\[\s*\1\s*\.\s*size\s*\(\s*\)\s*-\s*2\s*\][^;{]*\)\s*\{?\s*\1\s*\.\s*pop_back/) ??
+      code.match(/\bwhile\s*\([^;{]*?\b(\w+)\s*\[\s*(\w+)\s*-\s*2\s*\][^;{]*\)\s*\{?\s*(?:\2\s*--|--\s*\2)/);
+    const at = corner ? linesWith(new RegExp(`\\b${corner[1]}\\s*(\\[[^\\]]*-\\s*2|\\.\\s*pop_back)`)) : [];
+    if (corner && ran(at, 3)) {
+      add({ id: "convex-hull", name: "Convex hull", why: `the last corner of \`${corner[1]}\` is dropped while it does not make a turn the right way`, lines: at, variables: [corner[1]] });
+    }
+  }
+
+  // ── searching ─────────────────────────────────────────────────────────────
+  // two places a third in from each end; the worse one becomes the new end
+  const thirds = [...code.matchAll(/\b(\w+)\s*=\s*([^;,=]*\/\s*3(?:\.0*)?)\b/g)].map((m) => ({ mid: m[1], of: m[2] }));
+  if (thirds.length >= 2) {
+    const [a, b] = thirds;
+    const ends = scalars.filter((v) => [a, b].every((m) => new RegExp(`\\b${v}\\b`).test(m.of)));
+    const cut = (v: string) => new RegExp(`\\b${v}\\s*=\\s*(${a.mid}|${b.mid})\\b`);
+    const both = a.mid !== b.mid && ends.length === 2 && ends.every((v) => cut(v).test(code));
+    if (both) {
+      const at = [...linesWith(new RegExp(`\\b(${a.mid}|${b.mid})\\s*=(?!=)`)), ...ends.flatMap((v) => linesWith(cut(v)))];
+      const widths = together(ends[0], ends[1]).map(([x, y]) => Math.abs(x - y));
+      if (ran(at, 3) && widths.length >= 2 && falling(widths)) {
+        add({ id: "ternary-search", name: "Ternary search", why: `\`${a.mid}\` and \`${b.mid}\` cut the range in three, and the third that cannot hold the best goes`, lines: at, variables: [...ends, a.mid, b.mid] });
+      }
+    }
+  }
+
+  // ── flows ─────────────────────────────────────────────────────────────────
   // what flows one way can be taken back the other way
   const cell = "((?:\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]\\s*){2})";
   for (const m of code.matchAll(new RegExp(`\\b(\\w+)\\s*${cell}-=\\s*([^;]+);`, "g"))) {

@@ -660,6 +660,9 @@ int main() {
 `);
 check("class members are shown", out.result.steps?.some((s) => JSON.stringify(s).includes("kept") && JSON.stringify(s).includes("[4,5]") || JSON.stringify(s.payload ?? s).includes("4, 5")), failure(out));
 
+out = await run("int twice(int x) {\n  int y = 2 * x;\n  return y;\n}\nint main() {\n  for (int i = 1; i < 5; i++) cout << twice(i);\n}\n");
+check("each call from a loop on one line is traced", out.trace.records.filter((r) => r.line === 3).map((r) => r.stack.at(-1).vars.y).join() === "2,4,6,8", failure(out));
+
 // ── Names and lambdas ────────────────────────────────────────────────────────
 out = await run(`#include <bits/stdc++.h>
 using namespace std;

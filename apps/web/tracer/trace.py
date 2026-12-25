@@ -265,17 +265,18 @@ def memory(frames):
 
 class State:
     def __init__(self):
-        self.seen = []  # per stack depth: [function, live names, ended, previous line]
+        self.seen = []  # per stack depth: [function, live names, ended, previous line, last values, returned]
         self.returns = []
         self.written = 0
 
 
 class Ret(gdb.FinishBreakpoint):
-    def __init__(self, state, frame, fn):
+    def __init__(self, state, frame, fn, entry):
         super().__init__(frame, internal=True)
-        self.state, self.fn = state, fn
+        self.state, self.fn, self.entry = state, fn, entry
 
     def stop(self):
+        self.entry[5] = True
         try:
             if self.return_value is not None:
                 self.state.returns.append([self.fn, ser(self.return_value)])
@@ -353,11 +354,12 @@ def record(state, frames, end_of, out):
     del state.seen[len(frames):]
     stack = []
     for d, f in enumerate(frames):
-        if d >= len(state.seen) or state.seen[d][0] != called(f):
+        # `for (...) f(i);` calls again before any line of the caller is recorded
+        if d >= len(state.seen) or state.seen[d][0] != called(f) or state.seen[d][5]:
             del state.seen[d:]
-            state.seen.append([called(f), set(), False, 0, {}])
+            state.seen.append([called(f), set(), False, 0, {}, False])
             try:
-                Ret(state, f, called(f))
+                Ret(state, f, called(f), state.seen[d])
             except Exception:
                 pass  # outermost frame has no caller to finish into
         entry = state.seen[d]
