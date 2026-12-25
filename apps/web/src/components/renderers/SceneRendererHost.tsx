@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, useCallback, useMemo } from "react";
+import { Fragment, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { usePlaybackStore } from "../../store/usePlaybackStore";
 import { useFlip } from "../../hooks/useFlip";
 import type { WidgetHint } from "@algoviz/core/models/VizHints";
@@ -29,6 +29,9 @@ const ROLE_CLASS: Record<string, string> = {
   k: "scene-host__ptr-chip--accent",
   mid: "scene-host__ptr-chip--accent",
 };
+
+/** Fitting never zooms out further than this, so text stays readable. */
+const MIN_FIT = 0.5;
 
 const isIndexLabel = (label: string) => /^\[\d+\]$/.test(label);
 
@@ -526,6 +529,30 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   const panStart        = useRef({ x: 0, y: 0 });
 
   const hostRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const moved     = useRef(false); // the user's own view is left alone
+  const fitted    = useRef(1);     // only gets smaller during a run, so the picture does not pulse
+
+  // ── Fit the picture to the panel ───────────────────────────────────────
+  const fit = useCallback(() => {
+    const host = hostRef.current, canvas = canvasRef.current;
+    if (!host || !canvas || moved.current) return;
+    const { offsetWidth: w, offsetHeight: h } = canvas;
+    const W = host.clientWidth, top = 56; // the caption sits there
+    const H = host.clientHeight - top - (host.querySelector<HTMLElement>(".scene-host__output")?.offsetHeight ?? 0);
+    if (W <= 0 || H <= 0) return;
+    const z = fitted.current = Math.max(MIN_FIT, Math.min(fitted.current, W / w, H / h));
+    // centred, or from the top left corner when it is still too big
+    setZoom(z);
+    setPan({ x: Math.max(0, (w * z - W) / 2), y: top + Math.max(H, h * z) / 2 - host.clientHeight / 2 });
+  }, []);
+
+  useEffect(() => {
+    const watch = new ResizeObserver(fit); // also calls at once, before the first paint
+    watch.observe(hostRef.current!);
+    watch.observe(canvasRef.current!);
+    return () => watch.disconnect();
+  }, [fit]);
 
   // ── Pan handlers ───────────────────────────────────────────────────────
   const onMouseDown = useCallback((e: React.MouseEvent) => {
@@ -536,6 +563,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
 
   const onMouseMove = useCallback((e: React.MouseEvent) => {
     if (!isPanning.current) return;
+    moved.current = true;
     setPan({ x: e.clientX - panStart.current.x, y: e.clientY - panStart.current.y });
   }, []);
 
@@ -544,13 +572,19 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
   // ── Wheel zoom ─────────────────────────────────────────────────────────
   const onWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
+    moved.current = true;
     const delta = e.deltaY > 0 ? -0.1 : 0.1;
     setZoom((z) => Math.min(3, Math.max(0.2, z + delta)));
   }, []);
 
-  const zoomIn    = () => setZoom((z) => Math.min(3,   z + 0.15));
-  const zoomOut   = () => setZoom((z) => Math.max(0.2, z - 0.15));
-  const recenter  = () => { setPan({ x: 0, y: 0 }); setZoom(1); };
+  const zoomIn    = () => { moved.current = true; setZoom((z) => Math.min(3,   z + 0.15)); };
+  const zoomOut   = () => { moved.current = true; setZoom((z) => Math.max(0.2, z - 0.15)); };
+  const recenter  = useCallback(() => { moved.current = false; fitted.current = 1; fit(); }, [fit]);
+
+  // a new run starts from a fresh fit
+  useEffect(() => usePlaybackStore.subscribe((now, before) => {
+    if (now.steps !== before.steps) requestAnimationFrame(recenter);
+  }), [recenter]);
 
   // ── Render ──────────────────────────────────────────────────────────────
   const hasContent = !!graph || graphs.length > 0 || entries.length > 0 ||Object.keys(hashmapData).length > 0 || callTree.length > 0 || namedArrays.length > 0 || matrix2D.length > 0 || matrices.length > 0
@@ -599,6 +633,7 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
       {/* Infinite canvas */}
       <div
         className="scene-host__canvas"
+        ref={canvasRef}
         style={{
           transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px)) scale(${zoom})`,
           transformOrigin: "center center",

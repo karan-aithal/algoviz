@@ -67,8 +67,12 @@
     left: 50%;
     transform-origin: center center;
     display: flex;
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: flex-end;
+    // rows as wide as the panel at the smallest fit (MIN_FIT), or as the widest widget
+    width: max-content;
+    max-width: 200%;
+    min-width: min-content;
     gap: 48px;
     padding: 40px;
   }
