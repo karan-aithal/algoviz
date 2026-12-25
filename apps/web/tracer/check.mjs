@@ -703,6 +703,35 @@ int main() {
   check("a lambda is not a variable", !("twice" in variables), JSON.stringify(variables));
 }
 
+// at the closing brace locals are destroyed one by one, the last one first
+out = await run(`#include <bits/stdc++.h>
+using namespace std;
+struct Box { int size; vector<int> items; };
+struct Kept { vector<int> items; ~Kept() = default; };
+struct Loud {
+  int id;
+  ~Loud() {
+    cout << id;
+  }
+};
+struct Holder { Loud inner; };
+int main() {
+  Holder h{{7}};
+  Box b{2, {7, 8}};
+  Kept k{{5, 6}};
+  Box last{3, {9, 9, 9}};
+  int done = 1;
+}
+`);
+{
+  const { stack } = out.trace.records.at(-1); // in ~Loud, when the others are gone
+  const inside = out.trace.records.filter((r) => r.stack.length > 1).map((r) => r.stack.at(-1).fn);
+  check("destroyed locals keep their last value",
+    stack.length > 1 && JSON.stringify(stack[0].vars) === '{"h":{"inner":{"id":7}},"b":{"size":2,"items":[7,8]},"k":{"items":[5,6]},"last":{"size":3,"items":[9,9,9]},"done":1}', JSON.stringify(stack[0].vars));
+  check("destructors made by the compiler are no steps", !inside.some((fn) => /~(Box|Kept|Holder)/.test(fn)), inside.join(" "));
+  check("a destructor in the code still is, also as a member", out.trace.records.some((r) => r.line === 8) && out.trace.output.join("") === "7", inside.join(" "));
+}
+
 // ── The model's guess, with the model faked ──────────────────────────────────
 const { explain } = await server.ssrLoadModule("/tracer/explain.ts");
 const realFetch = globalThis.fetch;

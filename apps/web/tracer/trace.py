@@ -165,16 +165,29 @@ def first_line(frame):
     return gdb.find_pc_line(block.start).line
 
 
+def source_line(n):
+    with open(USER, errors="replace") as source:
+        return next(itertools.islice(source, n - 1, None), "")
+
+
 def called(frame):
     """The function's name; a lambda goes by the variable that holds it."""
     name, first = frame.name(), first_line(frame)
     if name and "operator()" in name and first:
-        with open(USER, errors="replace") as source:
-            line = next(itertools.islice(source, first - 1, None), "")
-        held = re.search(r"(\w+)\s*=\s*\[", line)
+        held = re.search(r"(\w+)\s*=\s*\[", source_line(first))
         if held:
             return held.group(1)
     return name
+
+
+def generated(frame):
+    """In a destructor the compiler wrote: no code of the user runs, and the
+    caller's locals are being destroyed, so reading them gives garbage."""
+    if "::~" not in (frame.name() or ""):
+        return False
+    # it has the line of its struct, or of `~T() = default;`
+    first = first_line(frame)
+    return first > 0 and not re.search(r"~\s*\w+\s*\([^)]*\)(?!\s*(noexcept\s*)?=\s*default)", source_line(first))
 
 
 def is_user(frame):
@@ -285,6 +298,18 @@ def members(frame, ranges):
         return {}  # not a member function
 
 
+def torn_down(symbol, frame, inner):
+    """An object of a finished function, while the destructor of another one
+    runs in `inner`: it may be gone already, so its last value is kept."""
+    if symbol.type.strip_typedefs().code != gdb.TYPE_CODE_STRUCT:
+        return False
+    try:
+        at, this = int(symbol.value(frame).address), int(inner.read_var("this"))
+        return not at <= this < at + symbol.type.sizeof
+    except Exception:
+        return False
+
+
 def record(state, frames, end_of, out):
     """Appends one record. Returns False when the line was skipped."""
     ranges, values = memory(frames)
@@ -295,7 +320,7 @@ def record(state, frames, end_of, out):
     for d, f in enumerate(frames):
         if d >= len(state.seen) or state.seen[d][0] != called(f):
             del state.seen[d:]
-            state.seen.append([called(f), set(), False, 0])
+            state.seen.append([called(f), set(), False, 0, {}])
             try:
                 Ret(state, f, called(f))
             except Exception:
@@ -314,11 +339,17 @@ def record(state, frames, end_of, out):
                 continue
             if s.is_argument:
                 args.append(s.name)
+            old = entry[4].get(s.name)
+            # nodes are read again: a kept one would point into an older heap
+            if entry[2] and d + 1 < len(frames) and old is not None \
+                    and '"$node"' not in json.dumps(old) and torn_down(s, f, frames[d + 1]):
+                local[s.name] = old
+                continue
             try:
                 local[s.name] = ser(s.value(f), 0, ranges)
             except Exception as e:
                 local[s.name] = "?" + type(e).__name__
-        entry[1] = set(local)  # what left scope is forgotten
+        entry[1], entry[4] = set(local), dict(local)  # what left scope is forgotten
         for name, value in members(f, ranges).items():
             local.setdefault(name, value)
         entry[3] = line
@@ -387,7 +418,7 @@ def main():
                     break
                 frames = user_stack()
                 last_line = frames[-1].find_sal().line
-                if record(state, frames, end_of, out):
+                if not generated(frames[-1]) and record(state, frames, end_of, out):
                     n += 1
                 gdb.execute("step", to_string=True)
         except gdb.error as e:
