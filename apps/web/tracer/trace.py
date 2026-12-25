@@ -21,7 +21,15 @@ SET_TYPE = re.compile(r"^std::(__cxx11::)?(unordered_)?(multi)?set<")
 # drawn by their access order, not as plain lists
 ADAPTER = re.compile(r"^std::(__cxx11::)?(stack|queue|priority_queue|deque|list|forward_list)<")
 AS = {"priority_queue": "heap", "forward_list": "list"}
+# code and random generators: their insides say nothing about the program
+HIDDEN = re.compile(r"^(const )?std::(function<|random_device\b|\w+_(engine|distribution)\b)")
 heap, pending = {}, []  # list/tree nodes of the current record
+
+
+def shown(t):
+    if t.code in (gdb.TYPE_CODE_REF, gdb.TYPE_CODE_RVALUE_REF):
+        t = t.target()
+    return not HIDDEN.match(str(t.strip_typedefs()))
 
 
 def reach(addr, val, kind, depth, ranges):
@@ -118,7 +126,8 @@ def ser(val, depth=0, ranges=()):
             return ser(val["_M_elems"], depth, ranges)
         if c in (gdb.TYPE_CODE_STRUCT, gdb.TYPE_CODE_UNION):
             return {f.name: ser(val[f], depth + 1, ranges) for f in t.fields()
-                    if f.name and hasattr(f, "bitpos") and not f.artificial and not f.is_base_class}
+                    if f.name and hasattr(f, "bitpos") and not f.artificial and not f.is_base_class
+                    and shown(f.type)}
         return str(val)
     except Exception as e:  # garbage memory must never stop the trace
         return "?" + type(e).__name__
@@ -208,8 +217,7 @@ def symbols(frame):
     block = frame.block()
     while block is not None:
         for s in block:
-            if (s.is_argument or s.is_variable) and s.name != "this" and not s.name.startswith("__") \
-                    and not str(s.type.strip_typedefs()).startswith("std::function<"):  # code, not a value
+            if (s.is_argument or s.is_variable) and s.name != "this" and not s.name.startswith("__") and shown(s.type):
                 yield s
         if block.function is not None:
             break
@@ -288,7 +296,7 @@ def members(frame, ranges):
         own = this.type.strip_typedefs().unqualified()
         if (frame.name() or "").split("(")[0].split("::")[-1].lstrip("~") == str(own.tag).split("::")[-1]:
             return {}  # being built or torn down: fields may be garbage
-        fields = [x for x in own.fields() if x.name and not x.is_base_class and hasattr(x, "bitpos")]
+        fields = [x for x in own.fields() if x.name and not x.is_base_class and hasattr(x, "bitpos") and shown(x.type)]
         for x in fields:
             t = x.type.strip_typedefs()
             if t.code == gdb.TYPE_CODE_PTR and t.target().strip_typedefs().unqualified() == own:
@@ -368,7 +376,8 @@ def record(state, frames, end_of, out):
     st = frames[-1].find_sal().symtab
     for blk in (st.global_block(), st.static_block()):
         for s in blk:
-            if s.is_variable and s.symtab is not None and os.path.basename(s.symtab.filename) == USER:
+            if s.is_variable and s.symtab is not None and os.path.basename(s.symtab.filename) == USER \
+                    and shown(s.type):
                 glob[s.name] = ser(s.value(), 0, ranges)
     mem = {n: ser(v) for n, v in values.items()}
     follow(ranges)

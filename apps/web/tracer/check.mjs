@@ -703,6 +703,36 @@ int main() {
   check("a lambda is not a variable", !("twice" in variables), JSON.stringify(variables));
 }
 
+out = await run(`#include <bits/stdc++.h>
+using namespace std;
+mt19937 rng(7);
+struct Dice { mt19937_64 gen; int sides; };
+class Bag {
+  default_random_engine own;
+  int kept = 3;
+public:
+  int draw(mt19937& from) {
+    uniform_int_distribution<int> pick(0, kept);
+    int got = pick(from);
+    return got * 0 + kept;
+  }
+};
+int main() {
+  mt19937 gen(42);
+  Dice d{mt19937_64(1), 6};
+  Bag bag;
+  int left = bag.draw(gen) + rng() * 0;
+  cout << left + d.sides;
+}
+`);
+{
+  const text = JSON.stringify(out.trace.records);
+  check("a random generator is not a value", !/_M_|"(rng|gen|own|from|pick)":/.test(text) && text.includes('"d":{"sides":6}') && text.includes('"kept":3') && out.trace.output.join("") === "9", text.slice(0, 300));
+}
+
+const kruskal = readFileSync(new URL("corpus/kruskal.cpp", import.meta.url), "utf8");
+check("Kruskal is named before its union find", (await run(kruskal)).result.findings?.map((f) => f.id).join() === "kruskal,union-find");
+
 // at the closing brace locals are destroyed one by one, the last one first
 out = await run(`#include <bits/stdc++.h>
 using namespace std;

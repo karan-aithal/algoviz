@@ -1189,7 +1189,8 @@ export function recognize(code: string, seen: Snapshot[], output: string[] = [])
     if (f.id === "dfs" && !f.variables.length && !hasTree && !linked && !letters) return !has("union-find").length && (names.some((n) => states(n)[0]?.kind === "matrix" && !tables.includes(n)) || !found.some((g) => g.name === "Dynamic programming (memoised)"));
     return true;
   });
-  // Huffman walks its tree and maximum flow searches for paths: the search is a part
-  const rank = (f: Finding) => (HELPERS.has(f.id) ? 2 : f.id === "bfs" || f.id === "dfs" ? 1 : 0);
+  // Huffman walks its tree, maximum flow searches for paths and Kruskal joins groups: that is a part
+  const parts = ["bfs", "dfs", ...(found.some((f) => f.id === "kruskal") ? ["union-find"] : [])];
+  const rank = (f: Finding) => (HELPERS.has(f.id) ? 2 : parts.includes(f.id) ? 1 : 0);
   return said.sort((a, b) => rank(a) - rank(b));
 }
