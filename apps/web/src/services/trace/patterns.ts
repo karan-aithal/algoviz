@@ -56,20 +56,20 @@ export function handMade(code: string, shots: Snapshot[]): Snapshot[] {
     if (down(end)) {
       // empty is -1 when the index names the top, 0 when it names the next free cell
       const last = new RegExp(`\\b${end}\\s*=\\s*-\\s*1\\b`).test(code);
-      const tested = new RegExp(`\\b${end}\\s*(==|!=|>=?|<)\\s*(-\\s*1|0)\\b`).test(code);
+      const tested = new RegExp(`\\b${end}\\s*(==|!=|>=?|<)\\s*(-\\s*1|0)\\b`).test(code) || (!last && new RegExp(`\\b(?:while|if)\\s*\\(\\s*!?\\s*${end}\\s*(?:&&|\\|\\||\\))`).test(code));
       if (tested) views.push({ name, as: "stack", writes, part: (a, at) => { const t = at(end); return t === undefined ? undefined : a.slice(0, Math.max(0, last ? t + 1 : t)); } });
     } else if (head && up(head) && !down(head) && new RegExp(`\\bwhile\\s*\\(\\s*${head}\\s*(<|!=)\\s*${end}\\b`).test(code) &&
         new RegExp(`\\b${name}\\s*\\[\\s*${head}\\b`).test(code)) {
       views.push({ name, as: "queue", writes, part: (a, at) => { const [h, t] = [at(head), at(end)]; return h === undefined || t === undefined || h > t ? undefined : a.slice(h, t); } });
     }
   }
-  // a vector only ever touched at its end; one that is not read there is a list or a path
-  const lifo = new Set([...code.matchAll(/\bvector\s*<[^;=(]*>\s+(\w+)\s*[;={]/g)].map((m) => m[1]).filter((v) => {
+  // a vector or string only ever touched at its end; one that is not read there is a list or a path
+  const lifo = new Set([...code.matchAll(/\b(?:vector\s*<[^;=(]*>|string)\s+(\w+)\s*[;={]/g)].map((m) => m[1]).filter((v) => {
     const used = [...code.matchAll(new RegExp(`\\b${v}\\b(?:\\s*\\.\\s*(\\w+))?`, "g"))].slice(1).map((m) => m[1]);
     return ["back", "pop_back", "push_back"].every((f) => used.includes(f)) && used.every((f) => /^(back|pop_back|push_back|emplace_back|empty|size)$/.test(f ?? ""));
   }));
   if (lifo.size) {
-    shots = shots.map((shot) => ({ ...shot, vars: new Map([...shot.vars].map(([n, s]) => [n, lifo.has(n) && s.kind === "seq" && !s.as ? { ...s, as: "stack" } : s])) }));
+    shots = shots.map((shot) => ({ ...shot, vars: new Map([...shot.vars].map(([n, s]) => [n, !lifo.has(n) ? s : s.kind === "seq" && !s.as ? { ...s, as: "stack" } : s.kind === "scalar" && typeof s.value === "string" ? { kind: "seq", items: [...s.value], as: "stack" } : s])) }));
   }
   // a deque read by place and never popped is an array
   const rows = new Set([...code.matchAll(/\bdeque\s*<[^;=(]*>\s*&?\s*(\w+)/g)].map((m) => m[1]).filter((d) => new RegExp(`\\b${d}\\s*\\[`).test(code) && !new RegExp(`\\b${d}\\s*\\.\\s*pop_`).test(code)));
@@ -128,7 +128,8 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
   // brackets: a stack that only ever holds one side of them
   for (const name of names) {
     const lists = states(name).flatMap((s) => (s.kind === "seq" && s.as === "stack" ? [s.items] : []));
-    if (areBrackets(lists.flat()) && lists.some((l, i) => i > 0 && l.length < lists[i - 1].length)) {
+    // one may be kept with its place: `((, 3)`
+    if (areBrackets(lists.flat().map((v) => String(v).match(/^\((.), .*\)$/)?.[1] ?? v)) && lists.some((l, i) => i > 0 && l.length < lists[i - 1].length)) {
       add({ id: "bracket-stack", name: "Bracket matching with a stack", why: `\`${name}\` holds the brackets still open; a closing one must match the last`, lines: linesWith(new RegExp(`\\b${name}\\s*\\.\\s*(push|pop|top)`)), variables: [name] });
     }
   }
@@ -225,15 +226,23 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
     }
     // the smallest value so far, taken away from each later one
     const lowest = distinct(a.map((_, i) => Math.min(...a.slice(0, i + 1))));
-    const low = lowest.length >= 2 && scalars.find((n) => follows(states(n).map(number), lowest) && states(n).length <= lowest.length + 2 && new RegExp(`-\\s*${n}\\b`).test(code) && new RegExp(`\\bmin\\s*\\([^;]*\\b${n}\\b|<=?\\s*${n}\\b|\\b${n}\\s*>`).test(code));
+    // the largest so far minus the smallest is only the range
+    const highest = distinct(a.map((_, i) => Math.max(...a.slice(0, i + 1))));
+    const top = scalars.filter((n) => same(distinct(states(n).map(number)), highest));
+    const low = lowest.length >= 2 && scalars.find((n) => follows(states(n).map(number), lowest) && states(n).length <= lowest.length + 2 && [...code.matchAll(new RegExp(`([\\w\\])]+)\\s*-\\s*${n}\\b`, "g"))].some((m) => !top.includes(m[1])) && new RegExp(`\\bmin\\s*\\([^;]*\\b${n}\\b|<=?\\s*${n}\\b|\\b${n}\\s*>`).test(code));
     if (low) {
       add({ id: "running-best", name: "Running minimum", why: `\`${low}\` is the smallest value of \`${array}\` so far, and each value is compared with it`, lines: linesWith(new RegExp(`\\b${low}\\b`)).slice(0, 8), variables: [low, array] });
     }
     // sums of all beginnings, kept in a map
     const sums = new Set(a.map((_, i) => a.slice(0, i + 1).reduce((x, y) => x + y, 0)));
     const kept = names.find((n) => {
+      // the run may stop at the first sum that was there before
+      const asked = code.match(new RegExp(`\\b${n}\\s*\\.\\s*(?:count|find|contains|insert)\\s*\\(\\s*(\\w+)\\b`))?.[1];
+      const run = asked && scalars.includes(asked) && new RegExp(`\\b${asked}\\s*\\+=`).test(code) ? distinct(states(asked).map(number)).filter((v, i) => i || v !== 0) : [];
+      const begun = a.map((_, i) => a.slice(0, i + 1).reduce((x, y) => x + y, 0)).slice(0, run.length);
       const s = states(n).at(-1);
       const keys = s?.kind === "map" ? s.pairs.map((p) => Number(p.key)) : s?.kind === "set" ? s.items.map(Number) : [];
+      if (!same(begun, a.slice(0, begun.length)) && same(run, begun) && new Set(begun).size >= 3 && begun.every((v) => keys.includes(v)) && keys.every((k) => k === 0 || begun.includes(k))) return true;
       return keys.length >= 3 && sums.size >= 3 && !same([...sums].sort(), [...new Set(a)].sort()) &&
         [...sums].every((v) => keys.includes(v)) && keys.every((k) => k === 0 || sums.has(k));
     });
@@ -477,7 +486,7 @@ export function spelledOut({ code, shots, together, linesWith, add }: Run) {
     }
   }
   // the same with pointers or iterators, which hold no number to look at
-  const ends = !middle && code.match(/\bwhile\s*\(\s*(\w+)\s*(?:<=?|!=)\s*(\w+)\b/);
+  const ends = !middle && code.match(/\b(?:while\s*\(|for\s*\([^;]*;)\s*(\w+)\s*(?:<=?|!=)\s*(\w+)\b/);
   if (ends && ends[1] !== ends[2]) {
     const [, p, q] = ends;
     const steps = [new RegExp(`\\b${p}\\s*\\+\\+|\\+\\+\\s*${p}\\b`), new RegExp(`\\b${q}\\s*--|--\\s*${q}\\b`)];
@@ -486,6 +495,14 @@ export function spelledOut({ code, shots, together, linesWith, add }: Run) {
     if (read && steps.every((s) => s.test(code)) && stops(code.split("\n"), shots, at) >= 2) {
       add({ id: "two-pointers", name: "Two pointers", why: `\`${p}\` moves right and \`${q}\` moves left until they meet`, lines: at, variables: [p, q] });
     }
+  }
+  // by the right-to-left bits of the exponent, all in the head of one loop
+  const bits = code.match(/\b(\w+)\s*(?:>>=\s*1|\/=\s*2)/);
+  const square = code.match(/\b(\w+)\s*(?:\*=\s*\1\b|=\s*\(?\s*\1\s*\*\s*\1\b)/);
+  if (bits && square) {
+    const at = linesWith(new RegExp(`\\b${square[1]}\\s*(\\*=|=(?!=))[^;]*\\b${square[1]}\\b`));
+    const odd = new RegExp(`\\bif\\s*\\(\\s*${bits[1]}\\s*(?:&|%)\\s*[12]\\s*(?:==\\s*1\\s*)?\\)[^;]*\\b(\\w+)\\s*(?:\\*=|=\\s*\\(?\\s*\\w+\\s*\\*)[^;]*;`).test(code);
+    if (odd && ran(at)) add({ id: "fast-power", name: "Fast power by squaring", why: `\`${bits[1]}\` halves each time while \`${square[1]}\` is squared`, lines: at, variables: [bits[1], square[1]] });
   }
   const best = code.match(/\b(\w+)\s*=\s*(?:std::)?max\s*(?:<\w+>)?\s*\(\s*(?:([^,()]+),\s*\1\s*\+\s*\2|\1\s*\+\s*([^,()]+),\s*\3|([^,()]+),\s*\4\s*\+\s*\1)\s*\)/);
   if (best && ran(linesWith(new RegExp(`\\b${best[1]}\\s*=.*max`)))) {

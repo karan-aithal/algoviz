@@ -192,6 +192,14 @@ export function techniques({ code, shots, names, states, together, linesWith, re
       add({ id: "dp", name: "Dynamic programming (a few running answers)", why: `\`${now}\` is made from \`${last}\` and \`${older}\`, the answers one and two places back`, lines: [...adds(last), ...adds(older), ...at], variables: [now, last, older] });
     }
   }
+  // two counts move up one place each step, and the new one is made from both, with a factor
+  for (const m of code.matchAll(/\b(\w+)\s*=(?!=)\s*([^;=]*\*[^;=]*);\s*(\w+)\s*=\s*(\w+)\s*;\s*\4\s*=\s*\1\s*;/g)) {
+    const [, now, made, older, last] = m;
+    const at = linesWith(new RegExp(`\\b${last}\\s*=\\s*${now}\\s*;`));
+    if ([older, last].every((v) => new RegExp(`\\b${v}\\b`).test(made)) && made.includes("+") && ran(at, 3)) {
+      add({ id: "dp", name: "Dynamic programming (a few running answers)", why: `\`${now}\` is made from \`${last}\` and \`${older}\`, the answers one and two places back`, lines: at, variables: [now, last, older] });
+    }
+  }
   // every number below 2^n is a choice of the n items
   for (const m of code.matchAll(/\b(\w+)\s*(?:<|!=)\s*(?:\(\s*)?(?:1\w*\s*<<|\w+\s*;)/g)) {
     const mask = m[1];
@@ -291,6 +299,12 @@ export function techniques({ code, shots, names, states, together, linesWith, re
     const cell = `\\b${cost}\\s*\\[[^\\]]*\\]`;
     const better = linesWith(new RegExp(`${cell}\\s*\\+(?!\\+)[^;<]*<\\s*${cell}|${cell}\\s*>\\s*${cell}\\s*\\+|${cell}\\s*=\\s*(?:std::)?min\\s*\\([^;]*${cell}\\s*\\+`));
     const waits = names.some((n) => states(n).some((s) => s.kind === "seq" && ["heap", "queue", "deque"].includes(s.as ?? "")));
+    // the library looks for the nearest open one, which is then struck off
+    const open = code.match(/\bmin_element\s*\(\s*(\w+)\s*\.\s*begin/)?.[1];
+    if (falls && open && open !== cost && new RegExp(`\\b${open}\\s*\\.\\s*erase\\s*\\(`).test(code) && ran(better, 3)) {
+      add({ id: "dijkstra", name: "Dijkstra's shortest paths", why: `the cheapest place in \`${open}\` is taken each time, and a cost is the cost so far plus an edge`, lines: [...linesWith(/\bmin_element\s*\(/), ...better], variables: [cost, open] });
+      continue;
+    }
     if (falls && !waits && !recursive && ran(better, 4)) {
       add({ id: "bellman-ford", name: "Bellman-Ford shortest paths", why: `every edge is tried in rounds, and \`${cost}\` only falls`, lines: better, variables: [cost] });
     }
@@ -488,6 +502,213 @@ export function techniques({ code, shots, names, states, together, linesWith, re
       if (smaller.length === 2 && orders && !same(turned[0], turned[1]) && ran(at, 3)) {
         add({ id: "hanoi", name: "Towers of Hanoi", why: `all but one go to the spare place, one moves, and the rest follow`, lines: at, variables: pegs });
       }
+    }
+  }
+
+  // ── the same steps, written in other ways ─────────────────────────────────
+  // each value is put in where a search from the front, or a halving one, says
+  for (const m of code.matchAll(/\b(\w+)\s*\.\s*(?:insert|emplace)\s*\(\s*(\w+)\s*(?:\([^;]*)?,[^;]*;/g)) {
+    const [, list, spot] = m;
+    const walked = new RegExp(`\\bwhile\\s*\\(\\s*${spot}\\s*!=\\s*${list}\\s*\\.\\s*c?end\\s*\\(\\s*\\)\\s*&&[^;{]*\\b${spot}\\b[^;{]*[<>][^;{]*\\)\\s*\\{?\\s*(?:\\+\\+\\s*${spot}|${spot}\\s*\\+\\+)`).test(code);
+    const halved = new RegExp(`\\b(?:lower|upper)_bound\\s*\\(\\s*${list}\\s*\\.`).test(/_bound$/.test(spot) ? m[0] : code.match(new RegExp(`\\b${spot}\\s*=[^;]*`))?.[0] ?? "");
+    const sizes = distinct(states(list).flatMap((s) => (s.kind === "seq" ? [s.items.length] : [])));
+    const at = linesWith(new RegExp(`\\b${list}\\s*\\.\\s*(insert|emplace)\\s*\\(`));
+    if ((walked || halved) && sizes[0] === 0 && sizes.length >= 5 && sizes.every((v, k) => v === k)) {
+      add({ id: "sorting", name: "Insertion sort", why: `each value is put in its place in \`${list}\`, which stays in order`, lines: at, variables: [list] });
+    }
+  }
+  // each half of a list is sorted by the same function, then the smaller head is taken each time
+  const heads = recursive && code.match(/\b(\w+)\s*->\s*(\w+)\s*[<>]=?\s*(\w+)\s*->\s*\2\b/);
+  if (heads && heads[1] !== heads[3]) {
+    const [, a, , b] = heads;
+    const calls = [a, b].map((n) => code.match(new RegExp(`\\b${n}\\s*=\\s*(\\w+)\\s*\\(`))?.[1]);
+    const at = linesWith(new RegExp(`\\b${a}\\s*->\\s*\\w+\\s*[<>]=?\\s*${b}\\s*->`));
+    if (calls[0] && calls[0] === calls[1] && shots.some((s) => s.fns.filter((f) => f.replace(/\(.*/, "").split("::").at(-1) === calls[0]).length > 1) && /\b(\w+)\s*=\s*\1\s*->\s*(\w+)\s*->\s*\2\s*;/.test(code) && ran(at, 3)) {
+      add({ id: "sorting", name: "Merge sort", why: `the list is split in the middle, each half is sorted by the same function, and \`${a}\` and \`${b}\` are merged`, lines: at, variables: [a, b] });
+    }
+  }
+  // two iterators, each up to the end of its own list; the smaller value goes first
+  for (const m of code.matchAll(/\bwhile\s*\(\s*(\w+)\s*!=\s*(\w+)\s*\.\s*c?end\s*\(\s*\)\s*&&\s*(\w+)\s*!=\s*(\w+)\s*\.\s*c?end\s*\(\s*\)\s*\)/g)) {
+    const [, p, a, q, b] = m;
+    const on = (v: string) => `${v}\\s*\\+\\+|\\+\\+\\s*${v}\\b`;
+    const value = (v: string) => `(?:\\*\\s*${v}\\b|\\b${v}\\s*->\\s*\\w+)`;
+    const at = linesWith(new RegExp(`${on(p)}|${on(q)}`));
+    if (p !== q && a !== b && [p, q].every((v) => new RegExp(on(v)).test(code)) && new RegExp(`${value(p)}\\s*(?:[<>]=?|==)\\s*${value(q)}|${value(q)}\\s*(?:[<>]=?|==)\\s*${value(p)}`).test(code) && ran(at, 3)) {
+      add({ id: "two-pointers", name: "Two pointers over two sequences", why: `\`${p}\` walks \`${a}\` and \`${q}\` walks \`${b}\`, and whichever is behind moves on`, lines: at, variables: [a, p, b, q] });
+    }
+  }
+  // the sum goes on while it helps, or starts again from this value
+  const again = code.match(/\b(\w+)\s*=\s*\(?\s*\1\s*(?:>=?\s*0\s*\)?\s*\?\s*\1\s*\+\s*([^;:?]+?)\s*:\s*\2|<=?\s*0\s*\)?\s*\?\s*([^;:?]+?)\s*:\s*\1\s*\+\s*\3)\s*;/);
+  if (again) {
+    const at = linesWith(new RegExp(`\\b${again[1]}\\s*=[^;]*\\?`));
+    if (ran(at, 3)) add({ id: "kadane", name: "Kadane's maximum subarray", why: `\`${again[1]}\` grows by the next value while it is above 0, or starts again from it`, lines: at, variables: [again[1]] });
+  }
+  // the larger of two numbers is cut down by the smaller until one is gone
+  const cut = code.match(/\bwhile\s*\(\s*(\w+)\s*(?:>\s*0\s*)?(?:&&|\*|!=)\s*(\w+)\s*(?:>\s*0\s*)?\)([^}]*)/);
+  if (cut && cut[1] !== cut[2]) {
+    const [head, a, b, body] = cut;
+    const by = (op: string) => new RegExp(`\\b${a}\\s*${op}=\\s*${b}\\b`).test(body) && new RegExp(`\\b${b}\\s*${op}=\\s*${a}\\b`).test(body) || (op === "%" && new RegExp(`\\(\\s*${a}\\s*[<>]=?\\s*${b}\\s*\\?\\s*\\w+\\s*:\\s*\\w+\\s*\\)\\s*%=`).test(body));
+    const at = linesWith(new RegExp(`\\bwhile\\s*\\(\\s*${a}\\b|\\b(${a}|${b})\\s*[-%]=`));
+    if (by(head.includes("!=") ? "-" : "%") && ran(at, 3)) {
+      add({ id: "gcd", name: "Euclid's greatest common divisor", why: `the larger of \`${a}\` and \`${b}\` is cut down by the smaller until nothing is left over`, lines: at, variables: [a, b] });
+    }
+  }
+  // a running total is kept for each key, and two of them give the sum between
+  for (const m of code.matchAll(/\b(\w+)\s*\[[^\]]*\]\s*=\s*\(?\s*(\w+)\s*\+=|\b(\w+)\s*\+=[^;]*;\s*(\w+)\s*\[[^\]]*\]\s*=\s*\3\s*;/g)) {
+    const [table, sum] = m[1] ? [m[1], m[2]] : [m[4], m[3]];
+    const totals = states(table).flatMap((s) => (s.kind === "map" ? [s.pairs.map((p) => Number(p.value))] : [numbers(s) ?? []])).at(-1) ?? [];
+    const readers = [...code.matchAll(new RegExp(`\\b(\\w+)\\s*\\([^(){};]*\\)\\s*(?:const\\s*)?\\{[^}]*\\b${table}\\b`, "g"))].map((r) => r[1]).filter((f) => !/^(for|if|while|switch)$/.test(f));
+    const apart = new RegExp(`\\b${table}\\s*\\[[^\\]]*\\]\\s*-\\s*${table}\\s*\\[`).test(code) || readers.some((f) => new RegExp(`\\b${f}\\s*\\([^;()]*(?:\\([^()]*\\))?[^;()]*\\)\\s*-\\s*${f}\\s*\\(`).test(code));
+    const at = linesWith(new RegExp(`\\b${table}\\s*\\[[^\\]]*\\]\\s*=(?!=)`));
+    if (apart && totals.length >= 3 && new Set(totals).size >= 3 && ran(at)) {
+      add({ id: "prefix-sum", name: "Prefix sum", why: `\`${table}\` keeps the total \`${sum}\` up to each key, so two of them give the sum between`, lines: at, variables: [table, sum] });
+    }
+  }
+  // the heap hands out the nearest place, and its neighbours go in with one more step added
+  for (const m of code.matchAll(/\bauto\s*&?\s*\[\s*(\w+)\s*,\s*(\w+)\s*\]\s*=\s*(\w+)\s*\.\s*top\s*\(|\b(\w+)\s*=\s*(\w+)\s*\.\s*top\s*\(\s*\)\s*;/g)) {
+    const heap = m[3] ?? m[5];
+    const [far, node] = m[1] ? [m[1], m[2]] : [`${m[4]}\\s*\\.\\s*\\w+`, `${m[4]}\\s*\\.\\s*\\w+`];
+    const into = `\\b${heap}\\s*\\.\\s*(?:push|emplace)\\s*\\(\\s*\\w*\\s*[{(]?\\s*`;
+    const sum = new RegExp(`${into}(?:${far}\\s*\\+\\s*[A-Za-z_][\\w.]*|[A-Za-z_][\\w.]*\\s*\\+\\s*${far})\\s*,`);
+    const round = new RegExp(`:\\s*\\w+\\s*(?:\\[\\s*${node}\\s*\\]|\\.\\s*at\\s*\\(\\s*${node}\\s*\\))\\s*\\)`).test(code);
+    if (sum.test(code) && round && ran(linesWith(sum), 3)) {
+      add({ id: "dijkstra", name: "Dijkstra's shortest paths", why: `\`${heap}\` gives the nearest place first, and a new cost is the cost so far plus an edge`, lines: [...new Set([...linesWith(new RegExp(`\\b${heap}\\s*\\.\\s*top\\b`)), ...linesWith(sum)])], variables: [heap] });
+    }
+  }
+  // what is joined grows by one as what is left shrinks by one, over the lightest edge between them
+  for (const inside of names) {
+    const sets = (n: string) => distinct(states(n).flatMap((s) => (s.kind === "set" ? [s.items.map(String)] : [])));
+    const grown = sets(inside);
+    if (grown.length < 4 || !grown.every((s, k) => k === 0 || s.length === grown[k - 1].length + 1)) continue;
+    const outside = names.find((n) => {
+      const left = sets(n);
+      return n !== inside && left.length >= 4 && left.every((s, k) => k === 0 || s.length === left[k - 1].length - 1) && !left[0].some((v) => grown[0].includes(v)) && left[0].concat(grown[0]).length === new Set(left[0].concat(grown.at(-1)!)).size;
+    });
+    if (!outside) continue;
+    const loops = [inside, outside].map((n) => code.match(new RegExp(`\\bfor\\s*\\([^;:()]*\\b(\\w+)\\s*:\\s*${n}\\s*\\)`))?.[1]);
+    if (!loops[0] || !loops[1]) continue;
+    const edge = `\\w+\\s*(?:\\[\\s*(?:${loops.join("|")})\\s*\\]\\s*){2}`;
+    const at = linesWith(new RegExp(`${edge}[<>]|[<>]=?\\s*${edge}`));
+    if (ran(at, 3) && !at.some((l) => new RegExp(`\\+\\s*${edge}`).test(code.split("\n")[l - 1]))) {
+      add({ id: "prim", name: "Prim's minimum spanning tree", why: `the lightest edge from \`${inside}\` to \`${outside}\` is taken, and the node it leads to changes sides`, lines: at, variables: [inside, outside] });
+    }
+  }
+  // each item points at another of its group, and the root at itself
+  const root = code.match(/\b(\w+)\s*->\s*(\w+)\s*[!=]=\s*\1\b/);
+  if (root) {
+    const [, item, up] = root;
+    const chase = linesWith(new RegExp(`\\b${item}\\s*=\\s*${item}\\s*->\\s*${up}\\b|\\b${item}\\s*->\\s*${up}\\s*=\\s*\\w+\\s*\\(\\s*${item}\\s*->\\s*${up}\\s*\\)|\\breturn\\b[^;]*\\w+\\s*\\(\\s*${item}\\s*->\\s*${up}\\s*\\)`));
+    if (ran(chase, 3)) {
+      add({ id: "union-find", name: "Union find", why: `each item leads over \`${up}\` to the root of its group, which points at itself`, lines: chase, variables: [] });
+    }
+  }
+  // a node comes off the front of one list and goes to the front of another
+  for (const m of code.matchAll(/\b(\w+)\s*=\s*(\w+)\s*;\s*\2\s*=\s*(?:\1|\2)\s*->\s*(\w+)\s*;\s*\1\s*->\s*\3\s*=\s*(\w+)\s*;\s*\4\s*=\s*\1\s*;/g)) {
+    const at = linesWith(new RegExp(`\\b${m[1]}\\s*->\\s*${m[3]}\\s*=(?!=)`));
+    if (ran(at, 3)) {
+      add({ id: "list-reversal", name: "Linked list reversal", why: `each node comes off the front of \`${m[2]}\` and goes to the front of \`${m[4]}\`, so the order turns round`, lines: at, variables: [m[4], m[2]] });
+    }
+  }
+  // the same with an array: a root holds its own place, and the way there is followed up
+  for (const m of code.matchAll(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*[!=]=\s*\2\b/g)) {
+    const [, up, item] = m;
+    const cell = `\\b${up}\\s*\\[\\s*${item}\\s*\\]`;
+    const chase = linesWith(new RegExp(`\\w+\\s*\\(\\s*${cell}\\s*\\)|\\b${item}\\s*=\\s*${cell}`));
+    const alone = new RegExp(`\\b${up}\\s*\\[\\s*(\\w+)\\s*\\]\\s*=\\s*\\1\\s*[;,)]|\\biota\\s*\\(\\s*(?:begin\\s*\\(\\s*)?${up}\\b`).test(code);
+    const joins = linesWith(new RegExp(`\\b${up}\\s*\\[\\s*(\\w+)\\s*\\]\\s*=\\s*(?!\\1\\b)\\w+\\s*;|\\b${up}\\s*\\[\\s*\\w+\\s*\\([^;=]*\\]\\s*=(?!=)`));
+    if (alone && ran(chase, 3) && ran(joins, 2)) {
+      add({ id: "union-find", name: "Union find", why: `each item starts in \`${up}\` as its own root, then roots are joined`, lines: [...new Set([...chase, ...joins])], variables: [up] });
+    }
+  }
+  // answers kept by key: a new one is made from those already there
+  for (const m of code.matchAll(/\b(\w+)\s*=\s*(?:std\s*::\s*)?(?:max|min)\s*\(\s*\1\s*,\s*(?:1\s*\+\s*)?(?:(\w+)\s*->\s*second|(\w+)\s*\[[^\]]*\])[^;]*\)\s*;/g)) {
+    const table = m[3] ?? code.match(new RegExp(`\\b${m[2]}\\s*=\\s*(\\w+)\\s*\\.\\s*find\\s*\\(`))?.[1];
+    if (!table || !m[0].includes("+") || !states(table).some((s) => s.kind === "map")) continue;
+    const at = linesWith(new RegExp(`\\b${table}\\s*\\[[^\\]]*\\]\\s*=\\s*${m[1]}\\s*;`));
+    if (ran(at, 3)) {
+      add({ id: "dp", name: "Dynamic programming", why: `the answer for each key in \`${table}\` is the best one made from answers already there`, lines: [...new Set([...linesWith(new RegExp(`\\b${m[1]}\\s*=[^;]*\\b(max|min)\\b`)), ...at])], variables: [table] });
+    }
+  }
+  // every total that can be reached so far, and each of them with the next item added
+  for (const m of code.matchAll(/\bfor\s*\([^;:()]*\b(\w+)\s*:\s*(\w+)\s*\)([^;]*?)\b(\w+)\s*\.\s*(?:insert|emplace)\s*\(\s*(?:\1\s*\+\s*(\w+)|(\w+)\s*\+\s*\1)\s*\)/g)) {
+    const [, , from, , into] = m;
+    const item = m[5] ?? m[6];
+    const outer = new RegExp(`\\bfor\\s*\\([^;:()]*\\b${item}\\s*:`).test(code.slice(0, m.index));
+    const sets = distinct(states(from).flatMap((s) => (s.kind === "set" ? [s.items.length] : [])));
+    const at = linesWith(new RegExp(`\\b${into}\\s*\\.\\s*(insert|emplace)\\s*\\(`));
+    if (outer && from !== into && sets.length >= 3 && rising(sets) && ran(at, 3)) {
+      add({ id: "dp", name: "Dynamic programming", why: `\`${from}\` holds every total that can be reached, and each \`${item}\` adds to all of them`, lines: at, variables: [from, into] });
+    }
+  }
+  // the top of the heap is written back until nothing is left
+  for (const m of code.matchAll(/\b(?:for\s*\([^;:()]*\b(\w+)\s*:\s*(\w+)\s*\)\s*\{?\s*\1|(\w+)\s*\[[^\]]*\])\s*=\s*(\w+)\s*\.\s*top\s*\(\s*\)\s*[;,]\s*\4\s*\.\s*pop\s*\(/g)) {
+    const list = m[2] ?? m[3];
+    const all = states(list).flatMap((s) => numbers(s) ?? []).length ? states(list).flatMap((s) => (numbers(s) ? [numbers(s)!] : [])) : [];
+    const last = all.at(-1);
+    const from = all.find((a) => a.length === last?.length);
+    if (last && from && last.length >= 4 && (rising(last) ? !rising(from) : falling(last) && !falling(from)) && same([...from].sort(), [...last].sort())) {
+      add({ id: "sorting", name: "Heap sort", why: `\`${m[4]}\` hands out its top again and again, so \`${list}\` ends up in order`, lines: linesWith(new RegExp(`\\b${m[4]}\\s*\\.\\s*(top|pop)\\b`)), variables: [list, m[4]] });
+    }
+  }
+  // whatever must come before it is asked for in a table; free ones go next
+  for (const m of code.matchAll(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*\[\s*(\w+)\s*\]\s*&&\s*!\s*(\w+)\s*\[\s*(\w+)\s*\]/g)) {
+    const [, needs, a, b, done, first] = m;
+    if (first !== a && first !== b) continue;
+    const next = first === a ? b : a;
+    const at = linesWith(new RegExp(`\\b${done}\\s*\\[\\s*${next}\\s*\\]\\s*=\\s*(true|1)\\b`));
+    const free = new RegExp(`\\b(\\w+)\\s*=\\s*(?:false|0)\\s*;`).test(code.slice(m.index, m.index + 60));
+    if (free && ran(at, 3)) {
+      add({ id: "topological-sort", name: "Topological sort", why: `one goes next when all that \`${needs}\` puts before it are in \`${done}\``, lines: [...linesWith(new RegExp(`\\b${needs}\\s*\\[[^;]*&&\\s*!\\s*${done}\\b`)), ...at], variables: [needs, done] });
+    }
+  }
+  // two iterators from the same start: one reads on, the other marks where to write
+  const begins = [...code.matchAll(/\b(\w+)\s*=\s*(\w+)\s*\.\s*begin\s*\(\s*\)/g)];
+  for (const [, put, list] of begins) {
+    const get = begins.find(([, v, l]) => v !== put && l === list)?.[1];
+    if (!get) continue;
+    const at = linesWith(new RegExp(`\\biter_swap\\s*\\(\\s*(?:${put}\\s*\\+\\+\\s*,\\s*${get}|${put}\\s*,\\s*${get}|${get}\\s*,\\s*${put})|\\bswap\\s*\\(\\s*\\*\\s*(?:${put}|${get})\\b|\\*\\s*${put}\\s*(?:\\+\\+)?\\s*=\\s*(?:move\\s*\\(\\s*)?\\*\\s*${get}\\b`));
+    const on = (v: string) => new RegExp(`\\b${v}\\s*\\+\\+|\\+\\+\\s*${v}\\b`).test(code);
+    const tested = new RegExp(`\\bif\\s*\\([^;]*\\*\\s*${get}\\b`).test(code);
+    if (at.length && tested && !recursive && on(put) && on(get) && ran([...at, ...linesWith(new RegExp(`\\bif\\b.*\\*\\s*${get}\\b`))], 3)) {
+      add({ id: "two-pointers", name: "Two pointers (read and write)", why: `\`${get}\` reads every value of \`${list}\`, and \`${put}\` marks where the next one to keep goes`, lines: at, variables: [list, put, get] });
+    }
+  }
+  // the next answer is added up from earlier ones, some way back, and joins the list
+  for (const m of code.matchAll(/\b(\w+)\s*\+=\s*(\w+)\s*\[\s*\w+\s*-\s*\w+\s*\]/g)) {
+    const at = linesWith(new RegExp(`\\b${m[2]}\\s*\\.\\s*(push_back|emplace_back)\\s*\\(\\s*${m[1]}\\s*\\)`));
+    if (ran(at, 3)) add({ id: "dp", name: "Dynamic programming", why: `\`${m[1]}\` is added up from earlier cells of \`${m[2]}\` and becomes its next cell`, lines: [...new Set([...linesWith(new RegExp(`\\b${m[1]}\\s*\\+=\\s*${m[2]}\\s*\\[`)), ...at])], variables: [m[2]] });
+  }
+  // multiples are struck out in steps of the number itself, if it still stands
+  for (const m of code.matchAll(/\bfor\s*\([^;=]*\b(\w+)\s*=\s*(?:(\w+)\s*\*\s*\2|2\s*\*\s*(\w+)|(\w+)\s*\*\s*2|(\w+)\s*\+\s*\5)\s*;[^;]*;\s*\1\s*\+=\s*(\w+)\s*\)\s*\{?\s*(\w+)\s*(?:\.\s*(?:set|reset)\s*\(\s*\1\b|\[\s*\1\s*\]\s*=(?!=))/g)) {
+    const step = m[2] ?? m[3] ?? m[4] ?? m[5];
+    const at = linesWith(new RegExp(`\\b${m[1]}\\s*\\+=\\s*${step}\\b`));
+    const asked = new RegExp(`\\bif\\s*\\([^;]*\\b${m[7]}\\s*(?:\\[|\\.\\s*test\\s*\\()\\s*${step}\\s*[\\])]`).test(code);
+    if (m[6] === step && asked && ran(at, 6)) {
+      add({ id: "sieve", name: "Sieve of Eratosthenes", why: `if \`${step}\` still stands, its multiples are struck out of \`${m[7]}\``, lines: at, variables: [m[7]] });
+    }
+  }
+  // the smallest one left is looked for, put at the end of the new list and taken out
+  for (const m of code.matchAll(/\b(\w+)\s*\.\s*erase\s*\(\s*(\w+)\s*\)/g)) {
+    const [, from, low] = m;
+    const searched = new RegExp(`\\b${low}\\s*=\\s*(?:std\\s*::\\s*)?m(?:in|ax)_element\\s*\\(\\s*${from}\\b|\\bif\\s*\\([^;]*\\*\\s*(\\w+)\\s*[<>]\\s*\\*\\s*${low}\\s*\\)\\s*\\{?\\s*${low}\\s*=\\s*\\1\\b`).test(code);
+    const into = code.match(new RegExp(`\\b(\\w+)\\s*\\.\\s*(?:push_back|emplace_back)\\s*\\(\\s*\\*\\s*${low}\\s*\\)`))?.[1];
+    const last = into && numbers(states(into).at(-1));
+    const first = states(from).flatMap((s) => (s.kind === "seq" && s.items.length === (last || []).length ? [s.items] : []))[0];
+    if (searched && last && last.length >= 4 && (rising(last) || falling(last)) && first && !same(first, last) && same([...first].sort(), [...last].sort())) {
+      add({ id: "sorting", name: "Selection sort", why: `the next one in order is looked for in \`${from}\`, goes to the end of \`${into}\`, and is taken out`, lines: linesWith(new RegExp(`\\*\\s*${low}\\b|\\b${from}\\s*\\.\\s*erase\\b`)), variables: [from, into!] });
+    }
+  }
+  // one index reads every cell, the other marks where the next one to keep goes
+  for (const m of code.matchAll(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*=\s*(?:(?:std\s*::\s*)?move\s*\(\s*)?\1\s*\[\s*(\w+)\s*\]\s*\)?\s*;/g)) {
+    const [, list, put, get] = m;
+    // up to where a later loop starts the same name again
+    const both = together(put, get);
+    const drop = both.findIndex(([w, r], k) => k > 0 && (r < both[k - 1][1] || w < both[k - 1][0]));
+    const pairs = drop < 0 ? both : both.slice(0, drop);
+    const on = (v: string) => new RegExp(`\\b${v}\\s*\\+\\+|\\+\\+\\s*${v}\\b`).test(code);
+    const tested = new RegExp(`\\bif\\s*\\([^;]*\\b${list}\\s*\\[\\s*${get}\\s*\\]`).test(code);
+    if (put !== get && on(put) && on(get) && tested && !recursive && pairs.length >= 5 && pairs.every(([w, r]) => w <= r + 1) && new Set(pairs.map(([w]) => w)).size >= 3 && new Set(pairs.map(([w, r]) => r - w)).size >= 3) {
+      add({ id: "two-pointers", name: "Two pointers (read and write)", why: `\`${get}\` reads every cell of \`${list}\`, and \`${put}\` marks where the next one to keep goes`, lines: linesWith(new RegExp(`\\b${list}\\s*\\[\\s*${put}\\s*\\]\\s*=(?!=)`)), variables: [list, put, get] });
     }
   }
 }
