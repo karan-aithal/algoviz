@@ -71,6 +71,16 @@ export function handMade(code: string, shots: Snapshot[]): Snapshot[] {
   if (lifo.size) {
     shots = shots.map((shot) => ({ ...shot, vars: new Map([...shot.vars].map(([n, s]) => [n, lifo.has(n) && s.kind === "seq" && !s.as ? { ...s, as: "stack" } : s])) }));
   }
+  // a deque read by place and never popped is an array
+  const rows = new Set([...code.matchAll(/\bdeque\s*<[^;=(]*>\s*&?\s*(\w+)/g)].map((m) => m[1]).filter((d) => new RegExp(`\\b${d}\\s*\\[`).test(code) && !new RegExp(`\\b${d}\\s*\\.\\s*pop_`).test(code)));
+  if (rows.size) {
+    shots = shots.map((shot) => ({ ...shot, vars: new Map([...shot.vars].map(([n, s]) => [n, rows.has(n) && s.kind === "seq" && s.as === "deque" ? { ...s, as: undefined } : s])) }));
+  }
+  // a vector the library keeps as a heap, and that loses its last cell, is a heap
+  const heaps = new Set([...code.matchAll(/\bpop_heap\s*\(\s*(?:begin\s*\(\s*)?(\w+)/g)].map((m) => m[1]).filter((h) => new RegExp(`\\b${h}\\s*\\.\\s*pop_back\\b`).test(code)));
+  if (heaps.size) {
+    shots = shots.map((shot) => ({ ...shot, vars: new Map([...shot.vars].map(([n, s]) => [n, heaps.has(n) && s.kind === "seq" && !s.as ? { ...s, as: "heap" } : s])) }));
+  }
   if (!views.length) return shots;
   const before = new Map<string, Shape>();
   return shots.map((shot) => {
@@ -120,6 +130,17 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
     const lists = states(name).flatMap((s) => (s.kind === "seq" && s.as === "stack" ? [s.items] : []));
     if (areBrackets(lists.flat()) && lists.some((l, i) => i > 0 && l.length < lists[i - 1].length)) {
       add({ id: "bracket-stack", name: "Bracket matching with a stack", why: `\`${name}\` holds the brackets still open; a closing one must match the last`, lines: linesWith(new RegExp(`\\b${name}\\s*\\.\\s*(push|pop|top)`)), variables: [name] });
+    }
+  }
+  // the same with names, such as tags: a closing one must match the last, and none may be left
+  for (const name of names) {
+    const lists = distinct(states(name).flatMap((s) => (s.kind === "seq" && s.as === "stack" ? [s.items] : [])));
+    const top = `\\b${name}\\s*\\.\\s*(?:top|back)\\s*\\(\\s*\\)`;
+    const checked = linesWith(new RegExp(`${name}\\s*\\.\\s*(?:empty|size)\\s*\\(\\s*\\)[^;]*(?:\\|\\||&&)[^;]*${top}\\s*[!=]=`));
+    const empty = [...code.matchAll(new RegExp(`\\b${name}\\s*\\.\\s*empty\\s*\\(|\\b${name}\\s*\\.\\s*size\\s*\\(\\s*\\)\\s*[=!]=\\s*0`, "g"))].length;
+    const shrank = lists.filter((l, k) => k > 0 && l.length < lists[k - 1].length).length;
+    if (checked.length && empty >= 2 && shrank >= 2 && lists.flat().every((v) => typeof v === "string" && !/^-?\d/.test(v))) {
+      add({ id: "bracket-stack", name: "Matching pairs with a stack", why: `\`${name}\` holds what is still open; whatever closes must match the last one`, lines: linesWith(new RegExp(`\\b${name}\\s*\\.\\s*(push|pop|top|back)`)), variables: [name] });
     }
   }
 
@@ -319,6 +340,18 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
     }
   }
 
+  // or a queue of times: what is too old leaves at the front
+  const old = code.match(/\bwhile\s*\([^;{]*?\b(\w+)\s*\.\s*front\s*\(\s*\)[^;{]*\)\s*\{?\s*\1\s*\.\s*pop(?:_front)?\s*\(/);
+  if (old) {
+    const q = old[1];
+    const front = `\\b${q}\\s*\\.\\s*front\\s*\\(\\s*\\)(?:\\s*\\.\\s*\\w+)?`;
+    const now = old[0].match(new RegExp(`${front}\\s*<=?\\s*(\\w+)\\s*-|\\b(\\w+)\\s*-\\s*${front}\\s*>|${front}\\s*\\+\\s*\\w+\\s*<=?\\s*(\\w+)`))?.slice(1).find((v) => v);
+    const puts = linesWith(new RegExp(`\\b${q}\\s*\\.\\s*(?:push|emplace)(?:_back)?\\s*\\([^;]*\\b${now}\\b`));
+    if (now && !new RegExp(`\\b${q}\\s*\\.\\s*pop_back\\b`).test(code) && ran(puts, 3)) {
+      add({ id: "sliding-window", name: "Sliding window", why: `\`${q}\` holds what is recent enough: \`${now}\` goes in at the back, and what is too old leaves at the front`, lines: [...new Set([...puts, ...linesWith(new RegExp(`\\b${q}\\s*\\.\\s*pop`))])], variables: [q, now] });
+    }
+  }
+
   // ── grids and sorted rows ─────────────────────────────────────────────────
   // the variable that ends up holding these items, "" when they are only printed
   const result = (items: Item[]) => {
@@ -378,12 +411,12 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
       const reads = linesWith(new RegExp(`return\\s+${cell};|return\\s+${name}\\s*\\.\\s*at\\b${found ? `|return\\s+${found}\\s*->\\s*second\\b` : ""}`));
       // the answer may wait in a variable: `res = f(n - 1) + f(n - 2); memo[n] = res;`
       const kept = [...code.matchAll(new RegExp(`\\b(\\w+)\\s*[-+*]?=(?!=)[^;]*\\b(?:${again.join("|") || "$^"})\\s*\\(`, "g"))].map((m) => m[1]);
-      const writes = linesWith(new RegExp(`${cell}=(?!=).*\\(|${cell}=\\s*(?:${kept.join("|") || "$^"})\\s*;`));
+      const writes = linesWith(new RegExp(`${cell}=(?!=).*\\(|${cell}=(?!=)[^;]*\\b(?:${kept.join("|") || "$^"})\\b`));
       // or through a reference to its cell
       const ref = code.match(new RegExp(`&\\s*(\\w+)\\s*=\\s*${cell};`))?.[1];
       if (ref) {
         reads.push(...linesWith(new RegExp(`return\\s+${ref}\\s*(?:[-+]\\s*\\d+\\s*)?;`)));
-        writes.push(...linesWith(new RegExp(`(?:^|[^&\\w]\\s*)${ref}\\s*=\\s*(?:${kept.join("|") || "$^"})\\b`)));
+        writes.push(...linesWith(new RegExp(`(?:^|[^&\\w]\\s*)${ref}\\s*=(?!=)[^;]*\\b(?:${kept.join("|") || "$^"})\\b`)));
         writes.push(...linesWith(new RegExp(`(?:\\b|return\\s+)${ref}\\s*=(?!=)[^;]*\\b(?:${again.join("|") || "$^"})\\s*\\(`)));
       }
       if ((kind === "seq" || kind === "map" || kind === "matrix") && reads.length && writes.length && states(name).length >= 3) {
@@ -450,7 +483,7 @@ export function spelledOut({ code, shots, together, linesWith, add }: Run) {
     const steps = [new RegExp(`\\b${p}\\s*\\+\\+|\\+\\+\\s*${p}\\b`), new RegExp(`\\b${q}\\s*--|--\\s*${q}\\b`)];
     const at = [...new Set(steps.flatMap(linesWith))];
     const read = [p, q].every((v) => new RegExp(`[=(<>!+\\-,;{]\\s*\\*\\s*(?:--|\\+\\+)?\\s*${v}\\b`).test(code));
-    if (read && steps.every((s) => s.test(code)) && shots.filter((s) => at.includes(s.line)).length >= 2) {
+    if (read && steps.every((s) => s.test(code)) && stops(code.split("\n"), shots, at) >= 2) {
       add({ id: "two-pointers", name: "Two pointers", why: `\`${p}\` moves right and \`${q}\` moves left until they meet`, lines: at, variables: [p, q] });
     }
   }
@@ -511,7 +544,7 @@ export function sortKind(code: string, shots: Snapshot[], names: string[], first
     const c = numbers(vars.get(n));
     const values = first as number[];
     // cell 0 counts the value 0, or the smallest value there is
-    return c !== undefined && [0, Math.min(...values)].some((low) =>
+    return c !== undefined && [0, Math.min(...values), 97, 65].some((low) =>
       values.every((v) => v - low >= 0 && v - low < c.length) && c.every((v, i) => v === tally(i + low)));
   }));
   if (counts) return "Counting sort";

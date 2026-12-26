@@ -175,12 +175,21 @@ export function techniques({ code, shots, names, states, together, linesWith, re
       // a choice between two of the answers, one of them with this step's value
       // added; two bounds and their middle go round in a circle as well
       return ring.length >= 2 && choice && [choice[1], choice[2]].every((side) => new RegExp(one).test(side)) &&
-        made.some((v) => new RegExp(`${one}\\s*[+-]|[+-]\\s*${one}`).test(v)) && !made.some((v) => /\/\s*2|>>\s*1/.test(v));
+        made.some((v) => new RegExp(`${one}\\s*[+-]|[+-]\\s*${one}|[+-]\\s*(?:std::)?(?:max|min)\\s*\\([^;]*${one}|\\b(?:max|min)\\s*\\([^;]*${one}[^;()]*\\)\\s*[+-]`).test(v)) && !made.some((v) => /\/\s*2|>>\s*1/.test(v));
     });
     const at = linesWith(new RegExp(`\\b(${best.map(({ to }) => to).join("|") || "$^"})\\s*=(?!=).*\\b(max|min)\\b`));
     if (best.length && ran(at, 3)) {
       const others = [...new Set(best.flatMap(({ to }) => circle(to)))];
       add({ id: "dp", name: "Dynamic programming (a few running answers)", why: `${others.map((n) => `\`${n}\``).join(", ")} are the best so far in each case, made from those of the step before`, lines: at, variables: others });
+    }
+  }
+  // the answers for the last two places, each counted in only when a test allows it
+  for (const m of code.matchAll(/\b(\w+)\s*=\s*(\w+)\s*;\s*\2\s*=\s*(\w+)\s*;/g)) {
+    const [, older, last, now] = m;
+    const adds = (v: string) => linesWith(new RegExp(`\\bif\\b.*\\b${now}\\s*(\\+=|=\\s*${now}\\s*\\+)\\s*${v}\\b`));
+    const at = linesWith(new RegExp(`\\b${last}\\s*=\\s*${now}\\s*;`));
+    if (adds(older).length && adds(last).length && ran(at, 3)) {
+      add({ id: "dp", name: "Dynamic programming (a few running answers)", why: `\`${now}\` is made from \`${last}\` and \`${older}\`, the answers one and two places back`, lines: [...adds(last), ...adds(older), ...at], variables: [now, last, older] });
     }
   }
   // every number below 2^n is a choice of the n items
@@ -235,13 +244,17 @@ export function techniques({ code, shots, names, states, together, linesWith, re
   const groups = names.find((n) => states(n).some((s) => { const a = numbers(s); return a?.every((v, i) => v === i) || a?.every((v) => v === -1); }) && new RegExp(`\\b${n}\\s*\\[\\s*${n}\\s*\\[|\\b(\\w+)\\s*=\\s*${n}\\s*\\[\\s*\\1\\s*\\]|\\b${n}\\s*\\[\\s*(\\w+)\\s*\\]\\s*[!=]=\\s*\\2\\b|=\\s*\\w+\\s*\\(\\s*${n}\\s*\\[`).test(code));
   const edges = groups && names.find((n) => {
     const s = states(n).at(-1);
-    const rows = s?.kind === "matrix" ? s.rows.map((r) => r.map(Number)) : s?.kind === "seq" ? s.items.map((v) => (String(v).match(/-?\d+/g) ?? []).map(Number)) : [];
+    const parts = (v: unknown) => (String(v).match(/-?\d+/g) ?? []).map(Number);
+    const heap = states(n).flatMap((x) => (x.kind === "seq" && x.as === "heap" ? [x.items.map(String)] : []));
+    // a map or set is in order by itself; a heap hands its edges out in order
+    const rows = heap.length ? heap.flatMap((a, k) => (k && a.length < heap[k - 1].length ? heap[k - 1].filter((v) => !a.includes(v)).slice(0, 1).map((v) => parts(v).map(Math.abs)) : []))
+      : s?.kind === "matrix" ? s.rows.map((r) => r.map(Number)) : s?.kind === "seq" || s?.kind === "set" ? s.items.map(parts) : s?.kind === "map" ? s.pairs.map((p) => [...parts(p.key), ...parts(p.value)]) : [];
     const size = numbers(states(groups).at(-1))?.length ?? 0;
     return rows.length >= 3 && rows.every((r) => r.length === 3) && [0, 2].some((w) => rising(rows.map((r) => r[w])) && rows.every((r) => r.every((v, k) => k === w || (v >= 0 && v < size && Number.isInteger(v)))));
   });
   if (edges) {
     const sum = linesWith(/\b\w+\s*\+=/);
-    if (ran(sum) && states(groups!).length >= 3 && /\bsort\s*\(/.test(code)) {
+    if (ran(sum) && states(groups!).length >= 3 && /(\b|_)sort\s*\(|\b(multi)?(map|set)\s*<|\bpriority_queue\b/.test(code)) {
       add({ id: "kruskal", name: "Kruskal's minimum spanning tree", why: `\`${edges}\` goes from light to heavy, and an edge is kept when \`${groups}\` says its ends are not joined yet`, lines: linesWith(new RegExp(`\\b${edges}\\b|\\b${groups}\\s*\\[`)).slice(0, 8), variables: [edges, groups] });
     }
   }
@@ -268,6 +281,34 @@ export function techniques({ code, shots, names, states, together, linesWith, re
     const at = linesWith(new RegExp(`\\b${cost}\\s*\\[[^\\]]*\\]\\s*=(?!=)`));
     if (falls && open && better.test(code) && ran([...at, ...linesWith(better)], 3)) {
       add({ id: "dijkstra", name: "Dijkstra's shortest paths", why: `\`${open}\` gives the cheapest place first, and \`${cost}\` only falls`, lines: [...new Set([...linesWith(better), ...at])], variables: [cost, open] });
+    }
+  }
+  // no order at all: every connection is tried until no cost by name falls any more
+  for (const cost of names) {
+    const all = states(cost).flatMap((s) => (s.kind === "map" ? [s.pairs] : []));
+    if (all.length < 3 || (all.at(-1)?.length ?? 0) < 3 || !all.at(-1)!.every((p) => typeof p.value === "number")) continue;
+    const falls = all.every((now, k) => k === 0 || all[k - 1].every((p) => Number(now.find((q) => q.key === p.key)?.value ?? Infinity) <= Number(p.value)));
+    const cell = `\\b${cost}\\s*\\[[^\\]]*\\]`;
+    const better = linesWith(new RegExp(`${cell}\\s*\\+(?!\\+)[^;<]*<\\s*${cell}|${cell}\\s*>\\s*${cell}\\s*\\+|${cell}\\s*=\\s*(?:std::)?min\\s*\\([^;]*${cell}\\s*\\+`));
+    const waits = names.some((n) => states(n).some((s) => s.kind === "seq" && ["heap", "queue", "deque"].includes(s.as ?? "")));
+    if (falls && !waits && !recursive && ran(better, 4)) {
+      add({ id: "bellman-ford", name: "Bellman-Ford shortest paths", why: `every edge is tried in rounds, and \`${cost}\` only falls`, lines: better, variables: [cost] });
+    }
+  }
+  // the lightest edge that leaves the group built so far is taken, again and again
+  for (const group of names) {
+    const inside = (v: string) => `\\b${group}\\s*(?:\\.\\s*(?:count|contains)\\s*\\(\\s*${v}\\s*\\)|\\[\\s*${v}\\s*\\])`;
+    const sizes = distinct(states(group).flatMap((s) => (s.kind === "set" ? [s.items.length] : numbers(s)?.every((v) => v === 0 || v === 1) ? [numbers(s)!.filter((v) => v).length] : [])));
+    const out = code.match(new RegExp(`!\\s*${inside("(\\w+)")}`));
+    const from = new RegExp(`:\\s*${group}\\s*\\)|(?:&&|\\()\\s*${inside("\\w+")}`).test(code) || new RegExp(`!\\s*${inside("\\w+")}\\s*\\)\\s*continue`).test(code);
+    if (!out || !from || sizes.length < 4 || !sizes.every((v, k) => k === 0 || v === sizes[k - 1] + 1)) continue;
+    for (const m of code.matchAll(/([\w.]+|\w+\s*\[\s*\w+\s*\]\s*\[\s*\w+\s*\])\s*<\s*(\w+)\b/g)) {
+      const [, edge, best] = m;
+      const at = linesWith(new RegExp(`\\+=\\s*${best}\\b`));
+      const plain = !new RegExp(`\\b${esc(edge)}\\s*=(?!=)[^;]*\\+`).test(code) && !new RegExp(`\\+\\s*${esc(edge)}\\s*<`).test(code);
+      if (scalars.concat(names).includes(best) && plain && ran(at, 3) && distinct(values(best)).filter((v) => v >= 1000).length >= 3) {
+        add({ id: "prim", name: "Prim's minimum spanning tree", why: `the lightest edge that leaves \`${group}\` is taken, and the node it leads to joins`, lines: [...new Set([...linesWith(new RegExp(`<\\s*${best}\\b`)), ...at])], variables: [group, best] });
+      }
     }
   }
   // a taken place is freed when its holder finds another one
