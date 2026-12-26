@@ -99,7 +99,9 @@ def ser(val, depth=0, ranges=()):
         if c == gdb.TYPE_CODE_BOOL:
             return bool(val)
         if c in (gdb.TYPE_CODE_INT, gdb.TYPE_CODE_CHAR):
-            return chr(int(val) & 0xFF) if t.sizeof == 1 else int(val)
+            n = int(val)
+            # one byte is a letter, or a small number such as a 0/1 flag
+            return chr(n) if t.sizeof == 1 and (32 <= n < 127 or n in (9, 10, 13)) else n
         if c == gdb.TYPE_CODE_FLT:
             f = float(val)
             return f if f == f and abs(f) != float("inf") else str(f)  # JSON has no nan/inf

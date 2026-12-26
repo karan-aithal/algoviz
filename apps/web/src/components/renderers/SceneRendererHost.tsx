@@ -184,6 +184,14 @@ function MatrixWidget({
     if (m && m[1] === label) { litRows.add(+m[2]); litCols.add(+m[3]); }
   }
 
+  // A long table that is mostly unused, such as a trie's, ends in equal rows: one of them is enough
+  let shown = rows.length;
+  if (shown > 12 && !bounds) {
+    const used = Math.max(0, ...litRows, ...[...(trail?.keys() ?? [])].map((id) => (id.startsWith(`${label}_`) ? +id.split("_").at(-2)! : 0)));
+    const last = JSON.stringify(rows[shown - 1]);
+    while (shown > used + 2 && JSON.stringify(rows[shown - 2]) === last) shown--;
+  }
+
   const cssVars = { "--matrix-cell": `${size}px` } as React.CSSProperties;
 
   return (
@@ -198,7 +206,7 @@ function MatrixWidget({
             ...cssVars,
             // Index gutters are one cell wide/tall, so an n×n matrix of short values renders square
             gridTemplateColumns: `var(--matrix-cell) repeat(${cols}, ${Math.max(size, cellWidth(rows.flat()))}px)`,
-            gridTemplateRows: `repeat(${rows.length + 1}, var(--matrix-cell))`,
+            gridTemplateRows: `repeat(${shown + 1}, var(--matrix-cell))`,
           }}
         >
             {/* Column index header */}
@@ -212,7 +220,7 @@ function MatrixWidget({
               </div>
             ))}
 
-            {rows.map((row, r) => (
+            {rows.slice(0, shown).map((row, r) => (
               <Fragment key={`r${r}`}>
                 <div
                   className={`scene-host__matrix-idx${litRows.has(r) ? " scene-host__matrix-idx--lit" : ""}`}
@@ -250,6 +258,7 @@ function MatrixWidget({
             ))}
         </div>
       )}
+      {shown < rows.length && <div className="scene-host__matrix-idx">+ {rows.length - shown} equal rows</div>}
     </div>
   );
 }
@@ -523,7 +532,9 @@ export function SceneRendererHost({ outputLines = [] }: { outputLines?: string[]
     if (!host || !canvas || moved.current) return;
     const { offsetWidth: w, offsetHeight: h } = canvas;
     const W = host.clientWidth, top = 56; // the caption sits there
-    const H = host.clientHeight - top - (host.querySelector<HTMLElement>(".scene-host__output")?.offsetHeight ?? 0);
+    const height = (part: string) => host.querySelector<HTMLElement>(`.scene-host__${part}`)?.offsetHeight ?? 0;
+    const totals = height("aggregates"); // they float 40px above the bottom edge
+    const H = host.clientHeight - top - Math.max(height("output"), totals && totals + 40);
     if (W <= 0 || H <= 0) return;
     const z = fitted.current = Math.max(MIN_FIT, Math.min(fitted.current, W / w, H / h));
     // centred, or from the top left corner when it is still too big

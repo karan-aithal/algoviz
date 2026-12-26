@@ -240,7 +240,11 @@ function traceFacts(records: readonly TraceRecord[], code: string, trace: TraceR
 
 interface CallNode { id: string; label: string; parentId: string | null; depth: number; done: boolean; returnVal?: number }
 
-const shortName = (fn: string) => fn.slice(fn.lastIndexOf("::") + (fn.includes("::") ? 2 : 1));
+/** `ns::Stack<std::pair<int, int> >::push<int>` -> `push` */
+const shortName = (fn: string) => {
+  for (let before = ""; before !== fn; ) [before, fn] = [fn, fn.replace(/<[^<>]*>/g, "")];
+  return fn.split("::").at(-1)!;
+};
 /** Scalar arguments as they are, node pointers as the node's value. */
 const callLabel = (f: TraceFrame) => {
   const shown = f.args.map((a) => f.vars[a]).flatMap((v) =>

@@ -620,6 +620,26 @@ for (const [name, body] of [
   check(`unflushed output: ${name}`, out.result.outputLines?.join() === "7", JSON.stringify(out.result.outputLines));
 }
 
+// a byte that is no letter is a number; the name of a template function is without its types
+out = await run(`#include <bits/stdc++.h>
+using namespace std;
+template <class It> int down(It b, It e) {
+  if (e - b < 2) return 0;
+  return 1 + down(b + 1, e);
+}
+int main() {
+  vector<char> used(3, 0), word = {'a', 'b', '\\n'};
+  used[1] = 1;
+  signed char low = -1;
+  vector<int> v = {1, 2, 3};
+  cout << down(v.begin(), v.end());
+}
+`);
+const bytes = out.trace.records.at(-1)?.stack[0].vars ?? {};
+check("0/1 flags kept as char", JSON.stringify([bytes.used, bytes.word, bytes.low]) === String.raw`[[0,1,0],["a","b","\n"],-1]`, JSON.stringify(bytes));
+const named = [...new Set(out.result.steps?.flatMap((s) => (s.callStack ?? []).map((f) => f.functionName)) ?? [])];
+check("template function has its plain name", named.sort().join() === "down,main", named.join());
+
 const request = (headers, remoteAddress = "127.0.0.1") => ({
   headers: { host: "localhost:5174", origin: "http://localhost:5174", "content-type": "application/json", ...headers },
   socket: { remoteAddress },

@@ -43,9 +43,6 @@ export function intervals(s: Shape | undefined): [number, number][] | undefined 
  * is shown to the rules as one: only the part between its ends counts.
  */
 export function handMade(code: string, shots: Snapshot[]): Snapshot[] {
-  // flags kept as `char`, 0 and 1, are numbers
-  const flags = (s: Shape): Shape => (s.kind === "seq" && s.items.length && s.items.every((v) => v === "\0" || v === "\x01") ? { ...s, items: s.items.map((v) => (v === "\0" ? 0 : 1)) } : s);
-  shots = shots.map((shot) => ({ ...shot, vars: new Map([...shot.vars].map(([n, s]) => [n, flags(s)])) }));
   const lines = code.split("\n");
   const up = (v: string) => new RegExp(`\\b${v}\\s*\\+\\+|\\+\\+\\s*${v}\\b`).test(code);
   const down = (v: string) => new RegExp(`\\b${v}\\s*--|--\\s*${v}\\b`).test(code);
