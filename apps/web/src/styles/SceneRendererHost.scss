@@ -120,11 +120,17 @@
     gap: $sp-sm;
   }
 
-  &__array-values {
-    display: grid;
-    grid-auto-flow: column;
+  &__array-cells {
+    display: flex;
+    flex-wrap: wrap;
     gap: $sp-sm;
-    grid-auto-columns: var(--array-cell, 40px);
+  }
+
+  &__array-column {
+    display: flex;
+    flex-direction: column;
+    gap: $sp-sm;
+    width: var(--array-cell, 40px);
   }
 
   &__array-cell {
@@ -132,6 +138,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    flex: 1; // as tall as the tallest of its row
     padding: $sp-sm;
     background: $bg-2;
     border: 1px solid $color-border;
@@ -200,13 +207,6 @@
     font-weight: 500;
   }
 
-  &__array-indices {
-    display: grid;
-    grid-auto-flow: column;
-    gap: $sp-sm;
-    grid-auto-columns: var(--array-cell, 40px);
-  }
-
   &__array-index {
     display: flex;
     align-items: center;
@@ -260,34 +260,21 @@
     }
   }
 
-  &__array-chips {
-    display: grid;
-    grid-auto-flow: column;
-    gap: $sp-sm;
-    grid-auto-columns: var(--array-cell, 40px);
-    min-height: 18px;
-    margin-bottom: 2px;
-  }
-
   &__array-chip-slot {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    gap: 1px;
-    // Stack (never row) when 2+ pointers share an index — keeps slot width
-    // bounded by a single chip's width, so this grid's column track can
-    // never exceed the values/indices grids' shared column track.
+    height: calc(var(--array-chips) * 15px + 3px);
   }
 
   &__ptr-chip {
     font-family: $font-code;
     font-size: 10px;
+    line-height: 15px;
+    white-space: nowrap;
     color: $accent;
-    margin-right: $sp-xs;
     transition: transform 220ms ease;
-
-    &:last-child { margin-right: 0; }
 
     &--accent { color: $accent; }
     &--blue   { color: $blue; }

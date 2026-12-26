@@ -663,6 +663,39 @@ check("class members are shown", out.result.steps?.some((s) => JSON.stringify(s)
 out = await run("int twice(int x) {\n  int y = 2 * x;\n  return y;\n}\nint main() {\n  for (int i = 1; i < 5; i++) cout << twice(i);\n}\n");
 check("each call from a loop on one line is traced", out.trace.records.filter((r) => r.line === 3).map((r) => r.stack.at(-1).vars.y).join() === "2,4,6,8", failure(out));
 
+out = await run(`struct Node { int val; Node* next; };
+int len(Node* p, Node* q) {
+  int n = 0;
+  while (p) { n++; p = p->next; }
+  return n;
+}
+int main() {
+  Node z{9, nullptr}, a{1, &z}, b{5, &z};
+  cout << len(&a, &b);
+}
+`);
+end2 = out.result.steps?.at(-1);
+check("nodes held in variables are drawn, also those nothing points to", end2 && linksOf(graphOf(end2)).split(" ").sort().join(" ") === "1:next=9 5:next=9 9:"
+  && Object.values(graphOf(end2).pointers).flat().sort().join() === "a,b,z", JSON.stringify(end2?.variables.__nodes__));
+
+out = await run(`struct Node { unordered_map<char, Node*> next; bool end = false; };
+int main() {
+  Node* root = new Node;
+  for (string w : {"to", "ta"}) {
+    Node* n = root;
+    for (char c : w) {
+      if (!n->next[c]) n->next[c] = new Node;
+      n = n->next[c];
+    }
+    n->end = true;
+  }
+}
+`);
+end2 = out.result.steps?.at(-1);
+check("a trie with map links is drawn as a tree", end2 && graphOf(end2).nodes.length === 4 && graphOf(end2).nodes.every((n) => n.tree)
+  && graphOf(end2).nodes.flatMap((n) => n.links.map(([name]) => name)).sort().join() === "next[a],next[o],next[t]"
+  && graphOf(end2).nodes.some((n) => n.links.map(([name]) => name).join() === "next[a],next[o]"), JSON.stringify(end2?.variables.__nodes__));
+
 // ── Names and lambdas ────────────────────────────────────────────────────────
 out = await run(`#include <bits/stdc++.h>
 using namespace std;

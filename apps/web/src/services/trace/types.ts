@@ -55,7 +55,10 @@ export function graphNames(source: string): (name: string) => boolean {
 export interface TraceNode {
   label: string;
   tree: boolean;
-  /** [field name, id of the node it points to], nullptr links left out */
+  /** variables that are this node, not pointers to it */
+  names?: string[];
+  /** [field name, id of the node it points to], nullptr links left out;
+   *  `next[c]` for a link kept in a map or an array of letters */
   links: [string, string][];
 }
 

@@ -1,8 +1,12 @@
 # Which structs are list or tree nodes. Shared by sig.py and trace.py (in gdb).
+import re
+
 import gdb
 
 # links that point backwards do not decide between a list and a tree
 BACK_LINKS = {"prev", "previous", "parent", "back"}
+
+MAP = re.compile(r"^std::(__cxx11::)?(unordered_)?map<")
 
 _kinds = {}
 
@@ -22,9 +26,10 @@ def node_kind(t):
                 continue
             ft = f.type.strip_typedefs()
             vector = (ft.tag or "").startswith("std::vector<") and own(ft.template_argument(0))
+            keyed = MAP.match(ft.tag or "") and own(ft.template_argument(1))
             if own(ft):
                 links.append(f.name)
-            elif vector or (ft.code == gdb.TYPE_CODE_ARRAY and own(ft.target())):
+            elif vector or keyed or (ft.code == gdb.TYPE_CODE_ARRAY and own(ft.target())):
                 links.append(f.name)
                 many = True
             else:

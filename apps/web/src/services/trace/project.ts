@@ -481,6 +481,7 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
       for (const [name, v] of vars) {
         const s = shape(v, r.mem);
         if (s?.kind === "node" && s.id && nodes[s.id]) (pointers[s.id] ??= []).push(name);
+        for (const id of nodeOrder) if (nodes[id].names?.includes(name)) (pointers[id] ??= []).unshift(name);
       }
       out.__nodes__ = { nodes: nodeOrder.map((id) => ({ id, ...nodes[id] })), pointers };
     }

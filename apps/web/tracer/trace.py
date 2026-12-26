@@ -57,12 +57,31 @@ def follow(ranges):
     for node, obj, links in pending:  # grows while iterating
         for name in links:
             value = ser(obj[name], 1, ranges)
+            if isinstance(value, dict) and "$map" in value:
+                # in order of the keys, so children of a hash map keep their places
+                for key, child in sorted(value["$map"], key=lambda kv: (isinstance(kv[0], str), json.dumps(kv[0]) if isinstance(kv[0], (dict, list)) else kv[0])):
+                    if isinstance(child, dict) and child.get("$node"):
+                        node["links"].append([f"{name}[{key if isinstance(key, (str, int)) else json.dumps(key)}]", child["$node"]])
+                continue
             children = value if isinstance(value, list) else [value]
             for i, child in enumerate(children):
                 if isinstance(child, dict) and child.get("$node"):
                     # 26 children is a trie: the slot is the letter
                     link = f"{name}[{chr(97 + i)}]" if len(children) == 26 else name
                     node["links"].append([link, child["$node"]])
+
+
+def own_node(name, val, ranges):
+    """A variable that is a list or tree node itself, not a pointer to one, is drawn too."""
+    try:
+        if val.type.strip_typedefs().code in (gdb.TYPE_CODE_REF, gdb.TYPE_CODE_RVALUE_REF):
+            val = val.referenced_value()
+        kind = node_kind(val.type.strip_typedefs().unqualified())
+        node = kind and reach(int(val.address), val.address, kind, 0, ranges)
+        if node and name not in node.setdefault("names", []):
+            node["names"].append(name)
+    except (gdb.error, TypeError):
+        pass  # no address, or not readable
 
 
 def ser(val, depth=0, ranges=()):
@@ -384,6 +403,7 @@ def record(state, frames, end_of, out):
                 continue
             try:
                 local[s.name] = ser(s.value(f), 0, ranges)
+                own_node(s.name, s.value(f), ranges)
             except Exception as e:
                 local[s.name] = "?" + type(e).__name__
         entry[1], entry[4] = set(local), dict(local)  # what left scope is forgotten
@@ -408,6 +428,7 @@ def record(state, frames, end_of, out):
             if s.is_variable and s.symtab is not None and os.path.basename(s.symtab.filename) == USER \
                     and shown(s.type):
                 glob[s.name] = ser(s.value(), 0, ranges)
+                own_node(s.name, s.value(), ranges)
     mem = {n: ser(v) for n, v in values.items()}
     follow(ranges)
     text = json.dumps({"line": stack[-1]["line"], "stack": stack, "globals": glob,

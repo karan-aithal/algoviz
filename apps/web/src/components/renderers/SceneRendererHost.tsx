@@ -55,15 +55,14 @@ function ArrayWidget({
 }) {
   const from = region ? Math.max(0, Math.min(region.fromIndex, entries.length - 1)) : -1;
   const to   = region ? Math.max(0, Math.min(region.toIndex,   entries.length - 1)) : -1;
-  const hasPointers = pointers.length > 0;
-  const chipsRowRef = useRef<HTMLDivElement>(null);
-  const valuesRowRef = useRef<HTMLDivElement>(null);
-  useFlip(chipsRowRef, stepIndex);
-  useFlip(valuesRowRef, stepIndex);
+  // every cell keeps room for the tallest stack of pointers, so rows stay level
+  const stack = Math.max(0, ...pointers.map((p) => pointers.filter((q) => q.targetId === p.targetId).length));
+  const cellsRef = useRef<HTMLDivElement>(null);
+  useFlip(cellsRef, stepIndex);
   return (
     <div
       className="scene-host__array-widget"
-      style={{ "--array-cell": `${Math.max(40, cellWidth(entries.map((e) => e.value)))}px` } as React.CSSProperties}
+      style={{ "--array-cell": `${Math.max(40, cellWidth(entries.map((e) => e.value)))}px`, "--array-chips": stack } as React.CSSProperties}
     >
       <div className="scene-host__array-label">
         {headerText ?? label.toUpperCase()}
@@ -73,37 +72,8 @@ function ArrayWidget({
           <div className="scene-host__array-empty">empty</div>
         ) : (
           <>
-            {/* Pointer chips row — stable slot above values */}
-            {hasPointers && (
-              <div className="scene-host__array-chips" ref={chipsRowRef}>
-                {entries.map((entry) => {
-                  const ptrs = pointers.filter((p) => p.targetId === entry.id);
-                  return (
-                    <div key={`${entry.id}-chip`} className="scene-host__array-chip-slot">
-                      {ptrs
-                        // Index chips ([n]) render last so they sit at the bottom of the
-                        // stack, always on the same level whether or not i/j chips exist.
-                        .slice()
-                        .sort((a, b) => (isIndexLabel(a.label) ? 1 : 0) - (isIndexLabel(b.label) ? 1 : 0))
-                        .map((ptr) => (
-                        <span
-                          key={ptr.label}
-                          data-flip-id={ptr.label}
-                          className={`scene-host__ptr-chip ${ROLE_CLASS[pointerRoles[ptr.label] ?? ""] ?? "scene-host__ptr-chip--accent"}`}
-                        >
-                          {ptr.label.replace(/^\[(\d+)\]$/, "$1")}
-                        </span>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {/* Values row */}
-            <div
-              className={`scene-host__array-values${region ? " scene-host__array-values--windowed" : ""}`}
-              ref={valuesRowRef}
-            >
+            {/* One column per cell, so a long array wraps with its pointers and indices */}
+            <div className="scene-host__array-cells" ref={cellsRef}>
               {entries.map((entry, idx) => {
                 const highlight = highlights.find((h) => h.targetId === entry.id);
                 const hClass = highlight ? (HIGHLIGHT_CLASS[highlight.kind] ?? "") : "";
@@ -114,22 +84,36 @@ function ArrayWidget({
                     : region.dimOutside ? " scene-host__array-cell--dimmed" : ""
                   : "";
                 return (
-                  <div
-                    key={entry.id}
-                    data-flip-id={entry.id}
-                    className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}${winClass}`}
-                  >
-                    <span className="scene-host__array-value">{entry.value}</span>
-                    {highlight && <span key={stepIndex} className="cell-flash" />}
+                  <div key={entry.id} className="scene-host__array-column">
+                    {stack > 0 && (
+                      <div className="scene-host__array-chip-slot">
+                        {pointers
+                          .filter((p) => p.targetId === entry.id)
+                          // Index chips ([n]) render last so they sit at the bottom of the
+                          // stack, always on the same level whether or not i/j chips exist.
+                          .sort((a, b) => (isIndexLabel(a.label) ? 1 : 0) - (isIndexLabel(b.label) ? 1 : 0))
+                          .map((ptr) => (
+                            <span
+                              key={ptr.label}
+                              data-flip-id={ptr.label}
+                              className={`scene-host__ptr-chip ${ROLE_CLASS[pointerRoles[ptr.label] ?? ""] ?? "scene-host__ptr-chip--accent"}`}
+                            >
+                              {ptr.label.replace(/^\[(\d+)\]$/, "$1")}
+                            </span>
+                          ))}
+                      </div>
+                    )}
+                    <div
+                      data-flip-id={`cell ${entry.id}`}
+                      className={`scene-host__array-cell${hClass ? ` ${hClass}` : ""}${winClass}`}
+                    >
+                      <span className="scene-host__array-value">{entry.value}</span>
+                      {highlight && <span key={stepIndex} className="cell-flash" />}
+                    </div>
+                    <div className="scene-host__array-index"><span>{idx}</span></div>
                   </div>
                 );
               })}
-            </div>
-            {/* Indices row */}
-            <div className="scene-host__array-indices">
-              {entries.map((_, idx) => (
-                <div key={idx} className="scene-host__array-index"><span>{idx}</span></div>
-              ))}
             </div>
           </>
         )}
