@@ -1,7 +1,7 @@
 // More rules for recognize.ts, each one self-contained. Most rebuild what the
 // algorithm must have in memory (a failure table, running votes, merged
 // intervals) and look for exactly that in the run.
-import { distinct, falling, follows, number, numbers, rising, same, sequence, type Finding, type Item, type Snapshot } from "./recognize";
+import { distinct, falling, follows, number, numbers, rising, same, sequence, stops, type Finding, type Item, type Snapshot } from "./recognize";
 import type { Shape } from "./project";
 
 export interface Run {
@@ -93,7 +93,7 @@ export function handMade(code: string, shots: Snapshot[]): Snapshot[] {
 }
 
 export function morePatterns({ code, printed, shots, names, states, linesWith, recursive, add }: Run) {
-  const ran = (at: number[], times = 1) => shots.filter((s) => at.includes(s.line)).length >= times;
+  const ran = (at: number[], times = 1) => stops(code.split("\n"), shots, at) >= times;
   const scalars = names.filter((n) => number(states(n).at(-1)) !== undefined);
   const arrays = names.flatMap((name) => {
     const last = numbers(states(name).at(-1));
@@ -147,15 +147,27 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
     const walk = (id: string | undefined, depth: number) => {
       const n = id === undefined ? undefined : nodes[id];
       if (!n || depth > 100) return;
-      walk(n.links[0]?.[0] === "right" ? undefined : n.links[0]?.[1], depth + 1);
-      order.push(Number(n.label));
-      walk(n.links.find(([f]) => f === "right")?.[1], depth + 1);
+      const right = n.links.find(([f]) => /^r/i.test(f)); // `right`, `r`, `rc`
+      walk(n.links.find((l) => l !== right && !/^(p|up|par)/i.test(l[0]))?.[1], depth + 1);
+      order.push(Number(n.label.split(",")[0])); // the key, before a height or a count
+      walk(right?.[1], depth + 1);
     };
     walk(root, 0);
-    const compared = linesWith(/(\b\w+\s*(<=?|>=?)\s*(?:\w+|\(\s*\*\s*\w+\s*\))\s*->\s*(val|data|key|value)\b|->\s*(val|data|key|value)\s*(<=?|>=?)\s*\w+)/);
+    const compared = linesWith(/(\b\w+\s*(<=?|>=?)\s*(?:\w+|\(\s*\*\s*\w+\s*\))\s*->\s*(val|data|key|value|k|v|x)\b|->\s*(val|data|key|value|k|v|x)\s*(<=?|>=?)\s*\w+)/);
     if (order.length >= 4 && rising(order) && ran(compared, 3)) {
       add({ id: "bst", name: "Binary search tree", why: "smaller values are on the left and larger on the right, and each comparison picks a side", lines: compared, variables: [] });
     }
+  }
+  // a heap made by hand: cells change places with the one at half or twice their
+  // number, and what is taken out one by one is in order
+  const child = linesWith(/\b2\s*\*\s*\w+\s*\+\s*[12]\b|\b\w+\s*\*\s*2\s*\+\s*[12]\b/);
+  const sunk = linesWith(/\bswap\s*\(\s*\w+\s*\[|\bswap\s*\(\s*\*/);
+  const drained = child.length && ran(child, 2) && ran(sunk, 3) && arrays.find(({ name, last }) => {
+    const sizes = states(name).flatMap((s) => (s.kind === "seq" ? [s.items.length] : []));
+    return last.length >= 5 && rising(last) && sizes[0] === 0 && sizes.every((v, i) => i === 0 || v === sizes[i - 1] + 1) && new RegExp(`\\b${name}\\s*\\.\\s*(?:push_back|emplace_back)\\s*\\([^;]*\\(`).test(code);
+  });
+  if (drained) {
+    add({ id: "sorting", name: "Heap sort", why: `values are taken off the top of a heap one by one, so \`${drained.name}\` ends up in order`, lines: [...new Set([...child, ...sunk])], variables: [drained.name] });
   }
   // two lists walked together, always taking the smaller head
   const heads = code.match(/\b(\w+)\s*->\s*(\w+)\s*[<>]=?\s*(\w+)\s*->\s*\2\b/);
@@ -255,7 +267,7 @@ export function morePatterns({ code, printed, shots, names, states, linesWith, r
     const test = m[0].slice(0, m[0].lastIndexOf(")")).replace(/->/g, ".");
     const top = `(?:\\w+\\s*\\[\\s*)?\\b${name}\\s*\\.\\s*${m[2]}\\s*\\(\\s*\\)(?:\\s*\\.\\s*\\w+)?(?:\\s*\\])?`;
     const beats = new RegExp(`${top}\\s*[<>]=?\\s*[A-Za-z_]|[\\w\\])]\\s*[<>]=?\\s*${top}`).test(test);
-    const [pops, puts] = ["pop(?:_back)?", "(?:push|emplace)(?:_back)?"].map((f) => linesWith(new RegExp(`\\b${name}\\s*\\.\\s*${f}\\s*\\(`)));
+    const [pops, puts] = ["\\.\\s*pop(?:_back)?\\s*\\(", "(?:\\.\\s*(?:push|emplace)(?:_back)?\\s*\\(|\\+=)"].map((f) => linesWith(new RegExp(`\\b${name}\\s*${f}`)));
     // a loop on one line may never be stopped at; then the values show it
     const held = states(name).flatMap((s) => { const v = sequence(s); return v?.length ? [v] : []; });
     const dropped = held.some((v, k) => k > 0 && !same(held[k - 1], v.slice(0, held[k - 1].length)));
@@ -411,7 +423,7 @@ export function spelledOut({ code, shots, together, linesWith, add }: Run) {
     const sizes = distinct(shots.flatMap(({ vars }) => number(vars.get(count)) ?? []));
     const cut = new RegExp(`\\b${count}\\s*(?:=\\s*${half}\\b|-=\\s*${half}\\b|=\\s*${count}\\s*-\\s*${half}\\b)`);
     const probe = new RegExp(`=\\s*\\w+\\s*\\+\\s*${half}\\s*;|\\[\\s*\\w+\\s*\\+\\s*${half}\\s*(?:-\\s*1\\s*)?\\]`);
-    if (from && cut.test(code) && probe.test(code) && sizes.length >= 3 && falling(sizes)) {
+    if (from && cut.test(code) && probe.test(code) && sizes.length >= 3 && sizes.every((v, k) => k === 0 || v <= sizes[k - 1] || v === sizes[0])) {
       add({ id: "binary-search", name: "Binary search", why: `\`${count}\`, the length of the range still searched, halves each time`, lines: [...new Set([...linesWith(cut), ...linesWith(probe)])], variables: [from, count, half] });
     }
   }
@@ -506,6 +518,8 @@ export function sortKind(code: string, shots: Snapshot[], names: string[], first
       values.every((v) => v - low >= 0 && v - low < c.length) && c.every((v, i) => v === tally(i + low)));
   }));
   if (counts) return "Counting sort";
+  // the library keeps the heap; its top goes behind it, again and again
+  if (/\bsort_heap\s*\(/.test(code) || (/\bpop_heap\s*\(/.test(code) && !/\bpop_back\b/.test(code))) return "Heap sort";
   for (const m of code.matchAll(/\[\s*\w+\s*[-+]\s*(\w+)\s*\]/g)) {
     const every = distinct(shots.flatMap(({ vars }) => number(vars.get(m[1])) ?? []));
     const gaps = every.slice(every.lastIndexOf(Math.max(...every))); // the first gap may be worked out by growing

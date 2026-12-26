@@ -1,10 +1,10 @@
 // Techniques with one tell-tale step. Each rule names that step, wants it to
 // have run, and where the values can show it, checks them too.
-import { distinct, falling, follows, number, numbers, rising, same, sequence } from "./recognize";
+import { distinct, falling, follows, number, numbers, rising, same, sequence, stops } from "./recognize";
 import { intervals, type Run } from "./patterns";
 
 export function techniques({ code, shots, names, states, together, linesWith, recursive, add }: Run) {
-  const ran = (at: number[], times = 1) => at.length > 0 && shots.filter((s) => at.includes(s.line)).length >= times;
+  const ran = (at: number[], times = 1) => at.length > 0 && stops(code.split("\n"), shots, at) >= times;
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
   const scalars = names.filter((n) => number(states(n).at(-1)) !== undefined);
   const values = (n: string) => states(n).flatMap((s) => number(s) ?? []);
@@ -46,7 +46,7 @@ export function techniques({ code, shots, names, states, together, linesWith, re
     if (word && ran(mirror, 2)) add({ id: "manacher", name: "Manacher's longest palindrome", why: `\`${name}\` says how far \`${word.n}\` reads the same both ways from each place, starting from its mirror image`, lines: linesWith(new RegExp(`\\b${name}\\s*\\[`)).slice(0, 8), variables: [name, word.n] });
   }
   // a table with a row for each node and a cell for each letter
-  for (const m of code.matchAll(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*\[[^\]]*-\s*(?:'\w'\s*)?\]/g)) {
+  for (const m of code.matchAll(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*\[[^\]]*(?:-\s*(?:'\w'\s*)?|&\s*1\s*|>>\s*\w+\s*)\]/g)) {
     const [, table, node] = m;
     const cell = `${table}\\s*\\[\\s*${node}\\s*\\]\\s*\\[[^;=]*?\\]`;
     const via = [...code.matchAll(new RegExp(`\\b(\\w+)\\s*=\\s*${cell}\\s*;`, "g"))].map((x) => x[1]);
@@ -106,7 +106,7 @@ export function techniques({ code, shots, names, states, together, linesWith, re
     if (!rows || rows.length < 4 || !rising(rows.map(([, b]) => b))) continue;
     const ends: number[] = [];
     for (const [a, b] of rows) if (!ends.length || a >= ends.at(-1)!) ends.push(b);
-    const last = ends.length >= 2 && ends.length < rows.length && scalars.find((n) => follows(values(n), ends) && distinct(values(n)).length <= ends.length + 1);
+    const last = ends.length >= 2 && ends.length < rows.length && scalars.find((n) => new RegExp(`[^<>-][<>]=?\\s*${n}\\b|\\b${n}\\s*[<>](?![<>])`).test(code) && follows(values(n), ends) && distinct(values(n)).length <= ends.length + 1);
     if (last) {
       add({ id: "interval-scheduling", name: "Interval scheduling", why: `\`${name}\` is in order of ends, and a range is taken when it starts after \`${last}\`, the end of the last one taken`, lines: linesWith(new RegExp(`\\b${last}\\b`)), variables: [name, last] });
     }
@@ -351,6 +351,83 @@ export function techniques({ code, shots, names, states, together, linesWith, re
     const queued = sum.test(code) || (named && new RegExp(`\\b(?:push|emplace|insert)\\s*\\([^;]*\\b${named[1]}\\b`).test(code));
     if (cost && queued && /^(?!max$|min$|abs$)/.test(guess) && ran(at, 3) && shots.some((s) => [...s.vars.values()].some((v) => v.kind === "seq" && v.as === "heap" || v.kind === "set"))) {
       add({ id: "a-star", name: "A* search", why: `the next node has the least cost so far plus \`${guess}\`, a guess of what is left`, lines: at, variables: [cost[1]] });
+    }
+  }
+
+  // ── numbers ───────────────────────────────────────────────────────────────
+  // Euclid on one line, or as a function that calls itself with (b, a mod b)
+  const rest = code.match(/\b(\w+)\s*=\s*(\w+)\s*%\s*(\w+)\s*[;,]\s*\2\s*=\s*\3\s*[;,]\s*\3\s*=\s*\1\b/) ?? code.match(/\b(\w+)\s*%=\s*(\w+)\s*[;,]\s*(?:std\s*::\s*)?swap\s*\(\s*(?:\1\s*,\s*\2|\2\s*,\s*\1)\s*\)/) ??
+    [...code.matchAll(/\b(\w+)\s*\(\s*(\w+)\s*,\s*(\w+)\s*%\s*\2\s*[,)]/g)].find((m) => new RegExp(`\\b${m[1]}\\s*\\(\\s*(?:\\w+\\s+)+${m[3]}\\s*,\\s*(?:\\w+\\s+)+${m[2]}\\b`).test(code));
+  if (rest) {
+    const at = linesWith(/%/).filter((l) => new RegExp(esc(rest[0].split(/[;,]/)[0])).test(code.split("\n")[l - 1]));
+    if (ran(at, 2)) add({ id: "gcd", name: "Euclid's greatest common divisor", why: "the pair becomes the smaller number and the remainder, until the remainder is 0", lines: at, variables: [] });
+  }
+  // a multiple of one row is taken from another, so a column becomes 0
+  const cellAt = (t: string, r: string, c: string) => `\\b${t}\\s*\\[\\s*${r}\\s*\\]\\s*\\[\\s*${c}\\s*\\]`;
+  for (const m of code.matchAll(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*\[\s*(\w+)\s*\]\s*(?:-=|=\s*\1\s*\[\s*\2\s*\]\s*\[\s*\3\s*\]\s*-)\s*([^;]+);/g)) {
+    const [, t, row, col, value] = m;
+    const from = value.match(new RegExp(`\\b${t}\\s*\\[\\s*(\\w+)\\s*\\]\\s*\\[\\s*${col}\\s*\\]`))?.[1];
+    const at = linesWith(new RegExp(`${cellAt(t, row, col)}\\s*(?:-=|=(?!=)[^;]*-)`));
+    if (from && from !== row && value.includes("*") && new RegExp(cellAt(t, row, from)).test(code) && ran(at, 3)) {
+      add({ id: "gaussian-elimination", name: "Gaussian elimination", why: `a multiple of row \`${from}\` of \`${t}\` is taken from row \`${row}\`, which leaves a 0 in its column`, lines: at, variables: [t] });
+    }
+  }
+
+  // a node of a segment tree, built with pointers: it joins what its two halves say
+  const joins = code.match(/\b(\w+)\s*->\s*(\w+)\s*=(?!=)[^;]*\b\1\s*->\s*(\w+)\s*->\s*\2\b[^;]*\b\1\s*->\s*(\w+)\s*->\s*\2\b[^;]*;/);
+  const halves = code.match(/\b(\w+)\s*=\s*(?:\(\s*([\w>-]+)\s*\+\s*([\w>-]+)\s*\)\s*(?:\/\s*2|>>\s*1)|([\w>-]+)\s*\+\s*\(\s*([\w>-]+)\s*-\s*\4\s*\)\s*\/\s*2)/);
+  if (recursive && joins && halves && joins[3] !== joins[4]) {
+    const mid = halves[1];
+    const sides = [`\\(\\s*[^;]*\\b${mid}\\s*[,)]`, `\\(\\s*[^;]*\\b${mid}\\s*\\+\\s*1\\b`].every((x) => new RegExp(x).test(code));
+    const at = linesWith(new RegExp(esc(joins[0])));
+    if (sides && ran(at, 3)) {
+      add({ id: "segment-tree", name: "Segment tree", why: `each node joins what its halves say in \`${joins[2]}\`, so it covers both their ranges`, lines: at, variables: [joins[2]] });
+    }
+  }
+
+  // ── best path by another measure ──────────────────────────────────────────
+  // the largest first, and a path is as good as its product or its weakest part
+  for (const [, best, to, value, queue] of code.matchAll(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*=(?!=)\s*([^;]+);[^{}]*?\b(\w+)\s*\.\s*(?:push|emplace)\s*\(/g)) {
+    if (!states(queue).some((s) => s.kind === "seq" && s.as === "heap")) continue;
+    const by = value.trim();
+    const made = /^\w+$/.test(by) ? code.match(new RegExp(`\\b${by}\\s*=(?!=)\\s*([^;]+);`))?.[1] ?? "" : by;
+    const better = new RegExp(`${esc(by)}\\s*>\\s*${best}\\s*\\[\\s*${to}\\s*\\]|\\b${best}\\s*\\[\\s*${to}\\s*\\]\\s*<\\s*${esc(by)}`).test(code);
+    const at = linesWith(new RegExp(`\\b${best}\\s*\\[\\s*${to}\\s*\\]`));
+    if (better && /\*|\bmin\s*\(/.test(made) && ran(at, 3)) {
+      add({ id: "dijkstra", name: "Dijkstra's best paths", why: `the best node so far leaves \`${queue}\` first, and \`${best}\` of a node only gets better through it`, lines: at, variables: [best, queue] });
+    }
+  }
+
+  // ── events and choices ────────────────────────────────────────────────────
+  // each range opens at its start and closes at its end; events are read in order
+  const plus = "(?:\\+\\+|\\+=)", minus = "(?:--|-=)";
+  for (const list of names) {
+    const s = states(list).at(-1);
+    const pushed = (v: string) => linesWith(new RegExp(`\\b${list}\\s*\\.\\s*(?:push_back|emplace_back|push|emplace|insert)\\s*\\([^;]*,\\s*${v}\\s*[})]`));
+    const opens = s?.kind === "map" ? linesWith(new RegExp(`\\b${list}\\s*\\[[^;=]*\\]\\s*${plus}|\\+\\+\\s*${list}\\s*\\[`)) : pushed("\\+?\\s*1");
+    const closes = s?.kind === "map" ? linesWith(new RegExp(`\\b${list}\\s*\\[[^;=]*\\]\\s*${minus}|--\\s*${list}\\s*\\[`)) : pushed("-\\s*1");
+    if (s?.kind === "map" && !s.pairs.every((p) => typeof p.key === "number")) continue; // stock per item, not change per time
+    if (!opens.length || !closes.length || (s?.kind === "map" && /\bunordered_map\b/.test(code) && !new RegExp(`[^_]map\\s*<[^;]*>\\s*${list}\\b`).test(code))) continue;
+    // `for (auto [time, change] : list) now += change`, or through the pair
+    const loop = code.match(new RegExp(`\\bfor\\s*\\([^;:()]*?(?:\\[\\s*\\w+\\s*,\\s*(\\w+)\\s*\\]|(\\w+))\\s*:\\s*${list}\\s*\\)`));
+    const change = loop?.[1] ?? (loop?.[2] ? `${loop[2]}\\s*\\.\\s*second` : undefined);
+    const now = change && code.slice(loop!.index).match(new RegExp(`\\b(\\w+)\\s*\\+=\\s*${change}\\b`))?.[1];
+    const sorted = s?.kind === "map" || new RegExp(`\\bsort\\s*\\(\\s*${list}\\b|\\bsort\\s*\\([^;]*\\b${list}\\s*\\.\\s*begin|\\b(?:priority_queue|multiset)\\b[^;]*\\b${list}\\b`).test(code);
+    if (now && sorted && ran([...opens, ...closes], 3)) {
+      add({ id: "sweep-line", name: "Sweep line over events", why: `\`${list}\` has an event for each start and each end, in order, and \`${now}\` counts what is open`, lines: [...new Set([...opens, ...closes, ...linesWith(new RegExp(`\\b${now}\\s*\\+=`))])], variables: [list, now] });
+    }
+  }
+  // each one asks down its own list, and who is asked keeps the better offer
+  const ask = code.match(/\b(\w+)\s*\[\s*(\w+)\s*\]\s*\[\s*(\w+)\s*(?:\[\s*\2\s*\]\s*\+\+|\[\s*\2\s*\])\s*\]/);
+  if (ask) {
+    const [, wishes, one, next] = ask;
+    const held = [...code.matchAll(new RegExp(`\\b(\\w+)\\s*\\[\\s*(\\w+)\\s*\\]\\s*=\\s*${one}\\s*;`, "g"))].find((m) => m[1] !== wishes);
+    const moved = linesWith(new RegExp(`\\b${next}\\s*\\[\\s*${one}\\s*\\]\\s*(?:\\+\\+|\\+=\\s*1)|\\+\\+\\s*${next}\\s*\\[\\s*${one}\\s*\\]`));
+    // whoever is turned away is free again
+    const old = held && new RegExp(`\\b${held[1]}\\s*\\[\\s*${held[2]}\\s*\\]`);
+    const lost = held && [held[1] + "\\s*\\[\\s*" + held[2] + "\\s*\\]", ...[...code.matchAll(new RegExp(`\\b(\\w+)\\s*=\\s*${old!.source}\\s*;`, "g"))].map((m) => `${m[1]}\\b`)].join("|");
+    if (held && moved.length && ran(moved, 3) && new RegExp(`(?:push|push_back|emplace|insert)\\s*\\(\\s*(?:${lost})|\\w+\\s*\\[\\s*(?:${lost})\\s*\\]\\s*=|\\w+\\s*=\\s*(?:${lost})\\s*;`).test(code) && /[^<-][<>]=?[^<>=]/.test(code)) {
+      add({ id: "stable-matching", name: "Stable matching (Gale-Shapley)", why: `each asks down its own list in \`${wishes}\`, and \`${held[1]}\` keeps the better offer; whoever is turned away asks on`, lines: [...new Set([...moved, ...linesWith(new RegExp(`\\b${held[1]}\\s*\\[[^;]*\\]\\s*=(?!=)`))])], variables: [wishes, held[1]] });
     }
   }
 
