@@ -8,7 +8,17 @@ BACK_LINKS = {"prev", "previous", "parent", "back"}
 
 MAP = re.compile(r"^std::(__cxx11::)?(unordered_)?map<")
 
+SMART = re.compile(r"^std::(unique|shared|weak)_ptr<")
+
 _kinds = {}
+
+
+def pointee(t):
+    """What a raw or smart pointer type points to, else None."""
+    t = t.strip_typedefs()
+    if t.code == gdb.TYPE_CODE_PTR:
+        return t.target().strip_typedefs().unqualified()
+    return t.template_argument(0).strip_typedefs() if SMART.match(t.tag or "") else None
 
 
 def node_kind(t):
@@ -17,8 +27,8 @@ def node_kind(t):
         return None
     if t.tag not in _kinds:
         def own(p):
-            p = p.strip_typedefs()
-            return p.code == gdb.TYPE_CODE_PTR and p.target().strip_typedefs().tag == t.tag
+            to = pointee(p)
+            return to is not None and to.tag == t.tag
 
         data, links, many = [], [], False
         for f in t.fields():

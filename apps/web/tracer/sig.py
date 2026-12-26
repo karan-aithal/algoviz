@@ -9,7 +9,7 @@ import gdb
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from nodes import node_kind  # noqa: E402
+from nodes import SMART, node_kind  # noqa: E402
 
 SCALARS = ("bool", "int", "char", "float")
 
@@ -28,7 +28,8 @@ def kind(t):
     if c == gdb.TYPE_CODE_PTR:
         target = t.target().strip_typedefs().unqualified()
         node = node_kind(target)
-        if node:
+        # the harness links the nodes it builds with raw pointers
+        if node and not any(f.name in node[1] and SMART.search(str(f.type.strip_typedefs())) for f in target.fields()):
             fields, links, tree = node
             data = next(({"name": f.name, "type": kind(f.type)} for f in fields
                          if kind(f.type)["k"] in SCALARS), None)

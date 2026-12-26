@@ -875,6 +875,50 @@ int main() {
     && JSON.stringify(seen.slice(7)) === '["null","&{items: [7, 8]}","{items: [7, 8]}"]');
 }
 
+out = await run(`struct Node { int val; unique_ptr<Node> left, right; weak_ptr<int> note; };
+int main() {
+  auto root = make_unique<Node>();
+  root->val = 1;
+  root->left = make_unique<Node>();
+  root->left->val = 2;
+  auto shared = make_shared<int>(7);
+  weak_ptr<int> gone = shared;
+  shared.reset();
+  cout << root->left->val;
+}`);
+end2 = out.result.steps?.at(-1);
+check("smart pointers link nodes", graphOf(end2)?.nodes.length === 2 && graphOf(end2).nodes.some((n) => n.links.length === 1 && n.links[0][0] === "left")
+  && JSON.stringify(out.trace.records.at(-1).stack[0].vars.gone) === '{"$ptr":"0x0","$to":null}', JSON.stringify([end2?.variables.__nodes__, out.trace.records.at(-1)?.stack[0].vars]));
+
+out = await run(`struct Node { int val; unique_ptr<Node> next; };
+int first(Node* head) { return head->val; }`);
+check("no input is built for nodes with smart pointers", !out.result.ok, JSON.stringify(out.result.errors));
+
+out = await run(`int main() {
+  string s = "ab"; list<int> l = {7, 8}; deque<int> d = {5};
+  map<char, int> m = {{'d', 4}}; set<int> none; unordered_map<int, long> u = {{1, 2}};
+  auto a = s.begin(); auto b = l.begin(); auto c = d.begin(); auto e = m.begin(); auto f = u.begin();
+  auto g = m.end(); auto h = none.end(); auto i = u.end();
+  cout << *a;
+}`);
+const stood = out.trace.records.at(-1)?.stack[0].vars ?? {};
+check("iterators show their element", JSON.stringify([..."abcefghi"].map((n) => stood[n]?.$to))
+  === '["a",7,5,{"first":"d","second":4},{"first":1,"second":2},"end","end","end"]', JSON.stringify(stood));
+
+out = await run(`vector<int> up(3, -1);
+int top(int x) { return up[x] < 0 ? x : up[x] = top(up[x]); }
+int main() {
+  for (auto [p, q] : vector<pair<int, int>>{{0, 1}, {1, 2}, {0, 2}}) {
+    int x = top(p), y = top(q);
+    if (x == y) continue;
+    up[x] += up[y];
+    up[y] = x;
+  }
+  cout << up[0];
+}`);
+check("a root holding its size is no edge", JSON.stringify(out.result.steps?.at(-1)?.variables.__graphs__?.[0]?.nodes.map((n) => n.id)) === '["0","1","2"]',
+  JSON.stringify(out.result.steps?.at(-1)?.variables.__graphs__));
+
 // ── The model's guess, with the model faked ──────────────────────────────────
 const { explain } = await server.ssrLoadModule("/tracer/explain.ts");
 const realFetch = globalThis.fetch;

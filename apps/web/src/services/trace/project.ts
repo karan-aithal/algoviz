@@ -469,12 +469,13 @@ export function project(source: string, trace: TraceResult, input: Entry<number>
     out.__hashmaps__ = hashmaps;
     out.__texts__ = texts;
     // union find: each item points at its parent, so the sets show as trees
+    // (a root may hold the size of its set, below zero)
     // ponytail: drawn on the graph circle; a forest layout if it reads badly
     for (const f of findings) {
       if (f.id !== "union-find") continue;
       const s = shape(vars.get(f.variables[0]), r.mem);
       if (s?.kind !== "seq") continue;
-      const forest = buildGraph(f.variables[0], s.items.map((p, i) => (p === i ? [] : [Number(p)])), new Map(), r.mem);
+      const forest = buildGraph(f.variables[0], s.items.map((p, i) => (p === i || Number(p) < 0 ? [] : [Number(p)])), new Map(), r.mem);
       if (forest) graphs.push(forest);
     }
     if (graphs.length) out.__graphs__ = graphs;

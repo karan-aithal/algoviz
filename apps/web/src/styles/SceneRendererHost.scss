@@ -854,6 +854,8 @@
   z-index: 6;
   pointer-events: none;
   overflow-wrap: anywhere;
+  // a long result must not cover the picture
+  span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
   &--expand { border-color: rgba(#00a5ef, 0.6); }
   &--shrink { border-color: rgba($yellow, 0.6); }

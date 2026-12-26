@@ -11,7 +11,7 @@ import gdb
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from nodes import node_kind  # noqa: E402
+from nodes import SMART, node_kind, pointee  # noqa: E402
 
 USER = "solution.cpp"
 CAP, DEPTH = 200, 4
@@ -23,6 +23,7 @@ ADAPTER = re.compile(r"^std::(__cxx11::)?(stack|queue|priority_queue|deque|list|
 AS = {"priority_queue": "heap", "forward_list": "list"}
 # code and random generators: their insides say nothing about the program
 HIDDEN = re.compile(r"^(const )?std::(function<|random_device\b|\w+_(engine|distribution)\b)")
+ITERATOR = re.compile(r"^(__gnu_cxx::__normal_iterator|std::(__detail::_Node_|_(Rb_tree|List|Deque|Fwd_list)_)(const_)?iterator)<")
 heap, pending = {}, []  # list/tree nodes of the current record
 freed = set()  # addresses given back with `delete`
 
@@ -31,6 +32,29 @@ def shown(t):
     if t.code in (gdb.TYPE_CODE_REF, gdb.TYPE_CODE_RVALUE_REF):
         t = t.target()
     return not HIDDEN.match(str(t.strip_typedefs()))
+
+
+def element(it, t):
+    """The element an iterator stands on, None when it stands on none.
+    ponytail: the end of a vector, deque or list reads as whatever lies there."""
+    names = {f.name for f in t.fields()}
+    if "_M_current" in names:  # vector, string
+        return it["_M_current"].dereference()
+    if t.tag.startswith("std::_Deque"):
+        return it["_M_cur"].dereference()
+    hashed = "_Node_" in t.tag
+    node = it["_M_cur" if hashed else "_M_node"]
+    if int(node) == 0:
+        return None
+    if "_Rb_tree" in t.tag:
+        # the end is a red node that is its parent's parent; a red root cannot be
+        parent = node["_M_parent"]
+        if int(parent) == 0 or (int(node["_M_color"]) == 0 and int(parent["_M_parent"]) == int(node)):
+            return None
+    # the value lies right behind the links of its node
+    kind = t.template_argument(0)
+    at = int(node) + (8 if hashed else node.type.strip_typedefs().target().sizeof)
+    return gdb.Value(-(-at // kind.alignof) * kind.alignof).cast(kind.pointer()).dereference()
 
 
 def reach(addr, val, kind, depth, ranges):
@@ -137,6 +161,19 @@ def ser(val, depth=0, ranges=()):
         if c == gdb.TYPE_CODE_ARRAY:
             lo, hi = t.range()
             return [ser(val[i], depth + 1, ranges) for i in range(lo, min(hi + 1, lo + CAP))]
+        if SMART.match(t.tag or ""):
+            shared = "unique" not in t.tag[:12]
+            if shared and (int(val["_M_refcount"]["_M_pi"]) == 0 or int(val["_M_refcount"]["_M_pi"]["_M_use_count"]) == 0):
+                raw = gdb.Value(0).cast(pointee(t).pointer())  # empty, or a weak one that outlived its object
+            else:
+                raw = next(iter(gdb.default_visualizer(val).children()))[1]
+            to = pointee(t)
+            if node_kind(to) or to.code == gdb.TYPE_CODE_STRUCT and not (to.tag or "").startswith("std::"):
+                return ser(raw, depth, ranges)
+            return {"$ptr": hex(int(raw)), "$to": ser(raw.dereference(), depth + 1, ranges) if int(raw) else None}
+        if ITERATOR.match(t.tag or ""):
+            at = element(val, t)
+            return {"$ptr": "0x0" if at is None else hex(int(at.address)), "$to": "end" if at is None else ser(at, depth + 1, ranges)}
         # pair has a list-like printer; it is a record, not a sequence
         vis = None if (t.tag or "").startswith("std::pair<") else gdb.default_visualizer(val)
         if vis is not None:
@@ -344,8 +381,7 @@ def members(frame, ranges):
             return {}  # being built or torn down: fields may be garbage
         fields = [x for x in own.fields() if x.name and not x.is_base_class and hasattr(x, "bitpos") and shown(x.type)]
         for x in fields:
-            t = x.type.strip_typedefs()
-            if t.code == gdb.TYPE_CODE_PTR and t.target().strip_typedefs().unqualified() == own:
+            if pointee(x.type) == own:
                 return {}  # a list or tree node, drawn as one
         return {x.name: ser(this[x], 0, ranges) for x in fields}
     except Exception:

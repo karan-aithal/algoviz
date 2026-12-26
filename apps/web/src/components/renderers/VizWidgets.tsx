@@ -135,14 +135,17 @@ export function NodeGraphWidget({ nodes, pointers, tree }: {
   tree: boolean;
 }) {
   const at = place(nodes, tree);
+  // every node as wide as the longest label needs
+  const box = Math.max(42, ...nodes.map((n) => n.label.length * 8 + 14));
+  const cell = CELL - 42 + box;
   const spots = [...at.values()];
-  const width = (Math.max(...spots.map((p) => p.x)) + 1) * CELL;
+  const width = (Math.max(...spots.map((p) => p.x)) + 1) * cell;
   // room above a list for arrows that skip over nodes, and below every node for its names
   const top = tree ? 24 : 58;
   const height = top + Math.max(...spots.map((p) => p.y)) * LEVEL + 58;
   const xy = (id: string) => {
     const p = at.get(id)!;
-    return { x: p.x * CELL + CELL / 2, y: top + p.y * LEVEL };
+    return { x: p.x * cell + cell / 2, y: top + p.y * LEVEL };
   };
 
   const edges = nodes.flatMap((node) =>
@@ -151,19 +154,21 @@ export function NodeGraphWidget({ nodes, pointers, tree }: {
       const a = xy(node.id);
       const b = xy(to);
       let d: string;
-      if (!tree && to !== node.id && Math.abs(b.x - a.x) === CELL) {
+      if (!tree && to !== node.id && Math.abs(b.x - a.x) === cell) {
         // neighbours: a straight arrow, shifted when the two point at each other
         const both = nodes.some((n) => n.id === to && n.links.some(([, back]) => back === node.id));
         const side = Math.sign(b.x - a.x);
         const y = a.y + (both ? side * -5 : 0);
-        d = `M ${a.x + side * 22} ${y} L ${b.x - side * 23} ${y}`;
+        d = `M ${a.x + side * (box / 2 + 1)} ${y} L ${b.x - side * (box / 2 + 2)} ${y}`;
       } else if (!tree) {
         const lift = 26 + Math.min(24, Math.abs(b.x - a.x) / 12);
         d = `M ${a.x} ${a.y - 17} C ${a.x} ${a.y - 17 - lift}, ${b.x + 8} ${b.y - 17 - lift}, ${b.x + 8} ${b.y - 18}`;
       } else {
         const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
         const trim = (from: number) => `${a.x + ((b.x - a.x) * from) / length} ${a.y + ((b.y - a.y) * from) / length}`;
-        d = `M ${trim(20)} L ${trim(length - 22)}`;
+        // a wide node is met at its edge
+        const edge = box > 42 ? length * Math.min(box / 2 / Math.abs(b.x - a.x), 17 / Math.abs(b.y - a.y)) + 5 : 22;
+        d = `M ${trim(edge - 2)} L ${trim(length - edge)}`;
       }
       const letter = name.match(/\[(.+)\]$/)?.[1].slice(0, 8);
       return [
@@ -185,9 +190,9 @@ export function NodeGraphWidget({ nodes, pointers, tree }: {
           const ends = !tree && !node.links.some(([name]) => name === "next");
           return (
             <g key={node.id} className={`viz-nodes__node${names ? " viz-nodes__node--named" : ""}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
-              <rect x={-21} y={-17} width={42} height={34} rx={tree ? 17 : 4} />
+              <rect x={-box / 2} y={-17} width={box} height={34} rx={tree ? 17 : 4} />
               <text className="viz-nodes__value" dy="4">{node.label}</text>
-              {ends && <text className="viz-nodes__null" x={28} y={-9}>∅</text>}
+              {ends && <text className="viz-nodes__null" x={box / 2 + 7} y={-9}>∅</text>}
               {names && <text className="viz-nodes__names" dy="31">{names.join(", ")}</text>}
             </g>
           );

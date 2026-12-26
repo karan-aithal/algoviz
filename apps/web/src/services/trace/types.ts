@@ -20,7 +20,8 @@ export interface TraceInputs {
 /** A serialized C++ value. Objects with a `$` key are tagged:
  *  `{$ref, $off}` pointer into a known array, `{$node, $label}` pointer to a
  *  list or tree node (`$node` null for nullptr), `{$ptr, $to}` other pointer
- *  (`$to` only for structs: the object, null or "deleted"),
+ *  (`$to` for structs, smart pointers and iterators: the object, null,
+ *  "deleted" or "end"),
  *  `{$map: [[k, v]]}`, `{$set: [...]}`, `{$as, $items}` stack, queue, deque,
  *  heap or list. Other objects are struct fields. */
 export type TraceValue =
